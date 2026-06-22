@@ -4,8 +4,7 @@ import { motion } from "motion/react";
 import { 
   ArrowLeft, Check, Trash2, Image as ImageIcon, Plus, GripVertical, 
   FileText, Columns, Table, Film, AlignLeft, Eye, ChevronDown, ChevronUp, Link as LinkIcon, Layers,
-  ChevronLeft, ChevronRight, EyeOff, Bold, Italic, Underline, AlignCenter, AlignRight, AlignJustify,
-  List, ListOrdered, FolderPlus, UploadCloud, Folder, Search, Video, Music, Copy
+  ChevronLeft, ChevronRight, Folder, FolderPlus, Upload, Search, Music, Video, Play, Edit3, Settings, EyeOff
 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import { Project } from "@/src/types/project";
@@ -15,77 +14,51 @@ import RichTextEditor from "../RichTextEditor";
 import { supabase } from "@/src/lib/supabase";
 import { translateToIndonesian, translateArrayToIndonesian } from "@/src/lib/translate";
 
-// Dnd Kit Imports
-import {
-  DndContext,
-  closestCenter,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  DragEndEvent
-} from '@dnd-kit/core';
-import {
-  arrayMove,
-  SortableContext,
-  sortableKeyboardCoordinates,
-  verticalListSortingStrategy,
-  useSortable
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
-
 interface ProjectDetailManagerProps {
   projectId: string;
   onBack: () => void;
 }
 
-// Block Schema type
 type BlockType = "text" | "divider" | "media" | "table" | "grid" | "carousel" | "accordion" | "split-banner";
+
+interface BlockPosition {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
 interface BlockItem {
   id: string;
   type: BlockType;
-  data: any;
-  position?: {
-    x: number;
-    y: number;
-    w: number;
-    h: number;
-  };
+  position?: BlockPosition;
   isHidden?: boolean;
+  data: any;
 }
 
-// Helper to generate IDs
+interface UploadedMediaItem {
+  id: string;
+  name: string;
+  url: string;
+  type: "image" | "video" | "audio";
+  folderId?: string;
+  createdAt: string;
+}
+
+interface MediaFolder {
+  id: string;
+  name: string;
+  createdAt: string;
+}
+
 const generateId = () => Math.random().toString(36).substr(2, 9);
 
-// Helper to extract hex color from hex/rgb/rgba string
-const getHexColor = (colorStr: string) => {
-  if (!colorStr) return "#ffffff";
-  const trimmed = colorStr.trim();
-  if (trimmed.startsWith("#")) {
-    if (trimmed.length === 4) {
-      return "#" + trimmed[1] + trimmed[1] + trimmed[2] + trimmed[2] + trimmed[3] + trimmed[3];
-    }
-    return trimmed.substring(0, 7);
-  }
-  const rgbMatch = trimmed.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-  if (rgbMatch) {
-    const r = parseInt(rgbMatch[1]).toString(16).padStart(2, '0');
-    const g = parseInt(rgbMatch[2]).toString(16).padStart(2, '0');
-    const b = parseInt(rgbMatch[3]).toString(16).padStart(2, '0');
-    return `#${r}${g}${b}`;
-  }
-  return "#ffffff";
-};
-
+// Custom Color Picker component (Premium style)
 function CustomColorPicker({ value, onChange }: { value: string; onChange: (val: string) => void }) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  
-  // HSV state: h (0-360), s (0-100), v (0-100), a (0-1)
   const [hsv, setHsv] = useState({ h: 0, s: 0, v: 100, a: 1.0 });
 
-  // Convert HSV to RGB
   const hsvToRgb = (h: number, s: number, v: number) => {
     s = s / 100;
     v = v / 100;
@@ -110,7 +83,6 @@ function CustomColorPicker({ value, onChange }: { value: string; onChange: (val:
     };
   };
 
-  // Convert RGB to HSV
   const rgbToHsv = (r: number, g: number, b: number) => {
     r = r / 255;
     g = g / 255;
@@ -135,7 +107,6 @@ function CustomColorPicker({ value, onChange }: { value: string; onChange: (val:
     return { h, s, v };
   };
 
-  // RGB to HEX String (#rrggbb)
   const rgbToHex = (r: number, g: number, b: number) => {
     const hexR = Math.max(0, Math.min(255, r)).toString(16).padStart(2, '0');
     const hexG = Math.max(0, Math.min(255, g)).toString(16).padStart(2, '0');
@@ -143,7 +114,6 @@ function CustomColorPicker({ value, onChange }: { value: string; onChange: (val:
     return `#${hexR}${hexG}${hexB}`;
   };
 
-  // Parse color string to RGBA values
   const parseColor = (colorStr: string) => {
     let r = 255, g = 255, b = 255, a = 1.0;
     const trimmed = (colorStr || "").trim().toLowerCase();
@@ -153,14 +123,10 @@ function CustomColorPicker({ value, onChange }: { value: string; onChange: (val:
       if (hex.length === 3) {
         hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
       }
-      if (hex.length === 4) {
-        hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2] + hex[3] + hex[3];
-      }
       if (hex.length === 6) {
         r = parseInt(hex.substring(0, 2), 16) || 0;
         g = parseInt(hex.substring(2, 4), 16) || 0;
         b = parseInt(hex.substring(4, 6), 16) || 0;
-        a = 1.0;
       } else if (hex.length === 8) {
         r = parseInt(hex.substring(0, 2), 16) || 0;
         g = parseInt(hex.substring(2, 4), 16) || 0;
@@ -176,15 +142,9 @@ function CustomColorPicker({ value, onChange }: { value: string; onChange: (val:
         a = match[4] !== undefined ? parseFloat(match[4]) : 1.0;
       }
     }
-    return {
-      r: Math.max(0, Math.min(255, r)),
-      g: Math.max(0, Math.min(255, g)),
-      b: Math.max(0, Math.min(255, b)),
-      a: Math.max(0, Math.min(1, a)),
-    };
+    return { r, g, b, a };
   };
 
-  // Sync prop value with internal HSV state
   useEffect(() => {
     const { r: pr, g: pg, b: pb, a: pa } = parseColor(value);
     const currentRgb = hsvToRgb(hsv.h, hsv.s, hsv.v);
@@ -194,7 +154,6 @@ function CustomColorPicker({ value, onChange }: { value: string; onChange: (val:
     }
   }, [value]);
 
-  // Click outside listener
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
@@ -209,7 +168,6 @@ function CustomColorPicker({ value, onChange }: { value: string; onChange: (val:
 
   const sbRef = useRef<HTMLDivElement>(null);
 
-  // Saturation / Brightness Board Mouse Drag
   const handleSBDrag = (clientX: number, clientY: number) => {
     if (!sbRef.current) return;
     const rect = sbRef.current.getBoundingClientRect();
@@ -256,101 +214,28 @@ function CustomColorPicker({ value, onChange }: { value: string; onChange: (val:
     window.addEventListener('touchend', handleEnd);
   };
 
-  const handleHueChange = (newH: number) => {
-    setHsv((prev) => {
-      const next = { ...prev, h: newH };
-      const rgb = hsvToRgb(next.h, next.s, next.v);
-      const output = next.a === 1.0 
-        ? rgbToHex(rgb.r, rgb.g, rgb.b) 
-        : `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${next.a})`;
-      onChange(output);
-      return next;
-    });
-  };
-
-  const handleAlphaChange = (newA: number) => {
-    setHsv((prev) => {
-      const next = { ...prev, a: newA };
-      const rgb = hsvToRgb(next.h, next.s, next.v);
-      const output = next.a === 1.0 
-        ? rgbToHex(rgb.r, rgb.g, rgb.b) 
-        : `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${next.a})`;
-      onChange(output);
-      return next;
-    });
-  };
-
-  const handlePresetClick = (presetVal: string) => {
-    const parsed = parseColor(presetVal);
-    const newHsv = rgbToHsv(parsed.r, parsed.g, parsed.b);
-    setHsv({ h: newHsv.h, s: newHsv.s, v: newHsv.v, a: parsed.a });
-    onChange(presetVal);
-  };
-
-  const handleHexInput = (val: string) => {
-    if (/^#[0-9a-fA-F]{3,8}$/.test(val)) {
-      const parsed = parseColor(val);
-      const newHsv = rgbToHsv(parsed.r, parsed.g, parsed.b);
-      setHsv({ h: newHsv.h, s: newHsv.s, v: newHsv.v, a: parsed.a });
-      onChange(val);
-    }
-  };
-
-  const handleRgbaInput = (val: string) => {
-    if (/^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.test(val.trim())) {
-      const parsed = parseColor(val);
-      const newHsv = rgbToHsv(parsed.r, parsed.g, parsed.b);
-      setHsv({ h: newHsv.h, s: newHsv.s, v: newHsv.v, a: parsed.a });
-      onChange(val);
-    }
-  };
-
   const { r: curR, g: curG, b: curB } = hsvToRgb(hsv.h, hsv.s, hsv.v);
   const hexString = rgbToHex(curR, curG, curB);
   const rgbaString = `rgba(${curR}, ${curG}, ${curB}, ${hsv.a})`;
 
   const presets = [
-    { name: "Brand Blue", value: "#3b82f6" },
-    { name: "Brand Purple", value: "#8b5cf6" },
-    { name: "Brand Cyan", value: "#06b6d4" },
-    { name: "Brand Emerald", value: "#10b981" },
-    { name: "Brand Amber", value: "#f59e0b" },
-    { name: "Brand Rose", value: "#f43f5e" },
-    { name: "Solid White", value: "#ffffff" },
-    { name: "White 20%", value: "rgba(255,255,255,0.2)" },
+    { name: "Blue", value: "#3b82f6" },
+    { name: "Purple", value: "#8b5cf6" },
+    { name: "Cyan", value: "#06b6d4" },
+    { name: "Emerald", value: "#10b981" },
+    { name: "Rose", value: "#f43f5e" },
     { name: "White 10%", value: "rgba(255,255,255,0.1)" },
-    { name: "Blue 20%", value: "rgba(59,130,246,0.2)" },
-    { name: "Blue 10%", value: "rgba(59,130,246,0.1)" },
-    { name: "Transparent Glass", value: "rgba(255,255,255,0.05)" },
   ];
-
-  const isEyeDropperSupported = typeof window !== 'undefined' && 'EyeDropper' in window;
-
-  const triggerEyeDropper = async () => {
-    if (!isEyeDropperSupported) return;
-    try {
-      // @ts-ignore
-      const eyeDropper = new window.EyeDropper();
-      const result = await eyeDropper.open();
-      const parsed = parseColor(result.sRGBHex);
-      const newHsv = rgbToHsv(parsed.r, parsed.g, parsed.b);
-      setHsv({ h: newHsv.h, s: newHsv.s, v: newHsv.v, a: 1.0 });
-      onChange(result.sRGBHex);
-    } catch (e) {
-      console.log("EyeDropper closed or failed:", e);
-    }
-  };
 
   return (
     <div ref={containerRef} className="relative inline-block text-left">
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-11 h-11 rounded-xl bg-slate-950 hover:bg-slate-900 border border-white/5 hover:border-white/10 flex items-center justify-center shrink-0 transition-all relative overflow-hidden group shadow-md"
+        className="w-11 h-11 rounded-xl bg-slate-950 hover:bg-slate-900 border border-white/5 flex items-center justify-center shrink-0 transition-all relative overflow-hidden group shadow-md"
         style={{
           backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 8 8'%3E%3Crect width='4' height='4' fill='%23475569'/%3E%3Crect x='4' y='4' width='4' height='4' fill='%23475569'/%3E%3Crect x='4' width='4' height='4' fill='%231e293b'/%3E%3Crect y='4' width='4' height='4' fill='%231e293b'/%3E%3C/svg%3E")`
         }}
-        title="Open color picker"
       >
         <span
           className="absolute inset-0.5 rounded-lg border border-white/10 transition-all group-hover:scale-95 shadow-sm block"
@@ -362,31 +247,26 @@ function CustomColorPicker({ value, onChange }: { value: string; onChange: (val:
         <motion.div
           initial={{ opacity: 0, scale: 0.95, y: 5 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 5 }}
-          transition={{ duration: 0.15, ease: "easeOut" }}
-          className="absolute left-0 mt-3 p-4 rounded-2xl bg-slate-950/95 backdrop-blur-xl border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.6)] z-[100] w-[280px] space-y-4"
+          className="absolute left-0 mt-3 p-4 rounded-2xl bg-slate-950/95 backdrop-blur-xl border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.6)] z-[100] w-[260px] space-y-4 text-left text-slate-350"
         >
-          {/* Saturation/Brightness Board */}
           <div 
             ref={sbRef}
             onMouseDown={handleSBStart}
             onTouchStart={handleSBStart}
-            className="w-full h-32 rounded-xl relative overflow-hidden cursor-crosshair border border-white/5 select-none"
+            className="w-full h-28 rounded-xl relative overflow-hidden cursor-crosshair border border-white/5 select-none"
             style={{ backgroundColor: `hsl(${hsv.h}, 100%, 50%)` }}
           >
             <div className="absolute inset-0 bg-gradient-to-r from-white to-transparent" />
             <div className="absolute inset-0 bg-gradient-to-t from-black to-transparent" />
             <div 
-              className="w-3.5 h-3.5 rounded-full border-2 border-white shadow-[0_0_4px_rgba(0,0,0,0.6)] bg-transparent absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-3.5 h-3.5 rounded-full border-2 border-white shadow-[0_0_4px_rgba(0,0,0,0.6)] bg-transparent absolute -translate-x-1/2 -translate-y-1/2"
               style={{ left: `${hsv.s}%`, top: `${100 - hsv.v}%` }}
             />
           </div>
 
-          {/* Sliders Area */}
-          <div className="space-y-3">
-            {/* Hue Slider */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[9px] font-bold text-slate-400 font-mono tracking-wider">
+          <div className="space-y-2">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[8px] font-bold text-slate-400 font-mono tracking-wider">
                 <span>HUE</span>
                 <span>{hsv.h}°</span>
               </div>
@@ -395,20 +275,17 @@ function CustomColorPicker({ value, onChange }: { value: string; onChange: (val:
                 min="0"
                 max="360"
                 value={hsv.h}
-                onChange={(e) => handleHueChange(parseInt(e.target.value))}
-                className="w-full h-3 rounded-lg cursor-pointer appearance-none outline-none border border-white/10 shadow-sm
-                  [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-slate-900/30 [&::-webkit-slider-thumb]:shadow-[0_2px_4px_rgba(0,0,0,0.3)]
-                  [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-white [&::-moz-range-thumb]:border [&::-moz-range-thumb]:border-slate-900/30 [&::-moz-range-thumb]:shadow-[0_2px_4px_rgba(0,0,0,0.3)] [&::-moz-range-thumb]:border-none"
+                onChange={(e) => setHsv(prev => ({ ...prev, h: parseInt(e.target.value) }))}
+                className="w-full h-2.5 rounded-lg appearance-none cursor-pointer border border-white/10 shadow-sm"
                 style={{
                   background: 'linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%)'
                 }}
               />
             </div>
 
-            {/* Alpha Slider */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[9px] font-bold text-slate-400 font-mono tracking-wider">
-                <span>OPACITY</span>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[8px] font-bold text-slate-400 font-mono tracking-wider">
+                <span>ALPHA</span>
                 <span>{Math.round(hsv.a * 100)}%</span>
               </div>
               <input
@@ -417,92 +294,48 @@ function CustomColorPicker({ value, onChange }: { value: string; onChange: (val:
                 max="1"
                 step="0.01"
                 value={hsv.a}
-                onChange={(e) => handleAlphaChange(parseFloat(e.target.value))}
-                className="w-full h-3 rounded-lg cursor-pointer appearance-none outline-none border border-white/10 shadow-sm
-                  [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-slate-900/30 [&::-webkit-slider-thumb]:shadow-[0_2px_4px_rgba(0,0,0,0.3)]
-                  [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-white [&::-moz-range-thumb]:border [&::-moz-range-thumb]:border-slate-900/30 [&::-moz-range-thumb]:shadow-[0_2px_4px_rgba(0,0,0,0.3)] [&::-moz-range-thumb]:border-none"
+                onChange={(e) => setHsv(prev => ({ ...prev, a: parseFloat(e.target.value) }))}
+                className="w-full h-2.5 rounded-lg appearance-none cursor-pointer border border-white/10 shadow-sm"
                 style={{
-                  background: `linear-gradient(to right, rgba(${curR}, ${curG}, ${curB}, 0), rgba(${curR}, ${curG}, ${curB}, 1)), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 8 8'%3E%3Crect width='4' height='4' fill='%23475569'/%3E%3Crect x='4' y='4' width='4' height='4' fill='%23475569'/%3E%3Crect x='4' width='4' height='4' fill='%231e293b'/%3E%3Crect y='4' width='4' height='4' fill='%231e293b'/%3E%3C/svg%3E") repeat`
+                  background: `linear-gradient(to right, rgba(${curR}, ${curG}, ${curB}, 0), rgba(${curR}, ${curG}, ${curB}, 1))`
                 }}
               />
             </div>
           </div>
 
-          {/* Color Preview & Pipette Row */}
-          <div className="flex items-center gap-3 pt-1">
-            <div 
-              className="w-10 h-10 rounded-xl border border-white/10 relative overflow-hidden shrink-0 shadow-inner"
-              style={{
-                backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 8 8'%3E%3Crect width='4' height='4' fill='%23475569'/%3E%3Crect x='4' y='4' width='4' height='4' fill='%23475569'/%3E%3Crect x='4' width='4' height='4' fill='%231e293b'/%3E%3Crect y='4' width='4' height='4' fill='%231e293b'/%3E%3C/svg%3E")`
-              }}
-            >
-              <div 
-                className="absolute inset-0 transition-all duration-150"
-                style={{ backgroundColor: value || "#ffffff" }}
-              />
-            </div>
-
-            {isEyeDropperSupported && (
-              <button
-                type="button"
-                onClick={triggerEyeDropper}
-                className="w-10 h-10 rounded-xl bg-slate-950 hover:bg-slate-900 border border-white/5 hover:border-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-all shadow-md active:scale-95"
-                title="Eye Dropper - Pick a color from screen"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-pipette">
-                  <path d="m2 22 1-1c1.4-1.4 2.4-3.2 3-5.2L7.5 12H12L22 2l.01.01L12 12v4.5l-3.8 1.5c-2 1-3.8 2-5.2 3.5l-1 1" />
-                  <path d="m17 7 3-3" />
-                  <path d="m19 9 1-1" />
-                  <path d="m15 5 1-1" />
-                  <path d="m9 15 3-3" />
-                </svg>
-              </button>
-            )}
-
-            {/* Manual Inputs inside popover */}
-            <div className="grid grid-cols-2 gap-2 text-slate-300 flex-1">
-              <div className="space-y-1">
-                <span className="text-[7.5px] font-bold text-slate-500 uppercase tracking-widest block font-mono">HEX</span>
+          <div className="flex items-center gap-2 pt-1">
+            <div className="grid grid-cols-2 gap-1 text-slate-300 flex-1">
+              <div className="space-y-0.5">
+                <span className="text-[7px] font-bold text-slate-500 uppercase tracking-widest block font-mono">HEX</span>
                 <input
                   type="text"
                   value={hexString}
-                  onChange={(e) => handleHexInput(e.target.value)}
-                  className="w-full bg-slate-950/60 border border-white/5 rounded-lg py-1 px-1.5 text-[9px] text-slate-300 focus:outline-none focus:border-blue-500/40 text-center font-mono"
+                  readOnly
+                  className="w-full bg-slate-950 border border-white/5 rounded-lg py-1 px-1.5 text-[9px] text-slate-300 text-center font-mono"
                 />
               </div>
-              <div className="space-y-1">
-                <span className="text-[7.5px] font-bold text-slate-500 uppercase tracking-widest block font-mono">RGBA</span>
+              <div className="space-y-0.5">
+                <span className="text-[7px] font-bold text-slate-500 uppercase tracking-widest block font-mono">RGBA</span>
                 <input
                   type="text"
                   value={rgbaString}
-                  onChange={(e) => handleRgbaInput(e.target.value)}
-                  className="w-full bg-slate-950/60 border border-white/5 rounded-lg py-1 px-1 text-[9px] text-slate-300 focus:outline-none focus:border-blue-500/40 text-center font-mono"
+                  readOnly
+                  className="w-full bg-slate-950 border border-white/5 rounded-lg py-1 px-1 text-[8px] text-slate-300 text-center font-mono"
                 />
               </div>
             </div>
           </div>
 
-          {/* Presets Swatches */}
           <div className="space-y-1.5 pt-2 border-t border-white/5">
-            <span className="text-[8px] font-black uppercase tracking-widest text-slate-500 block">Preset Colors</span>
-            <div className="grid grid-cols-6 gap-2">
+            <div className="grid grid-cols-6 gap-1.5">
               {presets.map((preset) => (
                 <button
                   key={preset.value}
                   type="button"
-                  onClick={() => handlePresetClick(preset.value)}
-                  className={`w-6 h-6 rounded-lg border transition-all duration-150 hover:scale-115 hover:rotate-2 hover:shadow-[0_0_10px_rgba(255,255,255,0.1)] active:scale-95 relative overflow-hidden ${
-                    value === preset.value ? "border-blue-500 scale-105" : "border-white/10"
-                  }`}
-                  style={{
-                    backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 8 8'%3E%3Crect width='4' height='4' fill='%23475569'/%3E%3Crect x='4' y='4' width='4' height='4' fill='%23475569'/%3E%3Crect x='4' width='4' height='4' fill='%231e293b'/%3E%3Crect y='4' width='4' height='4' fill='%231e293b'/%3E%3C/svg%3E")`
-                  }}
-                  title={preset.name}
+                  onClick={() => onChange(preset.value)}
+                  className="w-5.5 h-5.5 rounded-md border border-white/10 relative overflow-hidden"
                 >
-                  <span 
-                    className="absolute inset-0"
-                    style={{ backgroundColor: preset.value }}
-                  />
+                  <span className="absolute inset-0" style={{ backgroundColor: preset.value }} />
                 </button>
               ))}
             </div>
@@ -513,60 +346,113 @@ function CustomColorPicker({ value, onChange }: { value: string; onChange: (val:
   );
 }
 
-// Sortable Wrapper Component
-function SortableBlockWrapper({ id, onDelete, onDuplicate, children }: { id: string; onDelete: () => void; onDuplicate: () => void; children: React.ReactNode }) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging
-  } = useSortable({ id });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.6 : 1,
-    zIndex: isDragging ? 50 : 'auto',
-  };
+// Visual editor draggable/resizable absolute wrapper
+function CanvasBlockWrapper({
+  block,
+  isSelected,
+  onClick,
+  onDragStart,
+  onResizeStart,
+  onDelete,
+  onDuplicate,
+  onToggleHide,
+  children
+}: {
+  block: BlockItem;
+  isSelected: boolean;
+  onClick: (e: React.MouseEvent) => void;
+  onDragStart: (e: React.MouseEvent, blockId: string) => void;
+  onResizeStart: (e: React.MouseEvent, blockId: string) => void;
+  onDelete: () => void;
+  onDuplicate: () => void;
+  onToggleHide: () => void;
+  children: React.ReactNode;
+}) {
+  const pos = block.position || { x: 50, y: 50, w: 700, h: 200 };
 
   return (
-    <div ref={setNodeRef} style={style} className="relative group border border-slate-100 bg-slate-50/70 p-6 rounded-2xl transition-all hover:border-slate-200 hover:bg-slate-50 text-slate-900 shadow-sm">
-      {/* Drag & Action Header */}
-      <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
-        <div 
-          {...attributes} 
-          {...listeners} 
-          className="flex items-center gap-2 cursor-grab active:cursor-grabbing text-slate-400 hover:text-slate-700 hover:bg-slate-200/40 rounded-lg py-1 px-2.5 transition-all"
-          title="Drag to reorder"
-        >
-          <GripVertical size={14} />
-          <span className="text-[10px] font-bold uppercase tracking-wider font-mono">Move Block</span>
-        </div>
-        <div className="flex items-center gap-2 opacity-60 group-hover:opacity-100 transition-opacity">
-          <button
-            type="button"
-            onClick={onDuplicate}
-            className="text-[9px] font-bold uppercase tracking-wider bg-slate-200/60 hover:bg-slate-200 text-slate-600 py-1 px-2.5 rounded-md transition-all cursor-pointer"
+    <div
+      onClick={onClick}
+      className={`absolute transition-shadow duration-200 select-none bg-white/70 backdrop-blur-sm rounded-[1.5rem] border ${
+        block.isHidden ? "opacity-30 border-dashed border-red-300 bg-red-50/10" : ""
+      } ${
+        isSelected 
+          ? "border-blue-500 shadow-xl ring-2 ring-blue-500/20" 
+          : "border-slate-200/60 hover:border-slate-400"
+      }`}
+      style={{
+        left: `${pos.x}px`,
+        top: `${pos.y}px`,
+        width: `${pos.w}px`,
+        height: `${pos.h}px`,
+        zIndex: isSelected ? 40 : 10
+      }}
+    >
+      {/* Visual Bounding Overlay controls */}
+      {isSelected && (
+        <>
+          {/* Top-Left Drag Button */}
+          <div
+            onMouseDown={(e) => onDragStart(e, block.id)}
+            className="absolute -top-3.5 -left-3.5 w-7 h-7 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full flex items-center justify-center cursor-move shadow-md z-50 text-white transition-all hover:scale-110 active:scale-95"
+            title="Seret untuk memindahkan elemen"
           >
-            Duplicate
-          </button>
-          <button
-            type="button"
-            onClick={onDelete}
-            className="text-[9px] font-bold uppercase tracking-wider bg-red-50 hover:bg-red-100 text-red-600 py-1 px-2.5 rounded-md transition-all cursor-pointer"
-          >
-            Delete
-          </button>
-        </div>
+            <GripVertical size={11} />
+          </div>
+
+          {/* Element Floating Quick Actions Menu */}
+          <div className="absolute -top-9.5 right-2 bg-slate-900 border border-white/10 text-white rounded-lg flex items-center gap-1 p-1 shadow-2xl z-50 animate-fade-in text-[9px] font-bold">
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); onToggleHide(); }}
+              className="p-1 hover:bg-white/10 rounded text-slate-300 hover:text-white cursor-pointer"
+              title={block.isHidden ? "Tampilkan di frontend" : "Sembunyikan dari frontend"}
+            >
+              {block.isHidden ? <Eye size={12} className="text-red-400" /> : <Eye size={12} />}
+            </button>
+            <div className="w-[1px] h-3 bg-white/10" />
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); onDuplicate(); }}
+              className="px-1.5 py-0.5 hover:bg-white/10 rounded cursor-pointer"
+            >
+              Duplicate
+            </button>
+            <div className="w-[1px] h-3 bg-white/10" />
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); onDelete(); }}
+              className="px-1.5 py-0.5 hover:bg-red-500/20 text-red-400 hover:text-red-300 rounded cursor-pointer"
+            >
+              Delete
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* Actual Block editor content area */}
+      <div className="w-full h-full overflow-y-auto no-scrollbar p-5 text-left">
+        {block.isHidden && (
+          <div className="absolute top-1 right-2 flex items-center gap-1 text-[8px] font-black uppercase text-red-500 tracking-wider select-none bg-red-50 px-2 py-0.5 rounded border border-red-200/50">
+            <EyeOff size={8} /> Hidden from Frontend
+          </div>
+        )}
+        {children}
       </div>
-      {children}
+
+      {/* Bottom-Right Resize Handle */}
+      {isSelected && (
+        <div
+          onMouseDown={(e) => onResizeStart(e, block.id)}
+          className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 bg-blue-600 border border-white rounded-full cursor-se-resize z-50 shadow-md hover:scale-125 transition-transform"
+          title="Tarik untuk memperlebar/tinggi"
+        />
+      )}
     </div>
   );
 }
 
-// Helper to translate all blocks to Indonesian in batch
+// Translation helpers
 async function translateBlocksToIndonesian(blocks: BlockItem[]): Promise<BlockItem[]> {
   const cloned = JSON.parse(JSON.stringify(blocks));
   const textsToTranslate: { text: string; apply: (translated: string) => void }[] = [];
@@ -661,7 +547,6 @@ async function translateBlocksToIndonesian(blocks: BlockItem[]): Promise<BlockIt
 
   if (textsToTranslate.length === 0) return cloned;
 
-  // Batch translate
   const rawTexts = textsToTranslate.map(t => t.text);
   try {
     const translatedTexts = await translateArrayToIndonesian(rawTexts);
@@ -679,149 +564,199 @@ async function translateBlocksToIndonesian(blocks: BlockItem[]): Promise<BlockIt
 
 export default function ProjectDetailManager({ projectId, onBack }: ProjectDetailManagerProps) {
   const [project, setProject] = useState<Project | null>(null);
-  const [blocksState, setBlocksState] = useState<BlockItem[]>([]);
+  const [blocks, setBlocks] = useState<BlockItem[]>([]);
   const [specsLayout, setSpecsLayout] = useState<"right" | "left" | "hidden">("right");
-
-  // Media Library State
-  interface MediaFolder {
-    id: string;
-    name: string;
-  }
-  interface MediaFile {
-    id: string;
-    name: string;
-    url: string;
-    type: "image" | "video" | "audio";
-    folderId?: string;
-  }
-
-  const [mediaFolders, setMediaFolders] = useState<MediaFolder[]>([]);
-  const [mediaFiles, setMediaFiles] = useState<MediaFile[]>([]);
-  const [sidebarTab, setSidebarTab] = useState<"blocks" | "uploads">("blocks");
-  const [mediaTab, setMediaTab] = useState<"images" | "video" | "audio" | "folders">("images");
-  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
-  const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
-  const [isFolderModalOpen, setIsFolderModalOpen] = useState(false);
-  const [newFolderName, setNewFolderName] = useState("");
-
-  const ensurePositions = (items: BlockItem[]) => {
-    return items.map((block, idx) => {
-      if (!block.position || block.position.x === undefined) {
-        return {
-          ...block,
-          position: {
-            x: 40,
-            y: idx * 240 + 40,
-            w: 750,
-            h: block.type === "text" ? 150 : 200
-          },
-          isHidden: block.isHidden || false
-        };
-      }
-      return block;
-    });
-  };
-
-  const setBlocks = (newVal: BlockItem[] | ((prev: BlockItem[]) => BlockItem[])) => {
-    if (typeof newVal === "function") {
-      setBlocksState(prev => ensurePositions(newVal(prev)));
-    } else {
-      setBlocksState(ensurePositions(newVal));
-    }
-  };
-
-  const blocks = blocksState;
-  const canvasHeight = Math.max(...blocks.map(b => (b.position?.y || 0) + (b.position?.h || 200)), 800) + 100;
-
-  const startDrag = (e: React.MouseEvent, blockId: string) => {
-    e.preventDefault();
-    setActiveBlockId(blockId);
-    
-    const block = blocks.find(b => b.id === blockId);
-    if (!block || !block.position) return;
-    
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const startPos = { ...block.position };
-    
-    const handleMouseMove = (moveEvent: MouseEvent) => {
-      const deltaX = moveEvent.clientX - startX;
-      const deltaY = moveEvent.clientY - startY;
-      
-      const newX = Math.max(0, startPos.x + deltaX);
-      const newY = Math.max(0, startPos.y + deltaY);
-      
-      setBlocksState(prev => prev.map(b => b.id === blockId ? {
-        ...b,
-        position: {
-          ...b.position!,
-          x: newX,
-          y: newY
-        }
-      } : b));
-    };
-    
-    const handleMouseUp = () => {
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseup", handleMouseUp);
-    };
-    
-    window.addEventListener("mousemove", handleMouseMove);
-    window.addEventListener("mouseup", handleMouseUp);
-  };
-
-  const startResize = (e: React.MouseEvent, blockId: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    
-    const block = blocks.find(b => b.id === blockId);
-    if (!block || !block.position) return;
-    
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const startSize = { 
-      w: block.position.w || 700, 
-      h: block.position.h || 200 
-    };
-    
-    const handleMouseMove = (moveEvent: MouseEvent) => {
-      const deltaX = moveEvent.clientX - startX;
-      const deltaY = moveEvent.clientY - startY;
-      
-      const newW = Math.max(100, startSize.w + deltaX);
-      const newH = Math.max(50, startSize.h + deltaY);
-      
-      setBlocksState(prev => prev.map(b => b.id === blockId ? {
-        ...b,
-        position: {
-          ...b.position!,
-          w: newW,
-          h: newH
-        }
-      } : b));
-    };
-    
-    const handleMouseUp = () => {
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseup", handleMouseUp);
-    };
-    
-    window.addEventListener("mousemove", handleMouseMove);
-    window.addEventListener("mouseup", handleMouseUp);
-  };
-
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  
-  // Step Wizard State
   const [step, setStep] = useState<"edit" | "preview">("edit");
+
+  // Visual layout selection & drag states
+  const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
+  const dragStartRef = useRef<{ blockId: string; startX: number; startY: number; startPos: { x: number; y: number } } | null>(null);
+  const resizeStartRef = useRef<{ blockId: string; startX: number; startY: number; startSize: { w: number; h: number } } | null>(null);
+
+  // Tab systems
   const [rightSidebarOpen, setRightSidebarOpen] = useState(true);
+  const [rightSidebarTab, setRightSidebarTab] = useState<"insert" | "uploads" | "properties">("insert");
+  const [uploadsSubTab, setUploadsSubTab] = useState<"image" | "video" | "audio" | "folder">("image");
+  
+  // Media manager state
+  const [mediaSearchQuery, setMediaSearchQuery] = useState("");
+  const [activeFolderFilter, setActiveFolderFilter] = useState<string | null>(null);
+  
+  const [folders, setFolders] = useState<MediaFolder[]>(() => {
+    const saved = localStorage.getItem("canvas_folders");
+    return saved ? JSON.parse(saved) : [
+      { id: "folder-1", name: "Screenshot Projek", createdAt: new Date().toISOString() },
+      { id: "folder-2", name: "Aset Studi Kasus", createdAt: new Date().toISOString() }
+    ];
+  });
 
-  // Accordion active index helper in preview mode
-  const [activeAccordionIdx, setActiveAccordionIdx] = useState<{ [blockId: string]: number | null }>({});
+  const [mediaFiles, setMediaFiles] = useState<UploadedMediaItem[]>(() => {
+    const saved = localStorage.getItem("canvas_media_files");
+    return saved ? JSON.parse(saved) : [
+      { id: "media-1", name: "Dashboard Keuangan.png", url: "https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=800", type: "image", folderId: "folder-2", createdAt: new Date().toISOString() },
+      { id: "media-2", name: "Wireframe UI Mockup.png", url: "https://images.unsplash.com/photo-1531403009284-440f080d1e12?w=800", type: "image", folderId: "folder-2", createdAt: new Date().toISOString() },
+      { id: "media-3", name: "Video Demo Aplikasi.mp4", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", type: "video", folderId: "folder-1", createdAt: new Date().toISOString() },
+      { id: "media-4", name: "Podcast Penjelasan.mp3", url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3", type: "audio", folderId: "", createdAt: new Date().toISOString() },
+    ];
+  });
 
-  // Custom Confirmation Dialog State
+  useEffect(() => {
+    localStorage.setItem("canvas_folders", JSON.stringify(folders));
+  }, [folders]);
+
+  useEffect(() => {
+    localStorage.setItem("canvas_media_files", JSON.stringify(mediaFiles));
+  }, [mediaFiles]);
+
+  // Migration Helper for coordinates positioning on load
+  const migrateBlocks = (loadedBlocks: any[]) => {
+    let currentY = 50;
+    return loadedBlocks.map((b) => {
+      if (!b.position) {
+        const defaultW = 700;
+        let defaultH = 200;
+        if (b.type === "divider") defaultH = 60;
+        if (b.type === "media") defaultH = 340;
+        if (b.type === "split-banner") defaultH = 340;
+        if (b.type === "table") defaultH = 280;
+        if (b.type === "grid") defaultH = 320;
+        if (b.type === "carousel") defaultH = 220;
+        if (b.type === "accordion") defaultH = 260;
+
+        const newB = {
+          ...b,
+          position: {
+            x: Math.round((800 - defaultW) / 2),
+            y: currentY,
+            w: defaultW,
+            h: defaultH
+          }
+        };
+        currentY += defaultH + 30;
+        return newB;
+      }
+      return b;
+    });
+  };
+
+  const getNextBlockPosition = (w = 700, h = 200) => {
+    const maxBottom = blocks.reduce((max, b) => {
+      const pos = b.position || { x: 50, y: 50, w: 700, h: 200 };
+      return Math.max(max, pos.y + pos.h);
+    }, 0);
+    return {
+      x: Math.round((800 - w) / 2),
+      y: maxBottom > 0 ? maxBottom + 30 : 50,
+      w,
+      h
+    };
+  };
+
+  // Dragging event handlers
+  const handleDragStart = (e: React.MouseEvent, blockId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setSelectedBlockId(blockId);
+    setRightSidebarTab("properties");
+    const block = blocks.find(b => b.id === blockId);
+    if (!block) return;
+    const pos = block.position || { x: 50, y: 50, w: 700, h: 200 };
+    dragStartRef.current = {
+      blockId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startPos: { x: pos.x, y: pos.y }
+    };
+    window.addEventListener("mousemove", handleDragMove);
+    window.addEventListener("mouseup", handleDragEndMouse);
+  };
+
+  const handleDragMove = (e: MouseEvent) => {
+    if (!dragStartRef.current) return;
+    const { blockId, startX, startY, startPos } = dragStartRef.current;
+    const deltaX = e.clientX - startX;
+    const deltaY = e.clientY - startY;
+    
+    const block = blocks.find(b => b.id === blockId);
+    if (!block) return;
+    const pos = block.position || { x: 50, y: 50, w: 700, h: 200 };
+
+    const nextX = Math.max(0, Math.min(800 - pos.w, startPos.x + deltaX));
+    const nextY = Math.max(0, startPos.y + deltaY);
+
+    setBlocks(prev => prev.map(b => b.id === blockId ? {
+      ...b,
+      position: {
+        ...b.position,
+        x: Math.round(nextX),
+        y: Math.round(nextY),
+        w: b.position?.w || 700,
+        h: b.position?.h || 200
+      }
+    } : b));
+  };
+
+  const handleDragEndMouse = () => {
+    dragStartRef.current = null;
+    window.removeEventListener("mousemove", handleDragMove);
+    window.removeEventListener("mouseup", handleDragEndMouse);
+  };
+
+  // Resizing event handlers
+  const handleResizeStart = (e: React.MouseEvent, blockId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setSelectedBlockId(blockId);
+    setRightSidebarTab("properties");
+    const block = blocks.find(b => b.id === blockId);
+    if (!block) return;
+    const pos = block.position || { x: 50, y: 50, w: 700, h: 200 };
+
+    resizeStartRef.current = {
+      blockId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startSize: { w: pos.w, h: pos.h }
+    };
+    window.addEventListener("mousemove", handleResizeMove);
+    window.addEventListener("mouseup", handleResizeEndMouse);
+  };
+
+  const handleResizeMove = (e: MouseEvent) => {
+    if (!resizeStartRef.current) return;
+    const { blockId, startX, startY, startSize } = resizeStartRef.current;
+    const deltaX = e.clientX - startX;
+    const deltaY = e.clientY - startY;
+
+    const block = blocks.find(b => b.id === blockId);
+    if (!block) return;
+    const pos = block.position || { x: 50, y: 50, w: 700, h: 200 };
+
+    const nextW = Math.max(150, Math.min(800 - pos.x, startSize.w + deltaX));
+    const nextH = Math.max(40, startSize.h + deltaY);
+
+    setBlocks(prev => prev.map(b => b.id === blockId ? {
+      ...b,
+      position: {
+        ...b.position,
+        w: Math.round(nextW),
+        h: Math.round(nextH),
+        x: b.position?.x || 50,
+        y: b.position?.y || 50
+      }
+    } : b));
+  };
+
+  const handleResizeEndMouse = () => {
+    resizeStartRef.current = null;
+    window.removeEventListener("mousemove", handleResizeMove);
+    window.removeEventListener("mouseup", handleResizeEndMouse);
+  };
+
+  // State management for confirmation dialog
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
     title: string;
@@ -841,127 +776,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
     });
   };
 
-  const sensors = useSensors(
-    useSensor(PointerSensor),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
-  );
-
-  // Drag to Resize Columns Ref & Handler
-  const colResizeRef = useRef<{
-    blockId: string;
-    colIdx: number;
-    startWidth: number;
-    startX: number;
-  } | null>(null);
-
-  const handleColResizeStart = (e: React.MouseEvent, blockId: string, colIdx: number) => {
-    e.preventDefault();
-    const thElement = (e.target as HTMLElement).parentElement;
-    if (!thElement) return;
-
-    const startWidth = thElement.getBoundingClientRect().width;
-    const startX = e.clientX;
-
-    colResizeRef.current = {
-      blockId,
-      colIdx,
-      startWidth,
-      startX,
-    };
-
-    const handleMouseMove = (moveEvent: MouseEvent) => {
-      if (!colResizeRef.current) return;
-      const { blockId: activeId, colIdx: activeIdx, startWidth: w, startX: x } = colResizeRef.current;
-      const deltaX = moveEvent.clientX - x;
-      const newWidth = Math.max(50, w + deltaX); // Min width 50px
-
-      setBlocks((prevBlocks) =>
-        prevBlocks.map((b) => {
-          if (b.id === activeId) {
-            const currentWidths = [...(b.data.columnWidths || Array(b.data.headers.length).fill(""))];
-            currentWidths[activeIdx] = `${newWidth}px`;
-            return {
-              ...b,
-              data: {
-                ...b.data,
-                columnWidths: currentWidths,
-              },
-            };
-          }
-          return b;
-        })
-      );
-    };
-
-    const handleMouseUp = () => {
-      colResizeRef.current = null;
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseup", handleMouseUp);
-    };
-
-    window.addEventListener("mousemove", handleMouseMove);
-    window.addEventListener("mouseup", handleMouseUp);
-  };
-
-  // Drag to Resize Rows Ref & Handler
-  const rowResizeRef = useRef<{
-    blockId: string;
-    rowIdx: number;
-    startHeight: number;
-    startY: number;
-  } | null>(null);
-
-  const handleRowResizeStart = (e: React.MouseEvent, blockId: string, rowIdx: number) => {
-    e.preventDefault();
-    const trElement = (e.target as HTMLElement).closest("tr");
-    if (!trElement) return;
-
-    const startHeight = trElement.getBoundingClientRect().height;
-    const startY = e.clientY;
-
-    rowResizeRef.current = {
-      blockId,
-      rowIdx,
-      startHeight,
-      startY,
-    };
-
-    const handleMouseMove = (moveEvent: MouseEvent) => {
-      if (!rowResizeRef.current) return;
-      const { blockId: activeId, rowIdx: activeIdx, startHeight: h, startY: y } = rowResizeRef.current;
-      const deltaY = moveEvent.clientY - y;
-      const newHeight = Math.max(25, h + deltaY); // Min height 25px
-
-      setBlocks((prevBlocks) =>
-        prevBlocks.map((b) => {
-          if (b.id === activeId) {
-            const currentHeights = [...(b.data.rowHeights || Array(b.data.rows.length).fill(""))];
-            currentHeights[activeIdx] = `${newHeight}px`;
-            return {
-              ...b,
-              data: {
-                ...b.data,
-                rowHeights: currentHeights,
-              },
-            };
-          }
-          return b;
-        })
-      );
-    };
-
-    const handleMouseUp = () => {
-      rowResizeRef.current = null;
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseup", handleMouseUp);
-    };
-
-    window.addEventListener("mousemove", handleMouseMove);
-    window.addEventListener("mouseup", handleMouseUp);
-  };
-
+  // Load project details
   useEffect(() => {
     const loadProject = async () => {
       try {
@@ -974,32 +789,31 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
           
           const rawContent = found.detailed_content || "";
           const trimmed = rawContent.trim();
+          let loadedBlocks: BlockItem[] = [];
+
           if (trimmed.startsWith("[")) {
             try {
-              const parsed = JSON.parse(trimmed);
-              setBlocks(parsed);
+              loadedBlocks = JSON.parse(trimmed);
               setSpecsLayout("right");
             } catch (err) {
-              setBlocks([{ id: "text-init", type: "text", data: { html: rawContent } }]);
+              loadedBlocks = [{ id: "text-init", type: "text", data: { html: rawContent } }];
               setSpecsLayout("right");
             }
           } else if (trimmed.startsWith("{")) {
             try {
               const parsed = JSON.parse(trimmed);
-              setBlocks(parsed.blocks || []);
+              loadedBlocks = parsed.blocks || [];
               setSpecsLayout(parsed.specsLayout || "right");
-              if (parsed.mediaLibrary) {
-                setMediaFolders(parsed.mediaLibrary.folders || []);
-                setMediaFiles(parsed.mediaLibrary.files || []);
-              }
             } catch (err) {
-              setBlocks([{ id: "text-init", type: "text", data: { html: rawContent } }]);
+              loadedBlocks = [{ id: "text-init", type: "text", data: { html: rawContent } }];
               setSpecsLayout("right");
             }
           } else {
-            setBlocks([{ id: "text-init", type: "text", data: { html: rawContent } }]);
+            loadedBlocks = [{ id: "text-init", type: "text", data: { html: rawContent } }];
             setSpecsLayout("right");
           }
+
+          setBlocks(migrateBlocks(loadedBlocks));
         } else {
           toast.error("Proyek tidak ditemukan");
           onBack();
@@ -1014,8 +828,9 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
     if (projectId) {
       loadProject();
     }
-  }, [projectId, onBack]);
+  }, [projectId]);
 
+  // Save content
   const handleSave = async () => {
     setIsSaving(true);
     try {
@@ -1028,16 +843,16 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
       }
       toast.dismiss(toastId);
 
-      const payloadEn = JSON.stringify({ specsLayout, blocks, mediaLibrary: { folders: mediaFolders, files: mediaFiles } });
-      const payloadId = JSON.stringify({ specsLayout, blocks: translatedBlocks, mediaLibrary: { folders: mediaFolders, files: mediaFiles } });
+      const payloadEn = JSON.stringify({ specsLayout, blocks });
+      const payloadId = JSON.stringify({ specsLayout, blocks: translatedBlocks });
 
       await projectsApi.update(projectId, {
         detailed_content: payloadEn,
         detailed_content_id: payloadId,
         gallery_images: galleryImages,
       });
-      toast.success("Tata letak blok & studi kasus berhasil disimpan! 🚀");
-      setStep("edit"); // return to editor
+      toast.success("Tata letak studi kasus berhasil disimpan! 🚀");
+      setStep("edit");
     } catch (err) {
       console.error(err);
       toast.error("Gagal menyimpan detail proyek");
@@ -1046,30 +861,24 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
     }
   };
 
-  const handleDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
-    if (over && active.id !== over.id) {
-      setBlocks((items) => {
-        const oldIndex = items.findIndex((item) => item.id === active.id);
-        const newIndex = items.findIndex((item) => item.id === over.id);
-        return arrayMove(items, oldIndex, newIndex);
-      });
-    }
-  };
-
-  // Add block action
-  const addBlock = (type: BlockType) => {
+  const addBlock = (type: BlockType, customData: any = null) => {
     let defaultData: any = {};
+    let w = 700;
+    let h = 200;
     
     switch (type) {
       case "text":
-        defaultData = { html: "", mode: "rich" };
+        defaultData = { html: "<p>Tulis teks paragraf Anda di sini...</p>", mode: "rich" };
+        h = 160;
         break;
       case "divider":
-        defaultData = { style: "line", color: "rgba(255,255,255,0.1)" };
+        defaultData = { style: "line", color: "#e2e8f0" };
+        h = 50;
         break;
       case "media":
-        defaultData = { mediaType: "image", url: "", caption: "Keterangan gambar atau video." };
+        defaultData = { mediaType: "image", url: customData?.url || "", caption: "Keterangan gambar/video" };
+        w = 500;
+        h = 320;
         break;
       case "table":
         defaultData = { 
@@ -1079,53 +888,54 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
           cellPadding: "standard",
           rowHeight: ""
         };
+        h = 240;
         break;
       case "grid":
         defaultData = { 
           columns: 2, 
           items: [
-            { title: "Fitur Unggulan 1", content: "Penjelasan detail mengenai fitur atau poin unggulan ini." },
-            { title: "Fitur Unggulan 2", content: "Penjelasan detail mengenai fitur atau poin unggulan ini." }
+            { title: "Judul Fitur 1", content: "Deskripsi fitur atau poin unggulan pertama." },
+            { title: "Judul Fitur 2", content: "Deskripsi fitur atau poin unggulan kedua." }
           ] 
         };
+        h = 260;
         break;
       case "carousel":
-        defaultData = { images: [] };
+        defaultData = { images: customData?.url ? [customData.url] : [] };
+        h = 180;
         break;
       case "accordion":
         defaultData = { 
           items: [
-            { title: "Poin Pembahasan 1 (FAQ)", content: "Detail jawaban atau penjelasan poin di sini." }
+            { title: "Poin Accordion FAQ 1", content: "Penjelasan detail poin FAQ." }
           ] 
         };
+        h = 220;
         break;
       case "split-banner":
         defaultData = { 
           layout: "left", 
-          mediaUrl: "", 
+          mediaUrl: customData?.url || "", 
           mediaType: "image", 
           title: "Judul Sorotan Utama", 
-          content: "Penjelasan studi kasus yang disandingkan dengan media representatif di sebelahnya." 
+          content: "Penjelasan detail pendukung." 
         };
+        h = 300;
         break;
     }
 
-    const maxY = blocks.reduce((max, b) => Math.max(max, (b.position?.y || 0) + (b.position?.h || 200)), 0);
     const newBlock: BlockItem = {
       id: generateId(),
       type,
-      data: defaultData,
-      position: {
-        x: 40,
-        y: maxY + 40,
-        w: 750,
-        h: type === "text" ? 150 : type === "divider" ? 60 : 200
-      },
-      isHidden: false
+      isHidden: false,
+      position: getNextBlockPosition(w, h),
+      data: defaultData
     };
 
     setBlocks(prev => [...prev, newBlock]);
-    toast.success(`Blok ${type.toUpperCase()} berhasil ditambahkan!`);
+    setSelectedBlockId(newBlock.id);
+    setRightSidebarTab("properties");
+    toast.success(`Elemen ${type.toUpperCase()} ditambahkan ke kanvas!`);
   };
 
   const updateBlock = (blockId: string, updatedData: any) => {
@@ -1134,242 +944,176 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
 
   const deleteBlock = (blockId: string) => {
     setBlocks(prev => prev.filter(b => b.id !== blockId));
+    if (selectedBlockId === blockId) {
+      setSelectedBlockId(null);
+    }
   };
 
   const duplicateBlock = (blockId: string) => {
     const blockToCopy = blocks.find(b => b.id === blockId);
     if (blockToCopy) {
+      const pos = blockToCopy.position || { x: 50, y: 50, w: 700, h: 200 };
       const duplicated: BlockItem = {
         id: generateId(),
         type: blockToCopy.type,
-        data: JSON.parse(JSON.stringify(blockToCopy.data)),
+        isHidden: blockToCopy.isHidden,
         position: {
-          x: (blockToCopy.position?.x || 40) + 20,
-          y: (blockToCopy.position?.y || 40) + 20,
-          w: blockToCopy.position?.w || 750,
-          h: blockToCopy.position?.h || 200
+          x: Math.min(800 - pos.w, pos.x + 30),
+          y: pos.y + pos.h + 20,
+          w: pos.w,
+          h: pos.h
         },
-        isHidden: blockToCopy.isHidden || false
+        data: JSON.parse(JSON.stringify(blockToCopy.data))
       };
-      const idx = blocks.findIndex(b => b.id === blockId);
-      const newBlocks = [...blocks];
-      newBlocks.splice(idx + 1, 0, duplicated);
-      setBlocks(newBlocks);
-      toast.success("Blok berhasil diduplikasi!");
+      setBlocks(prev => [...prev, duplicated]);
+      setSelectedBlockId(duplicated.id);
+      toast.success("Elemen berhasil diduplikasi!");
     }
   };
 
-  const handleAddImage = (url: string) => {
+  // Canvas height is computed based on max y + h
+  const canvasHeight = blocks.reduce((max, b) => {
+    const pos = b.position || { x: 50, y: 50, w: 700, h: 200 };
+    return Math.max(max, pos.y + pos.h);
+  }, 0) + 100;
+
+  // Folder management
+  const handleCreateFolder = () => {
+    const name = window.prompt("Masukkan Nama Folder Baru:");
+    if (name && name.trim() !== "") {
+      const newFolder: MediaFolder = {
+        id: `folder-${generateId()}`,
+        name: name.trim(),
+        createdAt: new Date().toISOString()
+      };
+      setFolders(prev => [...prev, newFolder]);
+      toast.success("Folder berhasil dibuat!");
+    }
+  };
+
+  // Upload file helper
+  const handleDirectUpload = async (url: string) => {
     if (url) {
-      setGalleryImages((prev) => [...prev, url]);
+      const name = url.split("/").pop() || "uploaded_image.png";
+      const newItem: UploadedMediaItem = {
+        id: generateId(),
+        name,
+        url,
+        type: "image",
+        folderId: activeFolderFilter || undefined,
+        createdAt: new Date().toISOString()
+      };
+      setMediaFiles(prev => [...prev, newItem]);
+      toast.success("Gambar berhasil diunggah!");
     }
   };
 
-  const handleRemoveImage = (indexToRemove: number) => {
-    setGalleryImages((prev) => prev.filter((_, idx) => idx !== indexToRemove));
-  };
-
-  const handleMediaUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: "image" | "video" | "audio") => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (type === "image") {
-      const apiKey = import.meta.env.VITE_IMGBB_API_KEY;
-      if (!apiKey) {
-        toast.error("API Key ImgBB tidak ditemukan di .env!");
-        return;
-      }
-
-      if (file.size > 2 * 1024 * 1024) {
-        toast.error("Ukuran gambar terlalu besar! Maksimal 2MB.");
-        return;
-      }
-
-      const toastId = toast.loading("Mengunggah gambar ke ImgBB...");
-      try {
-        const formData = new FormData();
-        formData.append("image", file);
-        formData.append("key", apiKey);
-
-        const res = await fetch("https://api.imgbb.com/1/upload", {
-          method: "POST",
-          body: formData,
-        });
-        const data = await res.json();
-
-        if (data.success) {
-          const url = data.data.url;
-          const newFile: MediaFile = {
-            id: generateId(),
-            name: file.name,
-            url,
-            type: "image",
-            folderId: selectedFolderId || undefined
-          };
-          setMediaFiles(prev => [...prev, newFile]);
-          toast.success("Gambar berhasil diunggah! 🚀");
-        } else {
-          toast.error("Gagal mengunggah gambar.");
-        }
-      } catch (err) {
-        console.error(err);
-        toast.error("Terjadi kesalahan saat mengunggah.");
-      } finally {
-        toast.dismiss(toastId);
-      }
-    } else {
-      const url = window.prompt(`Masukkan URL/Link eksternal untuk file ${type} "${file.name}":`);
-      if (url) {
-        const newFile: MediaFile = {
-          id: generateId(),
-          name: file.name,
-          url,
-          type,
-          folderId: selectedFolderId || undefined
-        };
-        setMediaFiles(prev => [...prev, newFile]);
-        toast.success(`${type === "video" ? "Video" : "Audio"} ditambahkan!`);
-      }
-    }
-  };
-
-  const insertMediaBlock = (file: MediaFile) => {
-    const maxY = blocks.reduce((max, b) => Math.max(max, (b.position?.y || 0) + (b.position?.h || 200)), 0);
-    const newBlock: BlockItem = {
-      id: generateId(),
-      type: "media",
-      data: {
-        mediaType: file.type === "video" ? "video" : "image",
-        url: file.url,
-        caption: file.name
-      },
-      position: {
-        x: 40,
-        y: maxY + 40,
-        w: 750,
-        h: 400
-      },
-      isHidden: false
-    };
-    setBlocks(prev => [...prev, newBlock]);
-    toast.success(`Elemen media "${file.name}" ditambahkan ke Kanvas!`);
-  };
-
-  // Stack/Composite Block layout presets
+  // Template choosing confirm wrapper
   const applyUXLayoutStack = (layoutType: "standard" | "showcase" | "tech") => {
     triggerConfirm(
       "Terapkan Preset Tata Letak",
       "Apakah Anda yakin ingin memuat preset gabungan blok template ini? Blok yang ada saat ini akan diganti sepenuhnya.",
       () => {
         let preset: BlockItem[] = [];
-
-    if (layoutType === "standard") {
-      preset = [
-        {
-          id: generateId(),
-          type: "split-banner",
-          data: {
-            layout: "left",
-            mediaUrl: "https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=800",
-            mediaType: "image",
-            title: "Latar Belakang & Ringkasan Eksekutif",
-            content: "Proyek ini dirancang untuk menyederhanakan alur kerja keuangan. Kami mengidentifikasi masalah utama dan merumuskan strategi matang."
-          }
-        },
-        {
-          id: generateId(),
-          type: "grid",
-          data: {
-            columns: 2,
-            items: [
-              { title: "Tantangan Utama", content: "Performa query yang lambat dan sinkronisasi data real-time." },
-              { title: "Solusi Cerdas", content: "Optimasi indexing PostgreSQL dan integrasi Supabase realtime channels." }
-            ]
-          }
-        },
-        {
-          id: generateId(),
-          type: "text",
-          data: {
-            html: "<h2>Hasil Akhir & Dampak Proyek</h2><p>Setelah diimplementasikan secara penuh, proyek ini berhasil meningkatkan efisiensi pembukuan hingga 45% dan mempercepat pelaporan pajak.</p>"
-          }
+        if (layoutType === "standard") {
+          preset = [
+            {
+              id: generateId(),
+              type: "split-banner",
+              data: {
+                layout: "left",
+                mediaUrl: "https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=800",
+                mediaType: "image",
+                title: "Latar Belakang & Ringkasan Eksekutif",
+                content: "Proyek ini dirancang untuk menyederhanakan alur kerja keuangan. Kami mengidentifikasi masalah utama dan merumuskan strategi matang."
+              }
+            },
+            {
+              id: generateId(),
+              type: "grid",
+              data: {
+                columns: 2,
+                items: [
+                  { title: "Tantangan Utama", content: "Performa query yang lambat dan sinkronisasi data real-time." },
+                  { title: "Solusi Cerdas", content: "Optimasi indexing PostgreSQL dan integrasi Supabase realtime channels." }
+                ]
+              }
+            },
+            {
+              id: generateId(),
+              type: "text",
+              data: {
+                html: "<h2>Hasil Akhir & Dampak Proyek</h2><p>Setelah diimplementasikan secara penuh, proyek ini berhasil meningkatkan efisiensi pembukuan hingga 45% dan mempercepat pelaporan pajak.</p>"
+              }
+            }
+          ];
+        } else if (layoutType === "showcase") {
+          preset = [
+            {
+              id: generateId(),
+              type: "split-banner",
+              data: {
+                layout: "right",
+                mediaUrl: "https://images.unsplash.com/photo-1531403009284-440f080d1e12?w=800",
+                mediaType: "image",
+                title: "Feyment Pajak: Platform Cerdas",
+                content: "Pengembangan platform manajemen kepatuhan pajak terintegrasi AI, mempercepat perolehan critical outputs wajib pajak."
+              }
+            },
+            {
+              id: generateId(),
+              type: "carousel",
+              data: { images: [] }
+            },
+            {
+              id: generateId(),
+              type: "accordion",
+              data: {
+                items: [
+                  { title: "Bagaimana cara kerja sinkronisasi data?", content: "Data disinkronisasikan menggunakan background queue workers." },
+                  { title: "Apakah sistem ini aman?", content: "Platform ini menggunakan enkripsi JWT standar industri dan PostgreSQL RLS." }
+                ]
+              }
+            }
+          ];
+        } else if (layoutType === "tech") {
+          preset = [
+            {
+              id: generateId(),
+              type: "text",
+              data: {
+                html: "<h2>Arsitektur Sistem & Tech-Stack</h2><p>Kami merancang arsitektur microservices berbasis Next.js dan Supabase DB dengan performa tinggi.</p>"
+              }
+            },
+            {
+              id: generateId(),
+              type: "table",
+              data: {
+                headers: ["Komponen Utama", "Teknologi", "Keterangan"],
+                rows: [
+                  ["Web Framework", "React 19, Vite, TypeScript", "Stabilitas rendering"],
+                  ["Database & Realtime", "Supabase (PostgreSQL)", "Relasi data & realtime triggers"],
+                  ["Style Engine", "Tailwind CSS v4", "Desain visual premium & responsif"]
+                ]
+              }
+            },
+            {
+              id: generateId(),
+              type: "text",
+              data: {
+                html: "<blockquote>Proses deployment dilakukan secara otomatis menggunakan Vercel CI/CD hooks yang terhubung ke repositori GitHub utama.</blockquote>"
+              }
+            }
+          ];
         }
-      ];
-    } else if (layoutType === "showcase") {
-      preset = [
-        {
-          id: generateId(),
-          type: "split-banner",
-          data: {
-            layout: "right",
-            mediaUrl: "https://images.unsplash.com/photo-1531403009284-440f080d1e12?w=800",
-            mediaType: "image",
-            title: "Feyment Pajak: Platform Cerdas",
-            content: "Pengembangan platform manajemen kepatuhan pajak terintegrasi AI, mempercepat perolehan critical outputs wajib pajak."
-          }
-        },
-        {
-          id: generateId(),
-          type: "carousel",
-          data: { images: [] }
-        },
-        {
-          id: generateId(),
-          type: "accordion",
-          data: {
-            items: [
-              { title: "Bagaimana cara kerja sinkronisasi data?", content: "Data disinkronisasikan menggunakan background queue workers." },
-              { title: "Apakah sistem ini aman?", content: "Platform ini menggunakan enkripsi JWT standar industri dan PostgreSQL RLS." }
-            ]
-          }
-        }
-      ];
-    } else if (layoutType === "tech") {
-      preset = [
-        {
-          id: generateId(),
-          type: "text",
-          data: {
-            html: "<h2>Arsitektur Sistem & Tech-Stack</h2><p>Kami merancang arsitektur microservices berbasis Next.js dan Supabase DB dengan performa tinggi.</p>"
-          }
-        },
-        {
-          id: generateId(),
-          type: "table",
-          data: {
-            headers: ["Komponen Utama", "Teknologi", "Keterangan"],
-            rows: [
-              ["Web Framework", "React 19, Vite, TypeScript", "Stabilitas rendering"],
-              ["Database & Realtime", "Supabase (PostgreSQL)", "Relasi data & realtime triggers"],
-              ["Style Engine", "Tailwind CSS v4", "Desain visual premium & responsif"]
-            ]
-          }
-        },
-        {
-          id: generateId(),
-          type: "text",
-          data: {
-            html: "<blockquote>Proses deployment dilakukan secara otomatis menggunakan Vercel CI/CD hooks yang terhubung ke repositori GitHub utama.</blockquote>"
-          }
-        }
-      ];
-    }
-
-    setBlocks(preset);
-    toast.success("Preset tata letak blok UX berhasil diterapkan!");
+        setBlocks(migrateBlocks(preset));
+        setSelectedBlockId(null);
+        toast.success("Preset tata letak blok UX berhasil diterapkan!");
       }
     );
   };
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <div className="w-10 h-10 border-4 border-blue-500/20 border-t-blue-500 rounded-full animate-spin" />
-      </div>
-    );
-  }
-
-  // WIZARD PREVIEW MODE
+  // Preview Mode components
   if (step === "preview") {
     const previewSpecsCard = () => {
       const displayTags = project?.tags || [];
@@ -1381,7 +1125,6 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
               Spesifikasi Proyek
             </h3>
           </div>
-
           <div className="space-y-6">
             {displayTags.length > 0 && (
               <div>
@@ -1400,7 +1143,6 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
                 </ul>
               </div>
             )}
-
             <div className="pt-6 border-t border-white/5 space-y-3">
               {project?.live_url && (
                 <a
@@ -1429,9 +1171,9 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
     };
 
     const renderPreviewContent = () => {
+      const visiblePreviewBlocks = blocks.filter((b) => !b.isHidden);
       return (
         <div className="space-y-12">
-          {/* Header Specs Preview */}
           <div className="border-b border-white/5 pb-8">
             <span className="inline-block bg-blue-600 text-white text-[9px] font-black uppercase tracking-[0.2em] px-4 py-2 rounded-lg mb-6">
               {project?.category || "Project Category"}
@@ -1444,188 +1186,108 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
             </p>
           </div>
 
-          {/* Dynamic Blocks Renderer */}
-          <div className="space-y-12">
-            {blocks.map((block) => {
-              switch (block.type) {
-                case "text":
-                  return (
-                    <div 
-                      key={block.id}
-                      className="case-study-content text-slate-300"
-                      dangerouslySetInnerHTML={{ __html: block.data.html }}
-                    />
-                  );
-                  
-                case "divider":
-                  const divStyle = block.data.style || "line";
-                  const divColor = block.data.color || "rgba(255,255,255,0.1)";
-                  return (
-                    <div key={block.id} className="py-2">
-                      {divStyle === "line" && <hr className="border-t" style={{ borderColor: divColor }} />}
-                      {divStyle === "dashed" && <hr className="border-t border-dashed" style={{ borderColor: divColor }} />}
-                      {divStyle === "double" && <div className="border-t border-b h-1" style={{ borderColor: divColor }} />}
-                      {divStyle === "dots" && <hr className="border-t border-dotted border-spacing-2" style={{ borderColor: divColor }} />}
+          <div className="relative w-full overflow-hidden" style={{ height: `${canvasHeight}px` }}>
+            {visiblePreviewBlocks.map((block) => {
+              const pos = block.position || { x: 50, y: 50, w: 700, h: 200 };
+              return (
+                <div
+                  key={block.id}
+                  className="absolute"
+                  style={{
+                    left: `${pos.x}px`,
+                    top: `${pos.y}px`,
+                    width: `${pos.w}px`,
+                    height: `${pos.h}px`,
+                  }}
+                >
+                  {block.type === "text" && (
+                    <div className="case-study-content text-slate-300" dangerouslySetInnerHTML={{ __html: block.data.html }} />
+                  )}
+                  {block.type === "divider" && (
+                    <div className="py-2">
+                      <hr className="border-t" style={{ borderColor: block.data.color || "rgba(255,255,255,0.1)", borderStyle: block.data.style || "solid" }} />
                     </div>
-                  );
-                  
-                case "media":
-                  const isVid = block.data.mediaType === "video";
-                  return (
-                    <div key={block.id} className="space-y-3">
-                      {isVid ? (
+                  )}
+                  {block.type === "media" && (
+                    <div className="space-y-3">
+                      {block.data.mediaType === "video" ? (
                         <div className="relative aspect-video w-full rounded-2xl overflow-hidden border border-white/10 bg-slate-950">
-                          {block.data.url ? (
-                            <iframe 
-                              src={block.data.url.replace("watch?v=", "embed/")} 
-                              className="w-full h-full"
-                              title="Video embed"
-                              allowFullScreen
-                            />
-                          ) : (
-                            <div className="flex items-center justify-center h-full text-slate-500 font-bold text-xs">Video Embed URL Not Provided</div>
+                          {block.data.url && (
+                            <iframe src={block.data.url.replace("watch?v=", "embed/")} className="w-full h-full" allowFullScreen />
                           )}
                         </div>
                       ) : (
                         <div className="rounded-2xl overflow-hidden border border-white/10 aspect-video bg-slate-950 flex items-center justify-center">
-                          {block.data.url ? (
-                            <img src={block.data.url} alt="" className="w-full h-full object-cover" />
-                          ) : (
-                            <div className="text-slate-500 font-bold text-xs">No Image Loaded</div>
-                          )}
+                          {block.data.url && <img src={block.data.url} className="w-full h-full object-cover" />}
                         </div>
                       )}
                       {block.data.caption && <p className="text-center text-xs italic text-slate-500">{block.data.caption}</p>}
                     </div>
-                  );
-                  
-                case "table":
-                  const previewPadClass = block.data.cellPadding === "compact" ? "p-2" : block.data.cellPadding === "spacious" ? "p-6" : "p-4";
-                  return (
-                    <div key={block.id} className="overflow-x-auto rounded-2xl border border-white/10">
+                  )}
+                  {block.type === "table" && (
+                    <div className="overflow-x-auto rounded-2xl border border-white/10">
                       <table className="w-full border-collapse text-left text-xs">
                         <thead>
                           <tr className="bg-white/[0.03] border-b border-white/10 text-blue-400 font-bold">
                             {block.data.headers.map((h: string, idx: number) => (
-                              <th 
-                                key={idx} 
-                                className={`${previewPadClass} uppercase tracking-wider`}
-                                style={{ width: block.data.columnWidths?.[idx] || 'auto' }}
-                              >
-                                {h}
-                              </th>
+                              <th key={idx} className="p-3 uppercase font-mono">{h}</th>
                             ))}
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-white/5">
                           {block.data.rows.map((row: string[], rowIdx: number) => (
-                            <tr 
-                              key={rowIdx} 
-                              className="hover:bg-white/[0.01]"
-                              style={{ height: block.data.rowHeights?.[rowIdx] || block.data.rowHeight || 'auto' }}
-                            >
+                            <tr key={rowIdx} className="hover:bg-white/[0.01]">
                               {row.map((cell: string, cellIdx: number) => (
-                                <td key={cellIdx} className={`${previewPadClass} text-slate-300 font-medium`}>{cell}</td>
+                                <td key={cellIdx} className="p-3 text-slate-300 font-medium">{cell}</td>
                               ))}
                             </tr>
                           ))}
                         </tbody>
                       </table>
                     </div>
-                  );
-                  
-                case "grid":
-                  const cols = block.data.columns || 2;
-                  return (
-                    <div key={block.id} className={`grid grid-cols-1 md:grid-cols-${cols} gap-6`}>
+                  )}
+                  {block.type === "grid" && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {block.data.items.map((item: any, idx: number) => (
-                        <div key={idx} className="p-6 rounded-2xl border border-white/5 bg-white/[0.02]">
-                          <h4 className="text-white font-bold text-sm mb-2">{item.title}</h4>
-                          <p className="text-slate-400 text-xs leading-relaxed" dangerouslySetInnerHTML={{ __html: item.content }} />
+                        <div key={idx} className="p-4 rounded-xl border border-white/5 bg-white/[0.02]">
+                          <h4 className="text-white font-bold text-xs mb-2">{item.title}</h4>
+                          <p className="text-slate-400 text-[10px] leading-relaxed" dangerouslySetInnerHTML={{ __html: item.content }} />
                         </div>
                       ))}
                     </div>
-                  );
-                  
-                case "carousel":
-                  const hasImgs = block.data.images && block.data.images.length > 0;
-                  return (
-                    <div key={block.id} className="space-y-4">
-                      {hasImgs ? (
-                        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                          {block.data.images.map((img: string, idx: number) => (
-                            <div key={idx} className="aspect-video rounded-xl overflow-hidden border border-white/5">
-                              <img src={img} alt="" className="w-full h-full object-cover" />
-                            </div>
-                          ))}
+                  )}
+                  {block.type === "carousel" && (
+                    <div className="grid grid-cols-3 gap-2">
+                      {(block.data.images || []).map((img: string, idx: number) => (
+                        <div key={idx} className="aspect-video rounded-xl overflow-hidden border border-white/5">
+                          <img src={img} className="w-full h-full object-cover" />
                         </div>
-                      ) : (
-                        <div className="py-12 border border-dashed border-white/10 rounded-2xl text-center text-slate-600 text-xs font-bold">
-                          Galeri Foto Carousel Kosong
+                      ))}
+                    </div>
+                  )}
+                  {block.type === "accordion" && (
+                    <div className="space-y-2">
+                      {block.data.items.map((item: any, idx: number) => (
+                        <div key={idx} className="rounded-xl border border-white/5 bg-white/[0.01] p-3 text-[10px] text-slate-300">
+                          <span className="font-bold block mb-1 uppercase tracking-wide">{item.title}</span>
+                          <p className="text-slate-400" dangerouslySetInnerHTML={{ __html: item.content }} />
                         </div>
-                      )}
+                      ))}
                     </div>
-                  );
-                  
-                case "accordion":
-                  return (
-                    <div key={block.id} className="space-y-3">
-                      {block.data.items.map((item: any, idx: number) => {
-                        const isOpen = activeAccordionIdx[block.id] === idx;
-                        return (
-                          <div key={idx} className="rounded-xl border border-white/5 bg-white/[0.01] overflow-hidden">
-                            <button
-                              onClick={() => setActiveAccordionIdx(prev => ({
-                                ...prev,
-                                [block.id]: isOpen ? null : idx
-                              }))}
-                              className="w-full flex items-center justify-between p-4 font-bold text-xs uppercase tracking-wider text-left text-slate-300 hover:text-white"
-                            >
-                              <span>{item.title}</span>
-                              {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                            </button>
-                            {isOpen && (
-                              <div className="p-4 border-t border-white/5 text-slate-400 text-xs leading-relaxed bg-black/10" dangerouslySetInnerHTML={{ __html: item.content }} />
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                  
-                case "split-banner":
-                  const leftLayout = block.data.layout === "left";
-                  const splitVid = block.data.mediaType === "video";
-                  return (
-                    <div key={block.id} className={`flex flex-col md:flex-row items-center gap-8 ${leftLayout ? "" : "md:flex-row-reverse"}`}>
-                      {/* Media block */}
-                      <div className="w-full md:w-1/2 aspect-video rounded-2xl overflow-hidden border border-white/10 bg-slate-950 flex items-center justify-center shrink-0">
-                        {block.data.mediaUrl ? (
-                          splitVid ? (
-                            <iframe 
-                              src={block.data.mediaUrl.replace("watch?v=", "embed/")} 
-                              className="w-full h-full"
-                              title="Embed video"
-                              allowFullScreen
-                            />
-                          ) : (
-                            <img src={block.data.mediaUrl} alt="" className="w-full h-full object-cover" />
-                          )
-                        ) : (
-                          <div className="text-slate-500 font-bold text-xs">No Media Specified</div>
-                        )}
+                  )}
+                  {block.type === "split-banner" && (
+                    <div className="flex flex-col md:flex-row items-center gap-4">
+                      <div className="w-1/2 aspect-video rounded-xl overflow-hidden bg-slate-950">
+                        {block.data.mediaUrl && <img src={block.data.mediaUrl} className="w-full h-full object-cover" />}
                       </div>
-                      {/* Text block */}
-                      <div className="w-full md:w-1/2 text-left space-y-4">
-                        <h3 className="text-xl font-black text-white">{block.data.title}</h3>
-                        <p className="text-slate-400 text-xs leading-relaxed" dangerouslySetInnerHTML={{ __html: block.data.content }} />
+                      <div className="w-1/2 text-left space-y-2">
+                        <h4 className="text-white font-bold text-xs">{block.data.title}</h4>
+                        <p className="text-slate-400 text-[10px]" dangerouslySetInnerHTML={{ __html: block.data.content }} />
                       </div>
                     </div>
-                  );
-                  
-                default:
-                  return null;
-              }
+                  )}
+                </div>
+              );
             })}
           </div>
         </div>
@@ -1634,7 +1296,6 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
 
     return (
       <div className="space-y-8 animate-fade-in max-w-7xl mx-auto">
-        {/* Preview Floating Bar */}
         <div className="sticky top-0 z-30 flex items-center justify-between p-4 bg-slate-950/85 backdrop-blur-md border border-white/5 rounded-[2rem] shadow-2xl mb-8">
           <div className="flex items-center gap-4">
             <AdminBtn variant="secondary" onClick={() => setStep("edit")}>
@@ -1655,29 +1316,24 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
           </div>
         </div>
 
-        {/* Dynamic 1:1 Page Rendering Layout matching Frontend */}
         {specsLayout === "hidden" ? (
           <div className="w-full p-8 md:p-12 rounded-3xl border border-white/5 bg-[#020617] shadow-2xl">
             {renderPreviewContent()}
           </div>
         ) : specsLayout === "left" ? (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
-            {/* Left Specs Sidebar Mock */}
             <aside className="space-y-8 lg:col-span-1 order-2 lg:order-1">
               {previewSpecsCard()}
             </aside>
-            {/* Main Content Area */}
             <div className="lg:col-span-2 p-8 md:p-12 rounded-3xl border border-white/5 bg-[#020617] shadow-2xl order-1 lg:order-2">
               {renderPreviewContent()}
             </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
-            {/* Main Content Area */}
             <div className="lg:col-span-2 p-8 md:p-12 rounded-3xl border border-white/5 bg-[#020617] shadow-2xl">
               {renderPreviewContent()}
             </div>
-            {/* Right Specs Sidebar Mock */}
             <aside className="space-y-8 lg:col-span-1">
               {previewSpecsCard()}
             </aside>
@@ -1688,18 +1344,25 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
   }
 
   // WIZARD EDIT MODE
+  const filteredMediaFiles = mediaFiles.filter((file) => {
+    const matchesSearch = file.name.toLowerCase().includes(mediaSearchQuery.toLowerCase());
+    const matchesSubTab = file.type === uploadsSubTab;
+    const matchesFolder = activeFolderFilter ? file.folderId === activeFolderFilter : true;
+    return matchesSearch && matchesSubTab && matchesFolder;
+  });
+
+  const selectedBlock = blocks.find(b => b.id === selectedBlockId);
+
   return (
     <div className={`transition-all duration-300 relative ${rightSidebarOpen ? "md:pr-80" : "pr-0"}`}>
       <div className="space-y-8 animate-fade-in pb-20">
         <div className="flex items-center justify-between gap-4 border-b border-white/5 pb-5">
-          {/* Left: title block */}
           <div className="min-w-0 flex-1">
-            <p className="text-[9px] font-bold text-slate-500 uppercase tracking-[0.18em]">Editor Proyek</p>
+            <p className="text-[9px] font-bold text-slate-550 uppercase tracking-[0.18em]">Editor Proyek</p>
             <h3 className="text-white font-black text-xs tracking-wide truncate leading-tight">
               {project?.title}
             </h3>
           </div>
-          {/* Right: back button + review button */}
           <div className="flex items-center gap-2 shrink-0">
             <AdminBtn variant="secondary" onClick={onBack}>
               <ArrowLeft size={13} /> Kembali ke Proyek
@@ -1730,7 +1393,6 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
                   <div className="w-10 h-1 bg-slate-200 rounded" />
                   <div className="w-full h-1 bg-slate-100 rounded" />
                   <div className="w-full h-1 bg-slate-100 rounded" />
-                  <div className="w-full h-1 bg-slate-100 rounded" />
                 </div>
               </div>
               <p className="text-xs font-black uppercase tracking-wider text-slate-350 group-hover:text-white leading-none mb-1">
@@ -1751,14 +1413,8 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
                 <div className="w-16 h-20 bg-white rounded shadow-md p-2 flex flex-col gap-2">
                   <div className="w-full h-2 bg-purple-500 rounded" />
                   <div className="grid grid-cols-2 gap-1 flex-1">
-                    <div className="border border-slate-100 rounded p-0.5 flex flex-col gap-1">
-                      <div className="w-full h-1 bg-slate-200 rounded" />
-                      <div className="w-4 h-1 bg-slate-100 rounded" />
-                    </div>
-                    <div className="border border-slate-100 rounded p-0.5 flex flex-col gap-1">
-                      <div className="w-full h-1 bg-slate-200 rounded" />
-                      <div className="w-4 h-1 bg-slate-100 rounded" />
-                    </div>
+                    <div className="border border-slate-100 rounded p-0.5" />
+                    <div className="border border-slate-100 rounded p-0.5" />
                   </div>
                 </div>
               </div>
@@ -1766,7 +1422,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
                 Showcase / Grid Stack
               </p>
               <span className="text-[9px] text-slate-500 group-hover:text-slate-400">
-                Template Grid & Kolom
+                Template Grid &amp; Kolom
               </span>
             </button>
 
@@ -1779,12 +1435,8 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
               <div className="aspect-[4/3] w-full bg-slate-950 rounded-xl mb-3 flex items-center justify-center p-4 border border-white/5 group-hover:border-blue-500/20 overflow-hidden relative">
                 <div className="w-16 h-20 bg-white rounded shadow-md p-2 flex flex-col gap-1.5">
                   <div className="w-full h-2 bg-emerald-500 rounded" />
-                  <div className="w-full h-3 border border-slate-100 rounded flex items-center justify-center text-[5px] text-slate-300 font-bold">
+                  <div className="w-full h-3 border border-slate-100 rounded flex items-center justify-center text-[5px] font-bold text-slate-300">
                     [===]
-                  </div>
-                  <div className="w-full h-3 border border-slate-100 rounded flex flex-col gap-0.5 p-0.5">
-                    <div className="w-full h-1 bg-slate-100 rounded" />
-                    <div className="w-full h-1 bg-slate-100 rounded" />
                   </div>
                 </div>
               </div>
@@ -1792,7 +1444,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
                 Tech Stack / Carousel
               </p>
               <span className="text-[9px] text-slate-500 group-hover:text-slate-400">
-                Template Tabel & Slider
+                Template Tabel &amp; Slider
               </span>
             </button>
           </div>
@@ -1822,728 +1474,354 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
           </div>
         </div>
 
-        {/* MS Word style formatting ribbon / Toolbar */}
-        <div className="sticky top-[72px] z-30 flex flex-wrap items-center gap-1.5 p-3 bg-slate-50 border border-slate-200 rounded-2xl shadow-sm mb-6 select-none">
-          <div className="flex items-center gap-2">
-            <span className="text-[8px] font-black uppercase text-slate-400 tracking-wider">Aksi Cepat:</span>
+        {/* TOP WORD PARAGRAPH EDITOR TOOLBAR */}
+        <div className="bg-slate-900 border border-white/10 p-3.5 flex flex-wrap items-center justify-between gap-3 text-white rounded-t-[2.5rem] select-none shadow-lg text-left">
+          <div className="flex flex-wrap items-center gap-3.5">
+            <div className="flex items-center gap-2">
+              <span className="text-[8px] font-black text-slate-500 uppercase tracking-widest">Type Styles</span>
+              <select
+                value={selectedBlockId ? (blocks.find(b => b.id === selectedBlockId)?.type || "") : ""}
+                onChange={(e) => {
+                  toast.success("Gunakan sidebar panel properti untuk konfigurasi!");
+                }}
+                disabled={!selectedBlockId}
+                className="bg-slate-950 border border-white/10 rounded-lg py-1 px-2.5 text-[10px] text-slate-300 font-extrabold focus:outline-none"
+              >
+                <option value="">Pilih Elemen...</option>
+                <option value="text">Teks / Rich Text</option>
+                <option value="divider">Divider Kustom</option>
+                <option value="media">Foto / Video</option>
+                <option value="table">Tabel Data</option>
+                <option value="grid">Grid Kolom</option>
+                <option value="carousel">Galeri Slider</option>
+                <option value="accordion">Accordion (FAQ)</option>
+                <option value="split-banner">Split Banner</option>
+              </select>
+            </div>
+
+            <div className="w-px h-5 bg-white/10" />
+
+            {/* Quick alignment helpers */}
+            <div className="flex items-center gap-1">
+              {(["left", "center", "right"] as const).map((align) => (
+                <button
+                  key={align}
+                  type="button"
+                  disabled={!selectedBlockId || selectedBlock?.type !== "text"}
+                  onClick={() => {
+                    if (selectedBlockId) {
+                      const block = blocks.find(b => b.id === selectedBlockId);
+                      if (block) {
+                        const updatedHtml = `<div style="text-align: ${align}">${block.data.html}</div>`;
+                        updateBlock(block.id, { html: updatedHtml });
+                        toast.success(`Teks diratakan ke ${align}!`);
+                      }
+                    }
+                  }}
+                  className="px-2.5 py-1 rounded bg-white/5 hover:bg-white/15 text-[9px] font-bold text-slate-300 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed uppercase cursor-pointer"
+                  title={`Align ${align}`}
+                >
+                  {align}
+                </button>
+              ))}
+            </div>
+
+            <div className="w-px h-5 bg-white/10" />
+
+            {/* Visibility Toggle Button (Hide / Eye Icon) */}
             <button
               type="button"
-              disabled={!activeBlockId}
+              disabled={!selectedBlockId}
               onClick={() => {
-                if (activeBlockId) {
-                  const activeBlock = blocks.find(b => b.id === activeBlockId);
-                  if (activeBlock) {
-                    updateBlock(activeBlockId, { isHidden: !activeBlock.isHidden });
+                if (selectedBlockId) {
+                  const block = blocks.find(b => b.id === selectedBlockId);
+                  if (block) {
+                    setBlocks(prev => prev.map(b => b.id === selectedBlockId ? { ...b, isHidden: !b.isHidden } : b));
+                    toast.success(block.isHidden ? "Blok ditampilkan di frontend!" : "Blok disembunyikan dari frontend!");
                   }
                 }
               }}
-              className={`p-2 rounded-lg border text-xs flex items-center gap-1 font-bold tracking-wider uppercase transition-all ${
-                activeBlockId
-                  ? "bg-white border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer"
-                  : "bg-slate-100 border-slate-100 text-slate-300"
-              }`}
-              title="Sembunyikan / Tampilkan elemen"
+              className={`px-3 py-1.5 rounded-lg border text-[9px] font-extrabold uppercase tracking-wider flex items-center gap-2 cursor-pointer transition-all ${
+                selectedBlockId && blocks.find(b => b.id === selectedBlockId)?.isHidden
+                  ? "border-red-500 bg-red-950/40 text-red-400"
+                  : "border-white/10 bg-white/5 text-slate-300 hover:text-white hover:bg-white/10"
+              } disabled:opacity-30 disabled:cursor-not-allowed`}
+              title="Toggle visibility"
             >
-              {activeBlockId && blocks.find(b => b.id === activeBlockId)?.isHidden ? (
+              {selectedBlockId && blocks.find(b => b.id === selectedBlockId)?.isHidden ? (
                 <>
-                  <Eye size={12} className="text-amber-500" />
-                  <span>Tampilkan</span>
+                  <EyeOff size={11} className="text-red-400" />
+                  <span>Hidden</span>
                 </>
               ) : (
                 <>
-                  <EyeOff size={12} />
-                  <span>Sembunyikan</span>
+                  <Eye size={11} />
+                  <span>Visible</span>
                 </>
               )}
             </button>
+          </div>
 
-            <button
-              type="button"
-              disabled={!activeBlockId}
-              onClick={() => activeBlockId && duplicateBlock(activeBlockId)}
-              className={`p-2 rounded-lg border text-xs flex items-center gap-1 font-bold tracking-wider uppercase transition-all ${
-                activeBlockId
-                  ? "bg-white border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer"
-                  : "bg-slate-100 border-slate-100 text-slate-300"
-              }`}
-              title="Duplikat elemen"
-            >
-              <Copy size={12} />
-              <span>Duplikat</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={!activeBlockId}
-              onClick={() => activeBlockId && deleteBlock(activeBlockId)}
-              className={`p-2 rounded-lg border text-xs flex items-center gap-1 font-bold tracking-wider uppercase transition-all ${
-                activeBlockId
-                  ? "bg-red-50 border-red-100 text-red-600 hover:bg-red-100 cursor-pointer"
-                  : "bg-slate-100 border-slate-100 text-slate-300"
-              }`}
-              title="Hapus elemen"
-            >
-              <Trash2 size={12} />
-              <span>Hapus</span>
-            </button>
+          <div className="flex items-center gap-2">
+            {selectedBlockId && (
+              <span className="text-[8px] font-black uppercase text-blue-500 bg-blue-500/10 px-2.5 py-1 rounded-md border border-blue-500/20">
+                Selected: {blocks.find(b => b.id === selectedBlockId)?.type}
+              </span>
+            )}
           </div>
         </div>
 
-        {/* Live Canvas Editor (Blank Document Style) */}
+        {/* Live Canvas Editor (Blank Document Style) - Free Drag Area */}
         <div 
-          onClick={() => setActiveBlockId(null)}
-          className="relative bg-white shadow-[0_20px_50px_rgba(0,0,0,0.35)] rounded-[2.5rem] border border-slate-200 text-slate-900 mx-auto w-full max-w-[850px] transition-all text-left p-6 select-none" 
+          onClick={() => setSelectedBlockId(null)}
+          className="bg-white shadow-[0_20px_50px_rgba(0,0,0,0.35)] rounded-b-[2.5rem] border-x border-b border-slate-200 text-slate-900 w-[800px] mx-auto p-12 text-left relative overflow-hidden transition-all select-none"
           style={{ height: `${canvasHeight}px` }}
         >
-          <div className="border-b border-slate-100 pb-6 mb-8 select-none">
-            <span className="text-[9px] font-black uppercase tracking-[0.2em] bg-blue-50 text-blue-600 px-3.5 py-1.5 rounded-lg border border-blue-200/50">
-              Live Canvas Page
-            </span>
-            <h2 className="text-2xl font-black text-slate-800 tracking-tight leading-snug mt-4">
-              {project?.title}
-            </h2>
-            <p className="text-slate-500 text-xs mt-2 leading-relaxed">
-              Tulis dokumen studi kasus proyek Anda secara visual di bawah. Seret, pindahkan, dan ubah ukuran elemen visual secara bebas.
-            </p>
-          </div>
+          {/* Paper Canvas Grid Marker Background */}
+          <div 
+            className="absolute inset-0 pointer-events-none opacity-[0.03]"
+            style={{
+              backgroundImage: `linear-gradient(to right, #000 1px, transparent 1px), linear-gradient(to bottom, #000 1px, transparent 1px)`,
+              backgroundSize: '20px 20px'
+            }}
+          />
 
           {blocks.length === 0 ? (
-            <div className="text-center py-20 border border-dashed border-slate-200 rounded-2xl opacity-50 bg-slate-50 text-slate-400 mx-4 select-none">
-              <Plus size={40} className="mx-auto mb-4 text-slate-400" />
-              <p className="text-xs font-bold uppercase tracking-wider">Kanvas Kosong. Silakan tambahkan elemen dari panel kanan.</p>
+            <div className="text-center py-40 border border-dashed border-slate-200 rounded-3xl opacity-50 bg-slate-50 text-slate-400 absolute inset-12 flex flex-col items-center justify-center pointer-events-none">
+              <Plus size={40} className="mb-4 text-slate-400" />
+              <p className="text-xs font-bold uppercase tracking-wider">Kanvas Kertas Kosong</p>
+              <span className="text-[10px] text-slate-500 mt-1">Silakan tambahkan elemen dari panel kanan.</span>
             </div>
           ) : (
             blocks.map((block) => (
-              <div
+              <CanvasBlockWrapper
                 key={block.id}
+                block={block}
+                isSelected={selectedBlockId === block.id}
                 onClick={(e) => {
                   e.stopPropagation();
-                  setActiveBlockId(block.id);
+                  setSelectedBlockId(block.id);
+                  setRightSidebarTab("properties");
                 }}
-                className={`absolute group rounded-2xl border transition-all select-none bg-slate-50/90 text-slate-900 ${
-                  activeBlockId === block.id 
-                    ? "border-blue-500 shadow-xl z-20 ring-2 ring-blue-500/20" 
-                    : "border-slate-200 hover:border-slate-300 shadow-sm z-10"
-                } ${block.isHidden ? "opacity-45" : ""}`}
-                style={{
-                  left: `${block.position?.x || 0}px`,
-                  top: `${block.position?.y || 0}px`,
-                  width: `${block.position?.w || 750}px`,
-                  height: `${block.position?.h || 200}px`
+                onDragStart={handleDragStart}
+                onResizeStart={handleResizeStart}
+                onDelete={() => deleteBlock(block.id)}
+                onDuplicate={() => duplicateBlock(block.id)}
+                onToggleHide={() => {
+                  setBlocks(prev => prev.map(b => b.id === block.id ? { ...b, isHidden: !b.isHidden } : b));
+                  toast.success(block.isHidden ? "Blok ditampilkan!" : "Blok disembunyikan!");
                 }}
               >
-                {/* Drag Handle Bar (only shown on hover or when active) */}
-                <div 
-                  onMouseDown={(e) => startDrag(e, block.id)}
-                  className="absolute -top-3.5 left-4 px-2 py-0.5 rounded bg-blue-600 text-white text-[9px] font-black uppercase tracking-wider cursor-move select-none flex items-center gap-1 opacity-0 group-hover:opacity-100 active:opacity-100 transition-opacity z-30 shadow"
-                >
-                  <GripVertical size={10} />
-                  <span>Seret Elemen</span>
-                </div>
-
-                {/* Visibility indicator / Hidden badge */}
-                {block.isHidden && (
-                  <div className="absolute -top-3.5 right-10 px-2 py-0.5 rounded bg-amber-500 text-white text-[9px] font-black uppercase tracking-wider flex items-center gap-1 z-30 shadow">
-                    <EyeOff size={10} />
-                    <span>Tersembunyi</span>
+                {/* Text Block Inline Editor */}
+                {block.type === "text" && (
+                  <div className="w-full h-full text-slate-800">
+                    <RichTextEditor
+                      value={block.data.html || ""}
+                      onChange={(html) => updateBlock(block.id, { html })}
+                      placeholder="Mulai mengetik rich text..."
+                      light={true}
+                      minHeight={80}
+                    />
                   </div>
                 )}
 
-                {/* Quick action actions toolbar */}
-                {activeBlockId === block.id && (
-                  <div className="absolute -top-10 right-4 flex items-center gap-1 bg-slate-900 text-white px-2 py-1.5 rounded-lg shadow-lg z-40 border border-white/10 animate-fade-in select-none">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        updateBlock(block.id, { isHidden: !block.isHidden });
-                      }}
-                      className="p-1 hover:bg-white/10 rounded transition-colors text-slate-300 hover:text-white cursor-pointer"
-                      title={block.isHidden ? "Tampilkan di Website" : "Sembunyikan dari Website"}
-                    >
-                      {block.isHidden ? <Eye size={12} /> : <EyeOff size={12} />}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => duplicateBlock(block.id)}
-                      className="p-1 hover:bg-white/10 rounded transition-colors text-slate-300 hover:text-white cursor-pointer"
-                      title="Duplikat Elemen"
-                    >
-                      <Copy size={12} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteBlock(block.id)}
-                      className="p-1 hover:bg-red-500 hover:text-white rounded transition-colors text-red-400 cursor-pointer"
-                      title="Hapus Elemen"
-                    >
-                      <Trash2 size={12} />
-                    </button>
+                {/* Divider Block Renderer */}
+                {block.type === "divider" && (
+                  <div className="py-4 w-full">
+                    <hr 
+                      className="border-t" 
+                      style={{ 
+                        borderColor: block.data.color || "#cbd5e1", 
+                        borderStyle: block.data.style || "solid" 
+                      }} 
+                    />
                   </div>
                 )}
 
-                {/* Resize Corner Handle */}
-                <div 
-                  onMouseDown={(e) => startResize(e, block.id)}
-                  className="absolute right-0 bottom-0 w-4 h-4 cursor-se-resize flex items-end justify-end p-0.5 text-slate-400 hover:text-blue-500 z-30"
-                  title="Tarik untuk mengubah ukuran"
-                >
-                  <svg width="8" height="8" viewBox="0 0 8 8" className="opacity-70 group-hover:opacity-100">
-                    <path d="M6 0 L8 0 L8 8 L0 8 L0 6 L6 6 Z" fill="currentColor" />
-                  </svg>
-                </div>
-
-                {/* Block Content Container */}
-                <div className="w-full h-full p-4 overflow-y-auto no-scrollbar relative select-text">
-                  
-                  {/* TEXT BLOCK */}
-                  {block.type === "text" && (
-                    <div className="w-full h-full min-h-[100px]" onClick={(e) => e.stopPropagation()}>
-                      {activeBlockId === block.id ? (
-                        <div className="space-y-3">
-                          <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                            <label className="text-[9px] font-bold text-slate-500 uppercase tracking-widest block">
-                              {block.data.mode === "html" ? "HTML / Raw Code" : "Rich Text (WYSIWYG)"}
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => updateBlock(block.id, { mode: block.data.mode === "html" ? "rich" : "html" })}
-                              className="text-[8px] font-black uppercase tracking-widest px-2.5 py-1 rounded-md border border-slate-200 hover:bg-slate-100 transition-all cursor-pointer bg-white text-slate-700"
-                            >
-                              {block.data.mode === "html" ? "Aa Ganti ke Rich Text" : "⟨/⟩ Ganti ke HTML"}
-                            </button>
-                          </div>
-                          {block.data.mode === "html" ? (
-                            <textarea
-                              value={block.data.html}
-                              onChange={(e) => updateBlock(block.id, { html: e.target.value })}
-                              rows={4}
-                              placeholder="Masukkan HTML..."
-                              className="w-full bg-white border border-slate-200 rounded-xl p-3 font-mono text-xs text-slate-900 focus:outline-none focus:border-blue-500/50"
-                            />
-                          ) : (
-                            <RichTextEditor
-                              value={block.data.html}
-                              onChange={(html) => updateBlock(block.id, { html })}
-                              placeholder="Ketik konten rich text di sini..."
-                              light={true}
-                            />
-                          )}
+                {/* Media Block Renderer */}
+                {block.type === "media" && (
+                  <div className="w-full h-full flex flex-col items-center justify-center text-center gap-2">
+                    {block.data.url ? (
+                      block.data.mediaType === "video" ? (
+                        <div className="w-full h-full rounded-lg overflow-hidden border border-slate-200 bg-slate-950 flex items-center justify-center relative">
+                          <Play className="text-white absolute z-20 opacity-70" size={32} />
+                          <iframe src={block.data.url.replace("watch?v=", "embed/")} className="w-full h-full pointer-events-none" />
                         </div>
                       ) : (
-                        <div 
-                          className="case-study-content text-slate-700 text-xs" 
-                          dangerouslySetInnerHTML={{ __html: block.data.html || "<p className='text-slate-400 italic'>Konten teks kosong...</p>" }} 
-                        />
-                      )}
-                    </div>
-                  )}
+                        <img src={block.data.url} alt="" className="w-full h-full object-cover rounded-lg border border-slate-200" />
+                      )
+                    ) : (
+                      <div className="flex flex-col items-center justify-center py-8 text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-lg w-full h-full">
+                        <ImageIcon size={32} className="mb-2 text-slate-350" />
+                        <span className="text-[10px] font-bold uppercase tracking-wider">Aset Media Kosong</span>
+                        <span className="text-[8px] text-slate-500">Tautkan URL atau upload dari Sidebar Properti</span>
+                      </div>
+                    )}
+                    {block.data.caption && <span className="text-[9px] italic text-slate-500 font-medium">{block.data.caption}</span>}
+                  </div>
+                )}
 
-                  {/* DIVIDER BLOCK */}
-                  {block.type === "divider" && (
-                    <div className="w-full h-full">
-                      {activeBlockId === block.id ? (
-                        <div className="space-y-3 pt-2 text-left" onClick={(e) => e.stopPropagation()}>
-                          <span className="text-[9px] font-black uppercase text-blue-600 tracking-wider">Edit Divider</span>
-                          <div className="grid grid-cols-2 gap-3">
-                            <div>
-                              <label className="text-[8px] font-bold text-slate-500 uppercase tracking-widest block mb-1">Style</label>
-                              <AdminDropdown
-                                value={block.data.style}
-                                onChange={(v) => updateBlock(block.id, { style: v })}
-                                size="compact"
-                                className="h-10 text-[10px]"
-                                light={true}
-                                options={[
-                                  { value: "line", label: "Solid Line" },
-                                  { value: "dashed", label: "Dashed Line" },
-                                  { value: "double", label: "Double Line" },
-                                  { value: "dots", label: "Dots Line" }
-                                ]}
-                              />
-                            </div>
-                            <div>
-                              <label className="text-[8px] font-bold text-slate-500 uppercase tracking-widest block mb-1">Warna</label>
-                              <div className="flex items-center gap-2">
-                                <CustomColorPicker value={block.data.color} onChange={(c) => updateBlock(block.id, { color: c })} />
-                                <input
-                                  type="text"
-                                  value={block.data.color}
-                                  onChange={(e) => updateBlock(block.id, { color: e.target.value })}
-                                  className="flex-1 h-10 bg-white border border-slate-200 rounded-lg px-2 text-xs font-mono"
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center">
-                          <div 
-                            className={`w-full ${block.data.style === 'dashed' ? 'border-dashed' : block.data.style === 'dots' ? 'border-dotted' : 'border-solid'}`}
-                            style={{ borderTopWidth: block.data.style === 'double' ? '3px' : '1px', borderTopStyle: block.data.style === 'double' ? 'double' : undefined, borderColor: block.data.color || '#cbd5e1' }}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* MEDIA BLOCK */}
-                  {block.type === "media" && (
-                    <div className="w-full h-full">
-                      {activeBlockId === block.id ? (
-                        <div className="space-y-3 text-left" onClick={(e) => e.stopPropagation()}>
-                          <span className="text-[9px] font-black uppercase text-blue-600 tracking-wider">Edit Media</span>
-                          <div className="grid grid-cols-2 gap-2">
-                            <div>
-                              <label className="text-[8px] font-bold text-slate-500 uppercase tracking-widest block mb-1">Tipe Media</label>
-                              <AdminDropdown
-                                value={block.data.mediaType}
-                                onChange={(v) => updateBlock(block.id, { mediaType: v })}
-                                size="compact"
-                                className="h-10 text-[10px]"
-                                light={true}
-                                options={[
-                                  { value: "image", label: "Gambar (Image)" },
-                                  { value: "video", label: "Video YouTube" }
-                                ]}
-                              />
-                            </div>
-                            <div>
-                              <label className="text-[8px] font-bold text-slate-500 uppercase tracking-widest block mb-1">Media URL</label>
+                {/* Custom Table Block Renderer */}
+                {block.type === "table" && (
+                  <div className="w-full h-full overflow-auto">
+                    <table className="w-full border-collapse border border-slate-200">
+                      <thead>
+                        <tr className="bg-slate-50 text-[9px] font-black text-blue-600 border-b border-slate-200">
+                          {block.data.headers.map((h: string, colIdx: number) => (
+                            <th key={colIdx} className="p-1 border border-slate-200">
                               <input
                                 type="text"
-                                value={block.data.url}
-                                onChange={(e) => updateBlock(block.id, { url: e.target.value })}
-                                className="w-full h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs"
-                                placeholder="http://..."
+                                value={h}
+                                onChange={(e) => {
+                                  const newHeaders = [...block.data.headers];
+                                  newHeaders[colIdx] = e.target.value;
+                                  updateBlock(block.id, { headers: newHeaders });
+                                }}
+                                className="w-full bg-transparent border-none text-center font-bold text-blue-600 focus:outline-none"
                               />
-                            </div>
-                          </div>
-                          {block.data.mediaType === "image" && (
-                            <ImageUpload
-                              value={block.data.url}
-                              onChange={(url) => updateBlock(block.id, { url })}
-                              light={true}
-                            />
-                          )}
-                          <input
-                            type="text"
-                            value={block.data.caption}
-                            onChange={(e) => updateBlock(block.id, { caption: e.target.value })}
-                            className="w-full h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs"
-                            placeholder="Caption media..."
-                          />
-                        </div>
-                      ) : (
-                        <div className="w-full h-full flex flex-col justify-center text-center p-1">
-                          {block.data.mediaType === "video" ? (
-                            <div className="w-full h-full bg-slate-900 rounded-xl overflow-hidden flex items-center justify-center text-xs text-slate-400 min-h-[120px]">
-                              {block.data.url ? (
-                                <iframe src={block.data.url.replace("watch?v=", "embed/")} className="w-full h-full pointer-events-none" />
-                              ) : "Video URL Kosong"}
-                            </div>
-                          ) : (
-                            <div className="w-full h-full bg-slate-100 rounded-xl overflow-hidden flex items-center justify-center min-h-[120px]">
-                              {block.data.url ? (
-                                <img src={block.data.url} alt="" className="w-full h-full object-cover" />
-                              ) : "Gambar URL Kosong"}
-                            </div>
-                          )}
-                          {block.data.caption && <p className="text-[10px] text-slate-500 italic mt-1">{block.data.caption}</p>}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* DATA TABLE BLOCK */}
-                  {block.type === "table" && (
-                    <div className="w-full h-full">
-                      {activeBlockId === block.id ? (
-                        <div className="space-y-4 text-left" onClick={(e) => e.stopPropagation()}>
-                          <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                            <span className="text-[9px] font-black uppercase text-blue-600 tracking-wider">Edit Tabel</span>
-                            <div className="flex gap-1.5">
-                              <button type="button" onClick={() => {
-                                const newHeights = [...(block.data.rowHeights || Array(block.data.rows.length).fill(""))];
-                                newHeights.push("");
-                                updateBlock(block.id, {
-                                  rows: [...block.data.rows, Array(block.data.headers.length).fill("")],
-                                  rowHeights: newHeights
-                                });
-                              }} className="text-[8px] font-bold bg-slate-200 hover:bg-slate-350 px-2 py-1 rounded cursor-pointer">+ Row</button>
-                              <button type="button" onClick={() => {
-                                const newWidths = [...(block.data.columnWidths || Array(block.data.headers.length).fill(""))];
-                                newWidths.push("");
-                                updateBlock(block.id, {
-                                  headers: [...block.data.headers, `Header ${block.data.headers.length + 1}`],
-                                  rows: block.data.rows.map((row: string[]) => [...row, ""]),
-                                  columnWidths: newWidths
-                                });
-                              }} className="text-[8px] font-bold bg-slate-200 hover:bg-slate-350 px-2 py-1 rounded cursor-pointer">+ Col</button>
-                              <button type="button" onClick={() => {
-                                if (block.data.rows.length > 1) {
-                                  const newHeights = [...(block.data.rowHeights || Array(block.data.rows.length).fill(""))];
-                                  newHeights.pop();
-                                  updateBlock(block.id, {
-                                    rows: block.data.rows.slice(0, -1),
-                                    rowHeights: newHeights
-                                  });
-                                }
-                              }} className="text-[8px] font-bold bg-red-50 text-red-600 hover:bg-red-100 px-2 py-1 rounded cursor-pointer">- Row</button>
-                              <button type="button" onClick={() => {
-                                if (block.data.headers.length > 1) {
-                                  const newWidths = [...(block.data.columnWidths || Array(block.data.headers.length).fill(""))];
-                                  newWidths.pop();
-                                  updateBlock(block.id, {
-                                    headers: block.data.headers.slice(0, -1),
-                                    rows: block.data.rows.map((row: string[]) => row.slice(0, -1)),
-                                    columnWidths: newWidths
-                                  });
-                                }
-                              }} className="text-[8px] font-bold bg-red-50 text-red-600 hover:bg-red-100 px-2 py-1 rounded cursor-pointer">- Col</button>
-                            </div>
-                          </div>
-
-                          <div className="overflow-x-auto bg-slate-50 border border-slate-200 p-2 rounded-xl">
-                            <table className="w-full border-collapse">
-                              <thead>
-                                <tr>
-                                  {block.data.headers.map((h: string, idx: number) => (
-                                    <th key={idx} className="p-1">
-                                      <input
-                                        type="text"
-                                        value={h}
-                                        onChange={(e) => {
-                                          const newHeaders = [...block.data.headers];
-                                          newHeaders[idx] = e.target.value;
-                                          updateBlock(block.id, { headers: newHeaders });
-                                        }}
-                                        className="w-full bg-white border border-slate-200 rounded p-1 text-[9px] font-black text-blue-600"
-                                      />
-                                    </th>
-                                  ))}
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {block.data.rows.map((row: string[], rowIdx: number) => (
-                                  <tr key={rowIdx}>
-                                    {row.map((cell: string, cellIdx: number) => (
-                                      <td key={cellIdx} className="p-1">
-                                        <input
-                                          type="text"
-                                          value={cell}
-                                          onChange={(e) => {
-                                            const newRows = [...block.data.rows];
-                                            newRows[rowIdx][cellIdx] = e.target.value;
-                                            updateBlock(block.id, { rows: newRows });
-                                          }}
-                                          className="w-full bg-white border border-slate-200 rounded p-1 text-[9px]"
-                                        />
-                                      </td>
-                                    ))}
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="w-full h-full overflow-auto p-1">
-                          <table className="w-full border-collapse border border-slate-200 text-[10px]">
-                            <thead>
-                              <tr className="bg-slate-50">
-                                {block.data.headers.map((h: string, i: number) => (
-                                  <th key={i} className="border border-slate-200 p-1.5 font-black text-slate-700 text-left" style={{ width: block.data.columnWidths?.[i] || 'auto' }}>{h || 'Header'}</th>
-                                ))}
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {block.data.rows.map((r: string[], ri: number) => (
-                                <tr key={ri} style={{ height: block.data.rowHeights?.[ri] || 'auto' }}>
-                                  {r.map((c: string, ci: number) => (
-                                    <td key={ci} className="border border-slate-200 p-1.5 text-slate-600 font-medium">{c || '-'}</td>
-                                  ))}
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* GRID COLUMN BLOCK */}
-                  {block.type === "grid" && (
-                    <div className="w-full h-full">
-                      {activeBlockId === block.id ? (
-                        <div className="space-y-4 text-left" onClick={(e) => e.stopPropagation()}>
-                          <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                            <span className="text-[9px] font-black uppercase text-blue-600 tracking-wider">Edit Grid</span>
-                            <div className="flex gap-1.5">
-                              <button type="button" onClick={() => updateBlock(block.id, { columns: 2 })} className={`text-[8px] font-bold px-2 py-1 rounded cursor-pointer ${block.data.columns === 2 ? 'bg-blue-600 text-white' : 'bg-slate-200'}`}>2 Columns</button>
-                              <button type="button" onClick={() => updateBlock(block.id, { columns: 3 })} className={`text-[8px] font-bold px-2 py-1 rounded cursor-pointer ${block.data.columns === 3 ? 'bg-blue-600 text-white' : 'bg-slate-200'}`}>3 Columns</button>
-                            </div>
-                          </div>
-
-                          <div className="space-y-3">
-                            {block.data.items.map((item: any, idx: number) => (
-                              <div key={idx} className="border border-slate-200 p-3 rounded-xl bg-white space-y-2">
-                                <div className="flex items-center justify-between">
-                                  <span className="text-[9px] font-black text-slate-400">Item #{idx+1}</span>
-                                  <button type="button" onClick={() => {
-                                    if (block.data.items.length > 1) {
-                                      updateBlock(block.id, { items: block.data.items.filter((_: any, i: number) => i !== idx) });
-                                    }
-                                  }} className="text-[8px] text-red-500 hover:underline">Hapus</button>
-                                </div>
-                                <input
-                                  type="text"
-                                  value={item.title}
-                                  onChange={(e) => {
-                                    const newItems = [...block.data.items];
-                                    newItems[idx].title = e.target.value;
-                                    updateBlock(block.id, { items: newItems });
-                                  }}
-                                  className="w-full h-8 bg-slate-50 border border-slate-200 rounded px-2 text-xs font-bold"
-                                  placeholder="Judul Poin..."
-                                />
-                                <RichTextEditor
-                                  value={item.content || ""}
-                                  onChange={(html) => {
-                                    const newItems = [...block.data.items];
-                                    newItems[idx].content = html;
-                                    updateBlock(block.id, { items: newItems });
-                                  }}
-                                  minHeight={60}
-                                  light={true}
-                                />
-                              </div>
-                            ))}
-                            <button type="button" onClick={() => {
-                              updateBlock(block.id, { items: [...block.data.items, { title: "Poin Baru", content: "Keterangan detail..." }] });
-                            }} className="w-full py-1.5 border border-dashed border-slate-300 rounded-lg text-[9px] text-slate-500 hover:bg-slate-50 font-bold uppercase tracking-wider cursor-pointer">+ Tambah Poin</button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="w-full h-full p-1 text-left">
-                          <div className={`grid gap-4 ${block.data.columns === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
-                            {block.data.items.map((it: any, i: number) => (
-                              <div key={i} className="border border-slate-100 bg-white p-2.5 rounded-xl shadow-xs">
-                                <h4 className="font-bold text-slate-800 text-[11px] mb-1 truncate">{it.title || 'Judul Poin'}</h4>
-                                <div className="text-[9px] text-slate-500 leading-relaxed max-h-[80px] overflow-hidden no-scrollbar" dangerouslySetInnerHTML={{ __html: it.content || 'Penjelasan...' }} />
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* CAROUSEL SLIDER BLOCK */}
-                  {block.type === "carousel" && (
-                    <div className="w-full h-full">
-                      {activeBlockId === block.id ? (
-                        <div className="space-y-4 text-left" onClick={(e) => e.stopPropagation()}>
-                          <span className="text-[9px] font-black uppercase text-blue-600 tracking-wider">Edit Galeri Slider</span>
-                          
-                          <div className="grid grid-cols-4 gap-2">
-                            {block.data.images?.map((img: string, idx: number) => (
-                              <div key={idx} className="relative aspect-video rounded-lg overflow-hidden border border-slate-200 group bg-white">
-                                <img src={img} alt="" className="w-full h-full object-cover" />
-                                <button type="button" onClick={() => {
-                                  updateBlock(block.id, { images: block.data.images.filter((_: string, i: number) => i !== idx) });
-                                }} className="absolute right-1 top-1 p-1 bg-red-600 text-white rounded cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity"><Trash2 size={8} /></button>
-                              </div>
-                            ))}
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-2">
-                            <button type="button" onClick={() => {
-                              const url = window.prompt("Masukkan URL Gambar:");
-                              if (url) {
-                                updateBlock(block.id, { images: [...(block.data.images || []), url] });
-                              }
-                            }} className="py-2 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl text-[9px] font-bold uppercase tracking-wider cursor-pointer">Tambah URL</button>
-                            <ImageUpload
-                              value=""
-                              light={true}
-                              onChange={(url) => {
-                                if (url) updateBlock(block.id, { images: [...(block.data.images || []), url] });
-                              }}
-                              label="Unggah File"
-                            />
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="w-full h-full flex items-center gap-2 overflow-x-auto py-1">
-                          {(block.data.images || []).length === 0 ? (
-                            <div className="w-full h-full flex items-center justify-center text-[10px] text-slate-400 bg-slate-50 rounded-xl min-h-[100px]">Galeri Slider Kosong</div>
-                          ) : (
-                            block.data.images.map((img: string, i: number) => (
-                              <img key={i} src={img} alt="" className="h-full aspect-video object-cover rounded-xl border border-slate-200 shrink-0" />
-                            ))
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* ACCORDION (FAQ) BLOCK */}
-                  {block.type === "accordion" && (
-                    <div className="w-full h-full">
-                      {activeBlockId === block.id ? (
-                        <div className="space-y-4 text-left" onClick={(e) => e.stopPropagation()}>
-                          <span className="text-[9px] font-black uppercase text-blue-600 tracking-wider">Edit Accordion (FAQ)</span>
-                          <div className="space-y-3">
-                            {block.data.items.map((item: any, idx: number) => (
-                              <div key={idx} className="border border-slate-200 p-3 rounded-xl bg-white space-y-2">
-                                <div className="flex items-center justify-between">
-                                  <span className="text-[9px] font-black text-slate-400">FAQ #{idx+1}</span>
-                                  <button type="button" onClick={() => {
-                                    if (block.data.items.length > 1) {
-                                      updateBlock(block.id, { items: block.data.items.filter((_: any, i: number) => i !== idx) });
-                                    }
-                                  }} className="text-[8px] text-red-500 hover:underline">Hapus</button>
-                                </div>
-                                <input
-                                  type="text"
-                                  value={item.title}
-                                  onChange={(e) => {
-                                    const newItems = [...block.data.items];
-                                    newItems[idx].title = e.target.value;
-                                    updateBlock(block.id, { items: newItems });
-                                  }}
-                                  className="w-full h-8 bg-slate-50 border border-slate-200 rounded px-2 text-xs font-bold"
-                                  placeholder="Pertanyaan FAQ..."
-                                />
-                                <RichTextEditor
-                                  value={item.content || ""}
-                                  onChange={(html) => {
-                                    const newItems = [...block.data.items];
-                                    newItems[idx].content = html;
-                                    updateBlock(block.id, { items: newItems });
-                                  }}
-                                  minHeight={60}
-                                  light={true}
-                                />
-                              </div>
-                            ))}
-                            <button type="button" onClick={() => {
-                              updateBlock(block.id, { items: [...block.data.items, { title: "Poin Baru FAQ", content: "Jawaban/detail FAQ..." }] });
-                            }} className="w-full py-1.5 border border-dashed border-slate-300 rounded-lg text-[9px] text-slate-500 hover:bg-slate-50 font-bold uppercase tracking-wider cursor-pointer">+ Tambah FAQ</button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="w-full h-full p-1 space-y-2 text-left">
-                          {block.data.items.map((it: any, i: number) => (
-                            <div key={i} className="border border-slate-150 rounded-xl p-2 bg-white">
-                              <div className="flex items-center justify-between font-bold text-[11px] text-slate-800">
-                                <span>{it.title || 'Judul FAQ'}</span>
-                                <ChevronDown size={12} className="text-slate-400" />
-                              </div>
-                              <div className="text-[9px] text-slate-500 mt-1 leading-relaxed max-h-[60px] overflow-hidden no-scrollbar" dangerouslySetInnerHTML={{ __html: it.content || 'Penjelasan...' }} />
-                            </div>
+                            </th>
                           ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {block.data.rows.map((row: string[], rowIdx: number) => (
+                          <tr key={rowIdx} className="border-b border-slate-200">
+                            {row.map((cell: string, cellIdx: number) => (
+                              <td key={cellIdx} className="p-1 border border-slate-200">
+                                <input
+                                  type="text"
+                                  value={cell}
+                                  onChange={(e) => {
+                                    const newRows = [...block.data.rows];
+                                    newRows[rowIdx][cellIdx] = e.target.value;
+                                    updateBlock(block.id, { rows: newRows });
+                                  }}
+                                  className="w-full bg-transparent border-none text-[9px] text-slate-800 text-center focus:outline-none"
+                                />
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
 
-                  {/* SPLIT BANNER BLOCK */}
-                  {block.type === "split-banner" && (
-                    <div className="w-full h-full">
-                      {activeBlockId === block.id ? (
-                        <div className="space-y-4 text-left" onClick={(e) => e.stopPropagation()}>
-                          <span className="text-[9px] font-black uppercase text-blue-600 tracking-wider">Edit Split Banner</span>
-                          <div className="grid grid-cols-2 gap-2">
-                            <div>
-                              <label className="text-[8px] font-bold text-slate-500 uppercase tracking-widest block mb-1">Tata Letak</label>
-                              <AdminDropdown
-                                value={block.data.layout}
-                                onChange={(v) => updateBlock(block.id, { layout: v })}
-                                size="compact"
-                                className="h-10 text-[10px]"
-                                light={true}
-                                options={[
-                                  { value: "left", label: "Media Kiri / Teks Kanan" },
-                                  { value: "right", label: "Media Kanan / Teks Kiri" }
-                                ]}
-                              />
-                            </div>
-                            <div>
-                              <label className="text-[8px] font-bold text-slate-500 uppercase tracking-widest block mb-1">Tipe Media</label>
-                              <AdminDropdown
-                                value={block.data.mediaType}
-                                onChange={(v) => updateBlock(block.id, { mediaType: v })}
-                                size="compact"
-                                className="h-10 text-[10px]"
-                                light={true}
-                                options={[
-                                  { value: "image", label: "Gambar (Image)" },
-                                  { value: "video", label: "Video YouTube" }
-                                ]}
-                              />
-                            </div>
-                          </div>
-                          <input
-                            type="text"
-                            value={block.data.mediaUrl}
-                            onChange={(e) => updateBlock(block.id, { mediaUrl: e.target.value })}
-                            className="w-full h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs"
-                            placeholder="Media URL..."
-                          />
-                          {block.data.mediaType === "image" && (
-                            <ImageUpload
-                              value={block.data.mediaUrl}
-                              onChange={(mediaUrl) => updateBlock(block.id, { mediaUrl })}
-                              light={true}
-                            />
-                          )}
-                          <input
-                            type="text"
-                            value={block.data.title}
-                            onChange={(e) => updateBlock(block.id, { title: e.target.value })}
-                            className="w-full h-10 bg-white border border-slate-200 rounded-lg px-3 text-xs font-bold"
-                            placeholder="Judul Banner..."
-                          />
-                          <RichTextEditor
-                            value={block.data.content || ""}
-                            onChange={(html) => updateBlock(block.id, { content: html })}
-                            minHeight={80}
-                            light={true}
-                          />
+                {/* Grid Columns Renderer */}
+                {block.type === "grid" && (
+                  <div className="w-full h-full grid grid-cols-2 gap-4">
+                    {block.data.items.map((item: any, idx: number) => (
+                      <div key={idx} className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex flex-col gap-2">
+                        <input
+                          type="text"
+                          value={item.title}
+                          onChange={(e) => {
+                            const newItems = [...block.data.items];
+                            newItems[idx].title = e.target.value;
+                            updateBlock(block.id, { items: newItems });
+                          }}
+                          placeholder="Judul Poin..."
+                          className="w-full bg-transparent border-none text-[10px] font-bold text-slate-900 focus:outline-none"
+                        />
+                        <textarea
+                          value={item.content}
+                          onChange={(e) => {
+                            const newItems = [...block.data.items];
+                            newItems[idx].content = e.target.value;
+                            updateBlock(block.id, { items: newItems });
+                          }}
+                          placeholder="Isi penjelasan..."
+                          className="w-full bg-transparent border-none text-[9px] text-slate-600 focus:outline-none resize-none flex-1"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Carousel Slider Mockup */}
+                {block.type === "carousel" && (
+                  <div className="w-full h-full flex flex-col justify-center">
+                    <div className="flex gap-2 overflow-x-auto pb-1">
+                      {(block.data.images || []).length === 0 ? (
+                        <div className="w-full py-8 text-center text-slate-400 bg-slate-50 rounded-xl text-[9px] font-bold border border-dashed border-slate-200">
+                          Slider Carousel Gambar Kosong
                         </div>
                       ) : (
-                        <div className="w-full h-full p-1 flex gap-4 items-center text-left">
-                          <div className={`flex w-full gap-4 items-center ${block.data.layout === 'right' ? 'flex-row-reverse' : 'flex-row'}`}>
-                            <div className="w-1/3 aspect-video bg-slate-100 rounded-xl overflow-hidden border border-slate-200 shrink-0 flex items-center justify-center">
-                              {block.data.mediaUrl ? (
-                                block.data.mediaType === "video" ? (
-                                  <div className="w-full h-full flex items-center justify-center text-[10px] text-slate-400 bg-slate-950">Video</div>
-                                ) : (
-                                  <img src={block.data.mediaUrl} alt="" className="w-full h-full object-cover" />
-                                )
-                              ) : (
-                                <div className="w-full h-full flex items-center justify-center text-[10px] text-slate-400">Media</div>
-                              )}
-                            </div>
-                            <div className="flex-1 space-y-1 overflow-hidden">
-                              <h4 className="font-bold text-[11px] text-slate-800 truncate">{block.data.title || 'Judul Banner'}</h4>
-                              <div className="text-[9px] text-slate-500 leading-relaxed max-h-[60px] overflow-hidden no-scrollbar" dangerouslySetInnerHTML={{ __html: block.data.content || 'Konten banner...' }} />
-                            </div>
+                        block.data.images.map((img: string, idx: number) => (
+                          <div key={idx} className="aspect-video w-28 rounded-lg overflow-hidden shrink-0 border border-slate-200">
+                            <img src={img} alt="" className="w-full h-full object-cover" />
                           </div>
-                        </div>
+                        ))
                       )}
                     </div>
-                  )}
+                  </div>
+                )}
 
-                </div>
-              </div>
+                {/* FAQ Accordion Mockup */}
+                {block.type === "accordion" && (
+                  <div className="w-full h-full overflow-y-auto no-scrollbar space-y-2">
+                    {block.data.items.map((item: any, idx: number) => (
+                      <div key={idx} className="border border-slate-200 rounded-xl bg-slate-50 p-2 text-left">
+                        <input
+                          type="text"
+                          value={item.title}
+                          onChange={(e) => {
+                            const newItems = [...block.data.items];
+                            newItems[idx].title = e.target.value;
+                            updateBlock(block.id, { items: newItems });
+                          }}
+                          placeholder="Pertanyaan FAQ..."
+                          className="w-full bg-transparent border-none text-[9px] font-bold text-slate-800 focus:outline-none"
+                        />
+                        <textarea
+                          value={item.content}
+                          onChange={(e) => {
+                            const newItems = [...block.data.items];
+                            newItems[idx].content = e.target.value;
+                            updateBlock(block.id, { items: newItems });
+                          }}
+                          placeholder="Jawaban FAQ..."
+                          className="w-full bg-transparent border-none text-[8px] text-slate-500 focus:outline-none resize-none mt-1"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Split Banner Mockup */}
+                {block.type === "split-banner" && (
+                  <div className="w-full h-full flex items-center gap-4">
+                    <div className="w-1/2 aspect-video bg-slate-100 rounded-xl overflow-hidden border border-slate-200 flex items-center justify-center shrink-0">
+                      {block.data.mediaUrl ? (
+                        <img src={block.data.mediaUrl} alt="" className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="text-[8px] font-bold text-slate-400">Media Preview</div>
+                      )}
+                    </div>
+                    <div className="w-1/2 text-left flex flex-col gap-1.5">
+                      <input
+                        type="text"
+                        value={block.data.title}
+                        onChange={(e) => updateBlock(block.id, { title: e.target.value })}
+                        placeholder="Judul Banner..."
+                        className="w-full bg-transparent border-none text-[10px] font-black text-slate-900 focus:outline-none"
+                      />
+                      <textarea
+                        value={block.data.content}
+                        onChange={(e) => updateBlock(block.id, { content: e.target.value })}
+                        placeholder="Deskripsi banner..."
+                        className="w-full bg-transparent border-none text-[9px] text-slate-500 focus:outline-none resize-none"
+                      />
+                    </div>
+                  </div>
+                )}
+              </CanvasBlockWrapper>
             ))
           )}
         </div>
       </div>
 
-      {/* Floating Toggle button for Right Sidebar */}
+      {/* Floating Right Sidebar Toggle Button */}
       <button
         type="button"
         onClick={() => setRightSidebarOpen(!rightSidebarOpen)}
@@ -2555,62 +1833,71 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
         {rightSidebarOpen ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
       </button>
 
-      {/* Right Sidebar - Insert Block Elements & uploads manager (Symmetrical to Left Sidebar) */}
+      {/* RIGHT SIDEBAR PANEL */}
       <aside 
-        className={`fixed right-0 top-0 h-screen z-40 bg-[#050a18]/95 backdrop-blur-2xl border-l border-white/5 flex flex-col transition-all duration-300 overflow-y-auto no-scrollbar pt-6 ${
+        className={`fixed right-0 top-0 h-screen z-40 bg-[#050a18]/95 backdrop-blur-2xl border-l border-white/5 flex flex-col transition-all duration-300 overflow-y-auto no-scrollbar pt-24 ${
           rightSidebarOpen ? "w-80 px-6" : "w-0 p-0 overflow-hidden"
         }`}
       >
-        <div className="flex items-center gap-3.5 mb-6 px-1 pt-2 shrink-0 border-b border-white/5 pb-5 select-none">
-          <div className="w-11 h-11 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-500/30 shrink-0">
-            <Layers size={20} className="text-white" />
+        {/* Harmonized Symmetrical Header */}
+        <div className="flex items-center gap-3.5 px-1 pt-2 mb-6 pb-4 border-b border-white/5 shrink-0 animate-fade-in text-left">
+          <div className="w-11 h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center shadow-lg shadow-blue-500/30 transition-all shrink-0">
+            <Layers size={20} />
           </div>
-          <div className="flex flex-col justify-center text-left pl-0.5">
+          <div className="flex flex-col justify-center pl-0.5">
             <h2 className="font-extrabold text-lg tracking-wider text-white uppercase leading-tight">
-              Insert Elements
+              INSERT ELEMENTS
             </h2>
             <span className="text-[9px] font-black text-blue-500/90 tracking-[0.25em] uppercase whitespace-nowrap leading-none mt-0.5">
-              No-Code Blocks
+              NO-CODE BLOCKS
             </span>
           </div>
         </div>
 
-        {/* Tab selection ribbon */}
-        <div className="grid grid-cols-2 gap-2 mb-6 p-1 bg-white/5 rounded-xl shrink-0 select-none">
+        {/* Major Tab Switchers: Elements vs Canva Uploads vs Contextual Properties */}
+        <div className="grid grid-cols-3 gap-1 bg-slate-900/80 p-1 rounded-xl mb-6 border border-white/5 shrink-0 text-[9px] font-extrabold tracking-wider uppercase">
           <button
             type="button"
-            onClick={() => setSidebarTab("blocks")}
-            className={`py-2 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all cursor-pointer ${
-              sidebarTab === "blocks"
-                ? "bg-blue-600 text-white shadow"
-                : "text-slate-400 hover:text-slate-200"
+            onClick={() => setRightSidebarTab("insert")}
+            className={`py-2 rounded-lg text-center cursor-pointer transition-all ${
+              rightSidebarTab === "insert" 
+                ? "bg-blue-600 text-white shadow-md shadow-blue-500/10" 
+                : "text-slate-450 hover:text-slate-200"
             }`}
           >
-            Elemen
+            Insert
           </button>
           <button
             type="button"
-            onClick={() => setSidebarTab("uploads")}
-            className={`py-2 text-[10px] font-bold uppercase tracking-wider rounded-lg transition-all cursor-pointer ${
-              sidebarTab === "uploads"
-                ? "bg-blue-600 text-white shadow"
-                : "text-slate-400 hover:text-slate-200"
+            onClick={() => setRightSidebarTab("uploads")}
+            className={`py-2 rounded-lg text-center cursor-pointer transition-all ${
+              rightSidebarTab === "uploads" 
+                ? "bg-blue-600 text-white shadow-md shadow-blue-500/10" 
+                : "text-slate-450 hover:text-slate-200"
             }`}
           >
-            Unggahan
+            Uploads
+          </button>
+          <button
+            type="button"
+            onClick={() => setRightSidebarTab("properties")}
+            className={`py-2 rounded-lg text-center cursor-pointer transition-all ${
+              rightSidebarTab === "properties" 
+                ? "bg-blue-600 text-white shadow-md shadow-blue-500/10" 
+                : "text-slate-450 hover:text-slate-200"
+            }`}
+          >
+            Properti
           </button>
         </div>
 
-        {sidebarTab === "blocks" ? (
+        {/* Tab 1: INSERT ELEMENTS LIST */}
+        {rightSidebarTab === "insert" && (
           <div className="flex-1 space-y-3 pb-8 text-left animate-fade-in">
-            <label className="text-[9px] font-bold text-slate-500 uppercase tracking-widest block mb-2">
-              Pilih Elemen untuk Ditambahkan:
-            </label>
-
             <button
               type="button"
               onClick={() => addBlock("text")}
-              className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-white/5 border border-white/5 text-left text-slate-300 hover:text-white hover:bg-blue-600 hover:border-blue-500/50 hover:shadow-lg hover:shadow-blue-500/10 transition-all duration-300 group cursor-pointer"
+              className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-white/5 border border-white/5 text-left text-slate-300 hover:text-white hover:bg-blue-600 hover:border-blue-500/50 hover:shadow-lg transition-all duration-300 group cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-xl bg-blue-500/10 group-hover:bg-white/20 flex items-center justify-center transition-all shrink-0">
@@ -2627,7 +1914,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
             <button
               type="button"
               onClick={() => addBlock("media")}
-              className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-white/5 border border-white/5 text-left text-slate-300 hover:text-white hover:bg-blue-600 hover:border-blue-500/50 hover:shadow-lg hover:shadow-blue-500/10 transition-all duration-300 group cursor-pointer"
+              className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-white/5 border border-white/5 text-left text-slate-300 hover:text-white hover:bg-blue-600 hover:border-blue-500/50 hover:shadow-lg transition-all duration-300 group cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-xl bg-blue-500/10 group-hover:bg-white/20 flex items-center justify-center transition-all shrink-0">
@@ -2635,7 +1922,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
                 </div>
                 <div>
                   <p className="text-xs font-black uppercase tracking-wider leading-none mb-1">Foto / Video</p>
-                  <span className="text-[9px] text-slate-500 group-hover:text-slate-200">Kamera Media & Embed Link</span>
+                  <span className="text-[9px] text-slate-500 group-hover:text-slate-200">Media &amp; Embed URL</span>
                 </div>
               </div>
               <Plus size={14} className="text-slate-500 group-hover:text-white" />
@@ -2644,7 +1931,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
             <button
               type="button"
               onClick={() => addBlock("grid")}
-              className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-white/5 border border-white/5 text-left text-slate-300 hover:text-white hover:bg-blue-600 hover:border-blue-500/50 hover:shadow-lg hover:shadow-blue-500/10 transition-all duration-300 group cursor-pointer"
+              className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-white/5 border border-white/5 text-left text-slate-300 hover:text-white hover:bg-blue-600 hover:border-blue-500/50 hover:shadow-lg transition-all duration-300 group cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-xl bg-blue-500/10 group-hover:bg-white/20 flex items-center justify-center transition-all shrink-0">
@@ -2661,7 +1948,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
             <button
               type="button"
               onClick={() => addBlock("split-banner")}
-              className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-white/5 border border-white/5 text-left text-slate-300 hover:text-white hover:bg-blue-600 hover:border-blue-500/50 hover:shadow-lg hover:shadow-blue-500/10 transition-all duration-300 group cursor-pointer"
+              className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-white/5 border border-white/5 text-left text-slate-300 hover:text-white hover:bg-blue-600 hover:border-blue-500/50 hover:shadow-lg transition-all duration-300 group cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-xl bg-blue-500/10 group-hover:bg-white/20 flex items-center justify-center transition-all shrink-0">
@@ -2669,7 +1956,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
                 </div>
                 <div>
                   <p className="text-xs font-black uppercase tracking-wider leading-none mb-1">Split Banner</p>
-                  <span className="text-[9px] text-slate-500 group-hover:text-slate-200">Banner Teks & Media</span>
+                  <span className="text-[9px] text-slate-500 group-hover:text-slate-200">Banner Teks &amp; Media</span>
                 </div>
               </div>
               <Plus size={14} className="text-slate-500 group-hover:text-white" />
@@ -2678,7 +1965,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
             <button
               type="button"
               onClick={() => addBlock("table")}
-              className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-white/5 border border-white/5 text-left text-slate-300 hover:text-white hover:bg-blue-600 hover:border-blue-500/50 hover:shadow-lg hover:shadow-blue-500/10 transition-all duration-300 group cursor-pointer"
+              className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-white/5 border border-white/5 text-left text-slate-300 hover:text-white hover:bg-blue-600 hover:border-blue-500/50 hover:shadow-lg transition-all duration-300 group cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-xl bg-blue-500/10 group-hover:bg-white/20 flex items-center justify-center transition-all shrink-0">
@@ -2695,7 +1982,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
             <button
               type="button"
               onClick={() => addBlock("accordion")}
-              className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-white/5 border border-white/5 text-left text-slate-300 hover:text-white hover:bg-blue-600 hover:border-blue-500/50 hover:shadow-lg hover:shadow-blue-500/10 transition-all duration-300 group cursor-pointer"
+              className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-white/5 border border-white/5 text-left text-slate-300 hover:text-white hover:bg-blue-600 hover:border-blue-500/50 hover:shadow-lg transition-all duration-300 group cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-xl bg-blue-500/10 group-hover:bg-white/20 flex items-center justify-center transition-all shrink-0">
@@ -2712,7 +1999,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
             <button
               type="button"
               onClick={() => addBlock("carousel")}
-              className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-white/5 border border-white/5 text-left text-slate-300 hover:text-white hover:bg-blue-600 hover:border-blue-500/50 hover:shadow-lg hover:shadow-blue-500/10 transition-all duration-300 group cursor-pointer"
+              className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-white/5 border border-white/5 text-left text-slate-300 hover:text-white hover:bg-blue-600 hover:border-blue-500/50 hover:shadow-lg transition-all duration-300 group cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-xl bg-blue-500/10 group-hover:bg-white/20 flex items-center justify-center transition-all shrink-0">
@@ -2729,7 +2016,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
             <button
               type="button"
               onClick={() => addBlock("divider")}
-              className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-white/5 border border-white/5 text-left text-slate-300 hover:text-white hover:bg-blue-600 hover:border-blue-500/50 hover:shadow-lg hover:shadow-blue-500/10 transition-all duration-300 group cursor-pointer"
+              className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-white/5 border border-white/5 text-left text-slate-300 hover:text-white hover:bg-blue-600 hover:border-blue-500/50 hover:shadow-lg transition-all duration-300 group cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-xl bg-blue-500/10 group-hover:bg-white/20 flex items-center justify-center transition-all shrink-0">
@@ -2743,227 +2030,160 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
               <Plus size={14} className="text-slate-500 group-hover:text-white" />
             </button>
           </div>
-        ) : (
-          /* Canva Uploads Tab Content */
-          <div className="flex-1 flex flex-col min-h-0 text-left animate-fade-in pb-8">
-            <input
-              type="file"
-              id="canva-file-uploader"
-              className="hidden"
-              onChange={(e) => {
-                const fileType = mediaTab === "video" ? "video" : mediaTab === "audio" ? "audio" : "image";
-                handleMediaUpload(e, fileType);
-              }}
-              accept={mediaTab === "video" ? "video/*" : mediaTab === "audio" ? "audio/*" : "image/*"}
-            />
-            
-            <div className="flex items-center gap-2 mb-4">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" size={13} />
-                <input
-                  type="text"
-                  placeholder="Cari file unggahan..."
-                  className="w-full bg-white/5 border border-white/5 hover:border-white/10 focus:border-blue-500/50 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-200 placeholder-slate-500 outline-none"
-                />
-              </div>
+        )}
+
+        {/* Tab 2: CANVA-STYLE MEDIA & FOLDER UPLOADS MANAGER */}
+        {rightSidebarTab === "uploads" && (
+          <div className="flex-1 flex flex-col text-left animate-fade-in overflow-y-auto no-scrollbar pb-8">
+            {/* Search Input */}
+            <div className="relative mb-4 shrink-0">
+              <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
+                <Search size={14} />
+              </span>
+              <input
+                type="text"
+                value={mediaSearchQuery}
+                onChange={(e) => setMediaSearchQuery(e.target.value)}
+                placeholder="Cari kata kunci, tag, atau file..."
+                className="w-full pl-9 pr-4 py-2 border border-white/5 bg-slate-900 rounded-xl text-xs text-slate-300 focus:outline-none focus:border-blue-500/40"
+              />
+            </div>
+
+            {/* Symmetrical Action Button Panel */}
+            <div className="grid grid-cols-2 gap-2 mb-4 shrink-0">
+              <ImageUpload
+                value=""
+                onChange={handleDirectUpload}
+                label="Unggah file"
+              />
               <button
                 type="button"
-                onClick={() => {
-                  const inputEl = document.getElementById("canva-file-uploader");
-                  inputEl?.click();
-                }}
-                className="w-9 h-9 rounded-xl bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center shrink-0 transition-colors shadow-lg cursor-pointer"
-                title="Unggah Aset Baru"
+                onClick={handleCreateFolder}
+                className="flex items-center justify-center gap-1.5 py-3.5 border border-dashed border-white/10 hover:border-blue-500/50 hover:bg-blue-500/5 rounded-2xl text-[9px] font-black uppercase tracking-wider text-slate-400 hover:text-white transition-all cursor-pointer h-14"
               >
-                <UploadCloud size={16} />
+                <FolderPlus size={14} />
+                <span>Buat folder</span>
               </button>
             </div>
 
-            {/* Canva internal tabs */}
-            <div className="flex items-center gap-3 border-b border-white/5 pb-2 mb-4 text-xs font-bold text-slate-400">
-              {(["images", "video", "audio", "folders"] as const).map((tab) => (
+            {/* internal tab navigations */}
+            <div className="flex border-b border-white/5 mb-4 text-[10px] font-black tracking-wider uppercase justify-between shrink-0 select-none">
+              {(["image", "video", "audio", "folder"] as const).map((tab) => (
                 <button
                   key={tab}
                   type="button"
                   onClick={() => {
-                    setMediaTab(tab);
-                    if (tab !== "folders") {
-                      setSelectedFolderId(null);
-                    }
+                    setUploadsSubTab(tab);
+                    setActiveFolderFilter(null);
                   }}
-                  className={`pb-1.5 border-b-2 transition-all capitalize cursor-pointer ${
-                    mediaTab === tab
-                      ? "border-blue-500 text-white font-extrabold"
-                      : "border-transparent hover:text-slate-200"
+                  className={`pb-2 capitalize cursor-pointer transition-all border-b-2 ${
+                    uploadsSubTab === tab
+                      ? "text-blue-400 border-blue-500 font-extrabold"
+                      : "text-slate-450 border-transparent hover:text-slate-350"
                   }`}
                 >
-                  {tab === "images" ? "Gambar" : tab === "folders" ? "Folder" : tab}
+                  {tab === "image" ? "Gambar" : tab === "video" ? "Video" : tab === "audio" ? "Audio" : "Folder"}
                 </button>
               ))}
             </div>
 
-            {/* Tab contents list scroll area */}
-            <div className="flex-1 overflow-y-auto no-scrollbar space-y-4 pr-1">
-              {mediaTab === "folders" ? (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider">Folder List</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const name = window.prompt("Nama Folder Baru:");
-                        if (name) {
-                          setMediaFolders(prev => [...prev, { id: generateId(), name }]);
-                          toast.success("Folder berhasil dibuat!");
-                        }
-                      }}
-                      className="text-[9px] font-extrabold bg-blue-500/10 text-blue-400 hover:bg-blue-500 hover:text-white px-2.5 py-1.5 rounded-lg border border-blue-500/20 transition-all cursor-pointer flex items-center gap-1"
-                    >
-                      <FolderPlus size={10} />
-                      <span>Buat Folder</span>
-                    </button>
-                  </div>
+            {/* Breadcrumbs for folder navigation */}
+            {uploadsSubTab !== "folder" && activeFolderFilter && (
+              <div className="flex items-center justify-between mb-3 text-[10px] font-bold text-blue-400 bg-blue-500/5 border border-blue-500/10 p-2 rounded-xl shrink-0">
+                <span className="truncate">Folder: {folders.find(f => f.id === activeFolderFilter)?.name}</span>
+                <button
+                  type="button"
+                  onClick={() => setActiveFolderFilter(null)}
+                  className="text-red-400 hover:underline cursor-pointer"
+                >
+                  Clear filter
+                </button>
+              </div>
+            )}
 
-                  {selectedFolderId ? (
-                    <div>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedFolderId(null)}
-                        className="text-[9px] font-extrabold text-blue-400 hover:underline mb-3 flex items-center gap-1 cursor-pointer"
+            {/* Lists content */}
+            <div className="flex-1 overflow-y-auto no-scrollbar pr-0.5">
+              {uploadsSubTab === "folder" ? (
+                /* Folders tab lists */
+                <div className="grid grid-cols-2 gap-3">
+                  {folders.map((folder) => {
+                    const filesCount = mediaFiles.filter(f => f.folderId === folder.id).length;
+                    return (
+                      <div
+                        key={folder.id}
+                        onClick={() => {
+                          setActiveFolderFilter(folder.id);
+                          setUploadsSubTab("image"); // Switch to images inside folder
+                        }}
+                        className="p-3 bg-slate-900 border border-white/5 rounded-2xl hover:border-blue-500/30 hover:bg-slate-900/80 cursor-pointer flex flex-col items-center justify-center text-center transition-all group relative"
                       >
-                        ← Kembali ke Semua Folder
-                      </button>
-                      <div className="p-3 bg-slate-900/40 rounded-2xl border border-white/5 text-center text-xs text-slate-500 mb-2">
-                        Folder: <strong className="text-white">{mediaFolders.find(f => f.id === selectedFolderId)?.name}</strong>
+                        <Folder className="text-yellow-500 mb-2 group-hover:scale-110 transition-transform" size={28} />
+                        <span className="text-[10px] font-bold text-slate-300 truncate w-full">{folder.name}</span>
+                        <span className="text-[8px] text-slate-500 mt-1">{filesCount} files</span>
+                        
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (window.confirm("Hapus folder ini? File di dalamnya akan dipindahkan ke root.")) {
+                              setFolders(prev => prev.filter(f => f.id !== folder.id));
+                              setMediaFiles(prev => prev.map(f => f.folderId === folder.id ? { ...f, folderId: "" } : f));
+                              toast.success("Folder berhasil dihapus!");
+                            }
+                          }}
+                          className="absolute top-1.5 right-1.5 text-red-500 hover:text-red-400 p-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                        >
+                          <Trash2 size={10} />
+                        </button>
                       </div>
-                      
-                      {mediaFiles.filter(f => f.folderId === selectedFolderId).length === 0 ? (
-                        <p className="text-[10px] text-center text-slate-600 py-6">Folder ini kosong.</p>
-                      ) : (
-                        <div className="grid grid-cols-2 gap-2">
-                          {mediaFiles.filter(f => f.folderId === selectedFolderId).map(file => (
-                            <div 
-                              key={file.id} 
-                              onClick={() => insertMediaBlock(file)}
-                              className="group/file relative aspect-video bg-slate-900 border border-white/5 hover:border-blue-500 rounded-xl overflow-hidden cursor-pointer transition-all"
-                            >
-                              {file.type === "image" ? (
-                                <img src={file.url} alt="" className="w-full h-full object-cover" />
-                              ) : (
-                                <div className="w-full h-full flex flex-col items-center justify-center p-2 text-center">
-                                  {file.type === "video" ? <Video size={16} className="text-blue-400" /> : <Music size={16} className="text-emerald-400" />}
-                                  <span className="text-[8px] text-slate-400 truncate w-full mt-1">{file.name}</span>
-                                </div>
-                              )}
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setMediaFiles(prev => prev.filter(f => f.id !== file.id));
-                                  toast.success("Aset dihapus!");
-                                }}
-                                className="absolute right-1 top-1 p-1 bg-red-600 text-white rounded opacity-0 group-hover/file:opacity-100 transition-opacity cursor-pointer animate-fade-in"
-                              >
-                                <Trash2 size={8} />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 gap-2">
-                      {mediaFolders.length === 0 ? (
-                        <div className="text-center py-8 text-xs text-slate-600">Belum ada folder yang dibuat.</div>
-                      ) : (
-                        mediaFolders.map(folder => (
-                          <div
-                            key={folder.id}
-                            onClick={() => setSelectedFolderId(folder.id)}
-                            className="flex items-center justify-between p-3.5 bg-slate-900/40 hover:bg-slate-900 border border-white/5 hover:border-blue-500 rounded-2xl cursor-pointer transition-all group/folder"
-                          >
-                            <div className="flex items-center gap-3">
-                              <Folder className="text-blue-400" size={18} />
-                              <span className="text-xs font-bold text-slate-200">{folder.name}</span>
-                              <span className="text-[9px] text-slate-500">({mediaFiles.filter(f => f.folderId === folder.id).length} file)</span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setMediaFolders(prev => prev.filter(f => f.id !== folder.id));
-                                setMediaFiles(prev => prev.map(f => f.folderId === folder.id ? { ...f, folderId: undefined } : f));
-                                toast.success("Folder dihapus!");
-                              }}
-                              className="p-1 hover:bg-red-500/20 text-slate-500 hover:text-red-400 rounded opacity-0 group-hover/folder:opacity-100 transition-opacity cursor-pointer"
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          </div>
-                        ))
-                      )}
-                    </div>
+                    );
+                  })}
+                  {folders.length === 0 && (
+                    <div className="col-span-2 py-8 text-center text-slate-500 text-[10px]">Belum ada folder.</div>
                   )}
                 </div>
               ) : (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-black text-slate-500 uppercase tracking-wider">
-                      {mediaTab === "images" ? "Daftar Gambar" : mediaTab === "video" ? "Daftar Video" : "Daftar Audio"}
-                    </span>
-                  </div>
-
-                  {mediaFiles.filter(f => f.type === (mediaTab === "images" ? "image" : mediaTab === "video" ? "video" : "audio")).length === 0 ? (
-                    <div className="text-center py-12 border border-dashed border-white/5 rounded-2xl text-xs text-slate-600">
-                      Belum ada file {mediaTab === "images" ? "gambar" : mediaTab === "video" ? "video" : "audio"}.
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-2">
-                      {mediaFiles.filter(f => f.type === (mediaTab === "images" ? "image" : mediaTab === "video" ? "video" : "audio")).map(file => (
-                        <div
-                          key={file.id}
-                          onClick={() => insertMediaBlock(file)}
-                          className="group/file relative aspect-video bg-slate-900 border border-white/5 hover:border-blue-500 rounded-xl overflow-hidden cursor-pointer transition-all"
-                          title="Klik untuk memasukkan ke Kanvas"
-                        >
-                          {file.type === "image" ? (
-                            <img src={file.url} alt="" className="w-full h-full object-cover" />
-                          ) : (
-                            <div className="w-full h-full flex flex-col items-center justify-center p-2 text-center">
-                              {file.type === "video" ? <Video size={16} className="text-blue-400" /> : <Music size={16} className="text-emerald-400" />}
-                              <span className="text-[8px] text-slate-400 truncate w-full mt-1">{file.name}</span>
-                            </div>
-                          )}
-                          <div className="absolute left-1 top-1 opacity-0 group-hover/file:opacity-100 transition-opacity">
-                            <select
-                              value={file.folderId || ""}
-                              onChange={(e) => {
-                                const fid = e.target.value || undefined;
-                                setMediaFiles(prev => prev.map(f => f.id === file.id ? { ...f, folderId: fid } : f));
-                                toast.success("Folder file diperbarui!");
-                              }}
-                              className="bg-slate-950 text-white border border-white/10 rounded text-[8px] p-0.5 outline-none cursor-pointer"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <option value="">No Folder</option>
-                              {mediaFolders.map(fo => (
-                                <option key={fo.id} value={fo.id}>{fo.name}</option>
-                              ))}
-                            </select>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setMediaFiles(prev => prev.filter(f => f.id !== file.id));
-                              toast.success("Aset dihapus!");
-                            }}
-                            className="absolute right-1 top-1 p-1 bg-red-600 text-white rounded opacity-0 group-hover/file:opacity-100 transition-opacity cursor-pointer animate-fade-in"
-                          >
-                            <Trash2 size={8} />
-                          </button>
+                /* Media files grids depending on type filters */
+                <div className="grid grid-cols-2 gap-3">
+                  {filteredMediaFiles.map((file) => (
+                    <div
+                      key={file.id}
+                      onClick={() => addBlock(file.type === "image" ? "media" : file.type === "video" ? "media" : "text", { url: file.url })}
+                      className="group bg-slate-950 border border-white/5 hover:border-blue-500/40 rounded-2xl overflow-hidden aspect-video relative cursor-pointer shadow-md hover:scale-[1.02] transition-all flex items-center justify-center"
+                    >
+                      {file.type === "image" && (
+                        <img src={file.url} alt={file.name} className="w-full h-full object-cover" />
+                      )}
+                      {file.type === "video" && (
+                        <div className="flex flex-col items-center justify-center p-2 text-center text-slate-400">
+                          <Video size={20} className="text-purple-400 mb-1" />
+                          <span className="text-[7.5px] font-bold block truncate w-24">{file.name}</span>
                         </div>
-                      ))}
+                      )}
+                      {file.type === "audio" && (
+                        <div className="flex flex-col items-center justify-center p-2 text-center text-slate-400">
+                          <Music size={20} className="text-emerald-400 mb-1" />
+                          <span className="text-[7.5px] font-bold block truncate w-24">{file.name}</span>
+                        </div>
+                      )}
+                      
+                      {/* Hover action delete */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setMediaFiles(prev => prev.filter(f => f.id !== file.id));
+                          toast.success("File dihapus dari media library!");
+                        }}
+                        className="absolute top-1.5 right-1.5 p-1 bg-black/60 rounded text-red-500 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                      >
+                        <Trash2 size={10} />
+                      </button>
+                    </div>
+                  ))}
+                  {filteredMediaFiles.length === 0 && (
+                    <div className="col-span-2 py-8 text-center text-slate-500 text-[10px]">
+                      Aset tidak ditemukan.
                     </div>
                   )}
                 </div>
@@ -2971,9 +2191,312 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
             </div>
           </div>
         )}
+
+        {/* Tab 3: CONTEXTUAL PROPERTIES PANEL */}
+        {rightSidebarTab === "properties" && (
+          <div className="flex-1 space-y-5 pb-8 text-left animate-fade-in overflow-y-auto no-scrollbar">
+            {selectedBlock ? (
+              <div className="space-y-4">
+                <div className="bg-slate-900/60 border border-white/5 p-4 rounded-2xl space-y-2">
+                  <h4 className="text-white font-extrabold text-[10px] uppercase tracking-wider border-b border-white/5 pb-1">
+                    Koordinat Posisi (Canvas Rnd)
+                  </h4>
+                  <div className="grid grid-cols-2 gap-2 text-slate-400 text-[9px] font-mono">
+                    <div>
+                      <span>X Pos: </span>
+                      <span className="text-white font-bold">{selectedBlock.position?.x} px</span>
+                    </div>
+                    <div>
+                      <span>Y Pos: </span>
+                      <span className="text-white font-bold">{selectedBlock.position?.y} px</span>
+                    </div>
+                    <div>
+                      <span>Lebar: </span>
+                      <span className="text-white font-bold">{selectedBlock.position?.w} px</span>
+                    </div>
+                    <div>
+                      <span>Tinggi: </span>
+                      <span className="text-white font-bold">{selectedBlock.position?.h} px</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Divider block properties */}
+                {selectedBlock.type === "divider" && (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest block mb-1.5">Divider Style</label>
+                      <AdminDropdown
+                        value={selectedBlock.data.style || "line"}
+                        onChange={(v) => updateBlock(selectedBlock.id, { style: v })}
+                        size="compact"
+                        className="h-11"
+                        options={[
+                          { value: "line", label: "Solid Line" },
+                          { value: "dashed", label: "Dashed Line" },
+                          { value: "double", label: "Double Line" },
+                          { value: "dots", label: "Dotted Line" },
+                        ]}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest block mb-1.5">Color</label>
+                      <div className="flex items-center gap-2">
+                        <CustomColorPicker
+                          value={selectedBlock.data.color || "#e2e8f0"}
+                          onChange={(val) => updateBlock(selectedBlock.id, { color: val })}
+                        />
+                        <input
+                          type="text"
+                          value={selectedBlock.data.color || ""}
+                          onChange={(e) => updateBlock(selectedBlock.id, { color: e.target.value })}
+                          className="flex-1 h-11 bg-slate-900 border border-white/5 rounded-xl px-3 text-xs text-slate-350"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Media block properties */}
+                {selectedBlock.type === "media" && (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest block mb-1.5">Media Type</label>
+                      <AdminDropdown
+                        value={selectedBlock.data.mediaType || "image"}
+                        onChange={(v) => updateBlock(selectedBlock.id, { mediaType: v })}
+                        size="compact"
+                        className="h-11"
+                        options={[
+                          { value: "image", label: "Image" },
+                          { value: "video", label: "YouTube / Video Link" },
+                        ]}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest block mb-1.5">Media URL</label>
+                      <input
+                        type="text"
+                        value={selectedBlock.data.url || ""}
+                        onChange={(e) => updateBlock(selectedBlock.id, { url: e.target.value })}
+                        className="w-full h-11 bg-slate-900 border border-white/5 rounded-xl px-3 text-xs text-slate-350"
+                      />
+                    </div>
+                    {selectedBlock.data.mediaType === "image" && (
+                      <div>
+                        <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest block mb-1.5">Unggah Foto</label>
+                        <ImageUpload
+                          value=""
+                          onChange={(url) => updateBlock(selectedBlock.id, { url })}
+                          label="Upload Image"
+                        />
+                      </div>
+                    )}
+                    <div>
+                      <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest block mb-1.5">Caption</label>
+                      <input
+                        type="text"
+                        value={selectedBlock.data.caption || ""}
+                        onChange={(e) => updateBlock(selectedBlock.id, { caption: e.target.value })}
+                        className="w-full h-11 bg-slate-900 border border-white/5 rounded-xl px-3 text-xs text-slate-355"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Table Block properties */}
+                {selectedBlock.type === "table" && (
+                  <div className="space-y-3">
+                    <div className="bg-slate-900 p-4 border border-white/5 rounded-2xl flex flex-col gap-2">
+                      <span className="text-[9px] font-bold text-slate-450 uppercase block">Modify Table Dimension</span>
+                      <div className="grid grid-cols-2 gap-2 text-[9px] font-extrabold tracking-wider uppercase text-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const colsCount = selectedBlock.data.headers.length;
+                            const nextRow = Array(colsCount).fill("Sel Baru");
+                            updateBlock(selectedBlock.id, { rows: [...selectedBlock.data.rows, nextRow] });
+                          }}
+                          className="py-2 bg-slate-200 hover:bg-white rounded-lg transition-all text-center cursor-pointer"
+                        >
+                          + Row
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const newHeaders = [...selectedBlock.data.headers, `Kolom ${selectedBlock.data.headers.length + 1}`];
+                            const newRows = selectedBlock.data.rows.map((row: string[]) => [...row, "Sel Baru"]);
+                            updateBlock(selectedBlock.id, { headers: newHeaders, rows: newRows });
+                          }}
+                          className="py-2 bg-slate-200 hover:bg-white rounded-lg transition-all text-center cursor-pointer"
+                        >
+                          + Column
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (selectedBlock.data.rows.length > 1) {
+                              updateBlock(selectedBlock.id, { rows: selectedBlock.data.rows.slice(0, -1) });
+                            }
+                          }}
+                          className="py-2 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg transition-all text-center cursor-pointer"
+                        >
+                          - Row
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (selectedBlock.data.headers.length > 1) {
+                              const newHeaders = selectedBlock.data.headers.slice(0, -1);
+                              const newRows = selectedBlock.data.rows.map((row: string[]) => row.slice(0, -1));
+                              updateBlock(selectedBlock.id, { headers: newHeaders, rows: newRows });
+                            }
+                          }}
+                          className="py-2 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg transition-all text-center cursor-pointer"
+                        >
+                          - Column
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Grid Block properties */}
+                {selectedBlock.type === "grid" && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Kolom Grid</label>
+                      <div className="flex gap-2 text-[9px] font-bold text-slate-650">
+                        <button
+                          type="button"
+                          onClick={() => updateBlock(selectedBlock.id, { columns: 2 })}
+                          className={`py-1 px-2.5 rounded cursor-pointer ${selectedBlock.data.columns === 2 ? 'bg-blue-600 text-white' : 'bg-slate-900 border border-white/10 text-slate-300'}`}
+                        >
+                          2 Columns
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateBlock(selectedBlock.id, { columns: 3 })}
+                          className={`py-1 px-2.5 rounded cursor-pointer ${selectedBlock.data.columns === 3 ? 'bg-blue-600 text-white' : 'bg-slate-900 border border-white/10 text-slate-300'}`}
+                        >
+                          3 Columns
+                        </button>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateBlock(selectedBlock.id, {
+                          items: [...selectedBlock.data.items, { title: "Judul Poin Baru", content: "Isi poin baru..." }]
+                        });
+                      }}
+                      className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                    >
+                      + Add Grid Item
+                    </button>
+                  </div>
+                )}
+
+                {/* Accordion Block properties */}
+                {selectedBlock.type === "accordion" && (
+                  <div className="space-y-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateBlock(selectedBlock.id, {
+                          items: [...selectedBlock.data.items, { title: "FAQ Baru", content: "Isi penjelasan FAQ..." }]
+                        });
+                      }}
+                      className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                    >
+                      + Add Accordion Item
+                    </button>
+                  </div>
+                )}
+
+                {/* Carousel properties */}
+                {selectedBlock.type === "carousel" && (
+                  <div className="space-y-3">
+                    <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest block">Aset Carousel</label>
+                    <ImageUpload
+                      value=""
+                      onChange={(url) => {
+                        if (url) {
+                          updateBlock(selectedBlock.id, {
+                            images: [...(selectedBlock.data.images || []), url]
+                          });
+                        }
+                      }}
+                      label="Upload Foto Slider"
+                    />
+                    
+                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/5">
+                      {(selectedBlock.data.images || []).map((imgUrl: string, idx: number) => (
+                        <div key={idx} className="relative aspect-video rounded-lg overflow-hidden border border-white/10 group">
+                          <img src={imgUrl} className="w-full h-full object-cover" />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              updateBlock(selectedBlock.id, {
+                                images: selectedBlock.data.images.filter((_: any, i: number) => i !== idx)
+                              });
+                            }}
+                            className="absolute inset-0 bg-red-600/80 hover:bg-red-700 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Split Banner properties */}
+                {selectedBlock.type === "split-banner" && (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest block mb-1.5">Banner Layout</label>
+                      <AdminDropdown
+                        value={selectedBlock.data.layout || "left"}
+                        onChange={(v) => updateBlock(selectedBlock.id, { layout: v })}
+                        size="compact"
+                        className="h-11"
+                        options={[
+                          { value: "left", label: "Media Left / Text Right" },
+                          { value: "right", label: "Media Right / Text Left" },
+                        ]}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest block mb-1.5">Media URL</label>
+                      <input
+                        type="text"
+                        value={selectedBlock.data.mediaUrl || ""}
+                        onChange={(e) => updateBlock(selectedBlock.id, { mediaUrl: e.target.value })}
+                        className="w-full h-11 bg-slate-900 border border-white/5 rounded-xl px-3 text-xs text-slate-350"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest block mb-1.5">Unggah Banner</label>
+                      <ImageUpload
+                        value=""
+                        onChange={(mediaUrl) => updateBlock(selectedBlock.id, { mediaUrl })}
+                        label="Upload Banner Media"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="text-slate-500 text-center py-10 text-[10px]">
+                Silakan pilih salah satu elemen di kanvas untuk mengonfigurasi propertinya.
+              </div>
+            )}
+          </div>
+        )}
       </aside>
 
-      {/* Custom Confirmation Modal */}
+      {/* Confirmation Modal widget */}
       <AdminConfirmModal
         isOpen={confirmModal?.isOpen || false}
         title={confirmModal?.title || ""}

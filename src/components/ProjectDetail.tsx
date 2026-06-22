@@ -299,53 +299,71 @@ function BlockRenderer({ block, isDark }: { block: any; isDark: boolean }) {
   }
 }
 
+// Absolute Position Canvas Renderer with Responsive Transform Scale
 function AbsoluteCanvasRenderer({ blocks, isDark }: { blocks: any[]; isDark: boolean }) {
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
-  const canvasHeight = Math.max(...blocks.map((b: any) => (b.position?.y || 0) + (b.position?.h || 200)), 500) + 50;
 
   useEffect(() => {
-    const handleResize = () => {
+    if (!containerRef.current) return;
+    const updateScale = () => {
       if (containerRef.current) {
-        const parentWidth = containerRef.current.parentElement?.getBoundingClientRect().width || 850;
-        setScale(Math.min(1, parentWidth / 850));
+        const width = containerRef.current.getBoundingClientRect().width || 800;
+        setScale(width / 800);
       }
     };
-    handleResize();
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, [canvasHeight]);
+    updateScale();
+    const observer = new ResizeObserver(updateScale);
+    observer.observe(containerRef.current);
+    window.addEventListener("resize", updateScale);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updateScale);
+    };
+  }, []);
+
+  const visibleBlocks = blocks.filter((b: any) => !b.isHidden);
+  
+  const maxBottom = visibleBlocks.reduce((max: number, b: any) => {
+    if (b.position) {
+      const h = typeof b.position.h === 'number' ? b.position.h : parseInt(b.position.h) || 100;
+      const y = typeof b.position.y === 'number' ? b.position.y : parseInt(b.position.y) || 0;
+      return Math.max(max, y + h);
+    }
+    return max;
+  }, 0);
+  const canvasHeight = maxBottom > 0 ? maxBottom + 60 : 800;
 
   return (
     <div 
       ref={containerRef} 
-      className="w-full relative overflow-hidden select-text" 
-      style={{ 
-        height: `${canvasHeight * scale}px` 
-      }}
+      className="w-full relative overflow-hidden bg-transparent"
+      style={{ height: `${canvasHeight * scale}px` }}
     >
       <div 
-        className="absolute origin-top-left"
-        style={{
-          width: "850px",
-          height: `${canvasHeight}px`,
-          transform: `scale(${scale})`
+        className="absolute left-0 top-0 origin-top-left w-[800px]"
+        style={{ 
+          transform: `scale(${scale})`, 
+          height: `${canvasHeight}px` 
         }}
       >
-        {blocks.map((block: any) => (
-          <div
-            key={block.id}
-            className="absolute"
-            style={{
-              left: `${block.position?.x || 0}px`,
-              top: `${block.position?.y || 0}px`,
-              width: `${block.position?.w || 750}px`,
-              height: `${block.position?.h || 200}px`
-            }}
-          >
-            <BlockRenderer block={block} isDark={isDark} />
-          </div>
-        ))}
+        {visibleBlocks.map((block: any) => {
+          const pos = block.position || { x: 50, y: 50, w: 700, h: 200 };
+          return (
+            <div
+              key={block.id}
+              className="absolute"
+              style={{
+                left: `${pos.x}px`,
+                top: `${pos.y}px`,
+                width: typeof pos.w === 'number' ? `${pos.w}px` : pos.w,
+                height: typeof pos.h === 'number' ? `${pos.h}px` : pos.h,
+              }}
+            >
+              <BlockRenderer block={block} isDark={isDark} />
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -433,14 +451,13 @@ export default function ProjectDetail({ isDark, setIsDark, lang, setLang }: Proj
       try {
         const parsedBlocks = JSON.parse(trimmed);
         if (Array.isArray(parsedBlocks)) {
-          const visibleBlocks = parsedBlocks.filter((block: any) => !block.isHidden);
-          const hasAbsolutePositions = visibleBlocks.some((block: any) => block.position !== undefined);
-          if (hasAbsolutePositions) {
-            return <AbsoluteCanvasRenderer blocks={visibleBlocks} isDark={isDark} />;
+          const isAbsoluteLayout = parsedBlocks.some((b: any) => b.position !== undefined);
+          if (isAbsoluteLayout) {
+            return <AbsoluteCanvasRenderer blocks={parsedBlocks} isDark={isDark} />;
           }
           return (
             <div className="space-y-12">
-              {visibleBlocks.map((block: any) => (
+              {parsedBlocks.filter((b: any) => !b.isHidden).map((block: any) => (
                 <BlockRenderer key={block.id} block={block} isDark={isDark} />
               ))}
             </div>
@@ -454,14 +471,13 @@ export default function ProjectDetail({ isDark, setIsDark, lang, setLang }: Proj
         const parsed = JSON.parse(trimmed);
         const parsedBlocks = parsed.blocks || [];
         if (Array.isArray(parsedBlocks)) {
-          const visibleBlocks = parsedBlocks.filter((block: any) => !block.isHidden);
-          const hasAbsolutePositions = visibleBlocks.some((block: any) => block.position !== undefined);
-          if (hasAbsolutePositions) {
-            return <AbsoluteCanvasRenderer blocks={visibleBlocks} isDark={isDark} />;
+          const isAbsoluteLayout = parsedBlocks.some((b: any) => b.position !== undefined);
+          if (isAbsoluteLayout) {
+            return <AbsoluteCanvasRenderer blocks={parsedBlocks} isDark={isDark} />;
           }
           return (
             <div className="space-y-12">
-              {visibleBlocks.map((block: any) => (
+              {parsedBlocks.filter((b: any) => !b.isHidden).map((block: any) => (
                 <BlockRenderer key={block.id} block={block} isDark={isDark} />
               ))}
             </div>
