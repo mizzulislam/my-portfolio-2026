@@ -2,16 +2,17 @@ import { useState, useEffect } from "react";
 import React from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { translateToIndonesian } from "@/src/lib/translate";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 import { skillsApi } from "@/src/lib/api/skills";
 import { useSkills } from "@/src/hooks/useSkills";
+import { getSafeImageUrl } from "@/src/lib/imageHelper";
 import {
   Plus, Trash2, Edit2, Check, X, Zap, Tag, Brain, Users,
   MessageSquare, Search, Lightbulb, Clock, ShieldCheck,
 } from "lucide-react";
 import {
   AdminCard, AdminInput,
-  AdminBtn, AdminTextArea, ImageUpload, AdminConfirmModal,
+  AdminBtn, AdminTextArea, ImageUpload, AdminConfirmModal, AdminPageHeader,
 } from "../AdminSharedUI";
 import type { SoftSkillDB, HardSkillDB, TechnicalSkillDB } from "@/src/types/skill";
 
@@ -489,7 +490,7 @@ function TechnicalSkillsManager() {
             <div className="w-14 h-14 rounded-2xl bg-white border border-white/10 flex items-center justify-center overflow-hidden">
               {item.logo_url ? (
                 <img
-                  src={item.logo_url}
+                  src={getSafeImageUrl(item.logo_url)}
                   alt={item.name}
                   className="w-full h-full object-contain p-1.5"
                   referrerPolicy="no-referrer"
@@ -549,6 +550,13 @@ export default function SkillManager() {
 
   return (
     <div className="space-y-8">
+      {/* ── Page Header ── */}
+      <AdminPageHeader
+        title="Technical & Soft Skills"
+        subtitle="Kelola keahlian teknis (tools, stack), soft skills, dan keahlian fungsional akuntansi/pajak."
+        icon={Zap}
+      />
+
       {/* Tab Header */}
       <div className="flex gap-2 bg-slate-900/40 border border-white/5 rounded-2xl p-2">
         {tabs.map((tab) => (
@@ -571,10 +579,10 @@ export default function SkillManager() {
       <AnimatePresence mode="wait">
         <motion.div
           key={activeTab}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -10 }}
-          transition={{ duration: 0.2 }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.15 }}
         >
           {activeTab === "soft" && <SoftSkillsManager />}
           {activeTab === "hard" && <HardSkillsManager />}

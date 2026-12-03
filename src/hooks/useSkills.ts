@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { skillsApi } from "@/src/lib/api/skills";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 import type { SoftSkillDB, HardSkillDB, TechnicalSkillDB } from "@/src/types";
 
 export function useSkills() {

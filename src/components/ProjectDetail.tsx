@@ -7,6 +7,7 @@ import {
 import { motion, AnimatePresence } from "motion/react";
 import { supabase } from "../lib/supabase";
 import { Project } from "../types/project";
+import { getSafeImageUrl } from "../lib/imageHelper";
 
 interface ProjectDetailProps {
   isDark: boolean;
@@ -631,7 +632,7 @@ export default function ProjectDetail({ isDark, setIsDark, lang, setLang }: Proj
           <div className="absolute inset-0 z-0 overflow-hidden rounded-3xl opacity-20">
             {project.image_url && (
               <img
-                src={project.image_url}
+                src={getSafeImageUrl(project.image_url)}
                 alt=""
                 className="w-full h-full object-cover blur-xl"
               />
@@ -688,7 +689,7 @@ export default function ProjectDetail({ isDark, setIsDark, lang, setLang }: Proj
                       }`}
                     >
                       <img
-                        src={img}
+                        src={getSafeImageUrl(img)}
                         alt={`Gallery view ${idx}`}
                         className="w-full h-full object-cover"
                       />
@@ -734,7 +735,7 @@ export default function ProjectDetail({ isDark, setIsDark, lang, setLang }: Proj
                         }`}
                       >
                         <img
-                          src={img}
+                          src={getSafeImageUrl(img)}
                           alt={`Gallery view ${idx}`}
                           className="w-full h-full object-cover"
                         />
@@ -776,7 +777,7 @@ export default function ProjectDetail({ isDark, setIsDark, lang, setLang }: Proj
                         }`}
                       >
                         <img
-                          src={img}
+                          src={getSafeImageUrl(img)}
                           alt={`Gallery view ${idx}`}
                           className="w-full h-full object-cover"
                         />
@@ -814,7 +815,7 @@ export default function ProjectDetail({ isDark, setIsDark, lang, setLang }: Proj
               onClick={(e) => e.stopPropagation()}
             >
               <img
-                src={selectedImage}
+                src={getSafeImageUrl(selectedImage)}
                 alt="Enlarged view"
                 className="w-full h-full max-h-[85vh] object-contain"
               />

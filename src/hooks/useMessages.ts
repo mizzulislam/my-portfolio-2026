@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { supabase } from "../lib/supabase";
 import type { Message } from "@/src/types";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 import { messagesApi } from "@/src/lib/api/messages";
 
 export function useMessages() {
@@ -94,8 +94,9 @@ export function useMessages() {
     paginatedMessages.length > 0 &&
     paginatedMessages.every((m) => selectedIds.includes(m.id!));
 
-  const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.checked) {
+  const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement> | boolean) => {
+    const isChecked = typeof e === "boolean" ? e : e.target.checked;
+    if (isChecked) {
       setSelectedIds((prev) => [
         ...Array.from(new Set([...prev, ...paginatedMessages.map((m) => m.id!)])),
       ]);

@@ -1,13 +1,13 @@
 import React, { useState } from "react";
 import { motion } from "motion/react";
-import { RefreshCw, ChevronLeft } from "lucide-react";
+import { RefreshCw, ChevronLeft, Mail } from "lucide-react";
 import { useMessages } from "../../../../hooks/useMessages";
 import MessageToolbar from "./MessageToolbar";
 import MessageDetail from "./MessageDetail";
 import { ReplyModal } from "../../../ReplyModal";
-import toast from "react-hot-toast";
+import { toast } from "sonner";
 import { messagesApi } from "@/src/lib/api/messages";
-import { AdminConfirmModal } from "../../AdminSharedUI";
+import { AdminConfirmModal, AdminEmptyState, AdminCheckbox, AdminPageHeader } from "../../AdminSharedUI";
 
 export default function MessageManager() {
   const {
@@ -73,29 +73,24 @@ export default function MessageManager() {
       ) : (
         /* JIKA TIDAK ADA PESAN TERPILIH, TAMPILKAN LIST (KODE INBOX KAMU) */
         <>
-          {/* Header */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <h2 className="text-2xl font-black text-white uppercase tracking-tighter">
-                Inbox
-              </h2>
-              {unreadCount > 0 && (
-                <span className="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[10px] font-black uppercase tracking-widest">
-                  {unreadCount} unread
-                </span>
-              )}
-            </div>
-            <button
-              onClick={fetchMessages}
-              className="p-2.5 rounded-xl bg-white/5 border border-white/10 text-slate-400 hover:text-blue-400 transition-all"
-              title="Refresh"
-            >
-              <RefreshCw
-                size={18}
-                className={isLoading ? "animate-spin" : ""}
-              />
-            </button>
-          </div>
+          {/* ── Page Header ── */}
+          <AdminPageHeader
+            title="Inquiries & Messages"
+            subtitle="Pesan masuk dari formulir kontak web portofolio, tawaran kolaborasi, dan pertanyaan klien."
+            icon={Mail}
+            actions={
+              <button
+                onClick={fetchMessages}
+                className="p-3 rounded-2xl bg-white/5 border border-white/10 text-slate-300 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+                title="Refresh Pesan"
+              >
+                <RefreshCw
+                  size={18}
+                  className={isLoading ? "animate-spin text-blue-400" : ""}
+                />
+              </button>
+            }
+          />
 
           {/* Toolbar */}
           <MessageToolbar
@@ -119,8 +114,16 @@ export default function MessageManager() {
           {/* Message List */}
           <div className="bg-slate-900/40 border border-white/5 rounded-4xl overflow-hidden backdrop-blur-md divide-y divide-white/5 z-0">
             {paginatedMessages.length === 0 ? (
-              <div className="p-8 text-center text-slate-500 font-medium text-sm">
-                Tidak ada pesan yang ditemukan.
+              <div className="py-12 px-4">
+                <AdminEmptyState
+                  icon={Mail}
+                  title="Tidak Ada Pesan"
+                  description={
+                    searchQuery || filterStatus !== "all"
+                      ? "Tidak ada pesan yang cocok dengan kriteria pencarian atau filter yang dipilih."
+                      : "Kotak masuk Anda masih kosong. Pesan yang dikirim melalui formulir kontak akan muncul di sini."
+                  }
+                />
               </div>
             ) : (
               paginatedMessages.map((msg) => (
@@ -133,11 +136,9 @@ export default function MessageManager() {
                     onClick={(e) => toggleSelect(msg.id!, e)}
                     className={`shrink-0 transition-opacity duration-200 ${selectedIds.includes(msg.id!) ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
                   >
-                    <input
-                      type="checkbox"
+                    <AdminCheckbox
                       checked={selectedIds.includes(msg.id!)}
                       onChange={() => {}}
-                      className="w-4 h-4 rounded accent-blue-500 cursor-pointer"
                     />
                   </div>
                   <div

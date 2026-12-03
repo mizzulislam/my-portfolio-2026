@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { CertZoomCarouselProps, CertItem } from "@/src/types";
+import { getSafeImageUrl } from "@/src/lib/imageHelper";
 
 function useWindowWidth() {
   const [width, setWidth] = useState(
@@ -60,7 +61,7 @@ export function CertZoomCarousel({
                   className="absolute w-[200px] md:w-[450px] aspect-[4/3] rounded-2xl overflow-hidden shadow-2xl border border-white/10 bg-slate-900"
                 >
                   <img
-                    src={cert.image}
+                    src={getSafeImageUrl(cert.image)}
                     alt={cert.title}
                     className="w-full h-full object-cover"
                     loading="lazy"

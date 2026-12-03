@@ -11,12 +11,18 @@ import ProjectDetailManager from "./admin/managers/ProjectDetailManager";
 import SkillManager from "./admin/managers/SkillManager";
 import AboutPhotoManager from "./admin/managers/AboutPhotoManager";
 import MessageManager from "./admin/managers/messagemanager";
+import OverviewManager from "./admin/managers/OverviewManager";
+import SiteSettingsManager from "./admin/managers/SiteSettingsManager";
+import SystemManager from "./admin/managers/SystemManager";
+import EducationManager from "./admin/managers/EducationManager";
 import AdminLayout from "./admin/AdminLayout";
 import { User as UserIcon } from "lucide-react";
+import { Button } from "./ui/button";
+import { Spinner } from "./ui/empty";
 
 export default function Admin() {
   const [user, setUser] = useState<User | null>(null);
-  const [activeMenu, setActiveMenu] = useState("projects");
+  const [activeMenu, setActiveMenu] = useState("overview");
   const [isLoading, setIsLoading] = useState(true);
   const { id: editDetailId } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -43,30 +49,27 @@ export default function Admin() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#020617] flex items-center justify-center">
-        <div className="w-12 h-12 border-4 border-blue-500/20 border-t-blue-500 rounded-full animate-spin" />
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Spinner className="size-10 text-primary" />
       </div>
     );
   }
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-[#020617] flex flex-col items-center justify-center p-6 text-center">
-        <div className="w-20 h-20 rounded-3xl bg-blue-500/10 flex items-center justify-center mb-6 border border-blue-500/20">
-          <UserIcon className="text-blue-500" size={40} />
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center">
+        <div className="size-20 rounded-2xl bg-primary/10 flex items-center justify-center mb-6 border border-primary/20">
+          <UserIcon className="text-primary size-9" />
         </div>
-        <h1 className="text-2xl font-black text-white mb-2 uppercase tracking-tighter">
+        <h1 className="text-2xl font-bold text-foreground mb-2 tracking-tight">
           Access Denied
         </h1>
-        <p className="text-slate-400 mb-8 max-w-sm">
+        <p className="text-muted-foreground text-sm mb-8 max-w-sm leading-relaxed">
           Please login with your administrator credentials to access the panel.
         </p>
-        <a
-          href="/login"
-          className="bg-blue-600 text-white px-10 py-4 rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-blue-700 transition-all shadow-xl shadow-blue-500/20"
-        >
-          Return to Login
-        </a>
+        <Button asChild size="lg">
+          <a href="/login">Return to Login</a>
+        </Button>
       </div>
     );
   }
@@ -86,10 +89,10 @@ export default function Admin() {
       <AnimatePresence mode="wait">
         <motion.div
           key={editDetailId ? `detail-${editDetailId}` : activeMenu}
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -20 }}
-          transition={{ duration: 0.3 }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.15, ease: "easeOut" }}
           className="max-w-7xl mx-auto pb-20"
         >
           {editDetailId ? (
@@ -99,12 +102,21 @@ export default function Admin() {
             />
           ) : (
             <>
+              {activeMenu === "overview" && (
+                <OverviewManager
+                  onNavigate={(menu) => setActiveMenu(menu)}
+                  userEmail={user.email}
+                />
+              )}
               {activeMenu === "projects" && <ProjectManager />}
               {activeMenu === "messages" && <MessageManager />}
               {activeMenu === "certifications" && <CertificateManager />}
+              {activeMenu === "education" && <EducationManager />}
               {activeMenu === "experience" && <ExperienceManager />}
               {activeMenu === "skills" && <SkillManager />}
               {activeMenu === "about" && <AboutPhotoManager />}
+              {activeMenu === "settings" && <SiteSettingsManager />}
+              {activeMenu === "system" && <SystemManager userEmail={user.email} />}
             </>
           )}
         </motion.div>

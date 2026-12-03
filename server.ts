@@ -3,29 +3,36 @@ import { createServer as createViteServer } from "vite";
 import path from "path";
 import nodemailer from "nodemailer";
 import dotenv from "dotenv";
+import { z } from "zod";
+import { applyCors, contactSchema, escapeHtml } from "./api/_security";
 
 dotenv.config();
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3001;
 
-  app.use(express.json());
+  app.use(express.json({ limit: "64kb" }));
 
-  // API Route for sending email
   app.post("/api/contact", async (req, res) => {
-    const { name, lastName, email, message } = req.body;
-
-    if (!name || !email || !message) {
-      return res.status(400).json({ error: "Missing required fields" });
-    }
+    if (!applyCors(req, res)) return;
 
     try {
-      // Configuration for SMTP
-      // This requires SMTP credentials in environment variables
+      const validated = contactSchema.parse(req.body);
+      const safeName = escapeHtml(validated.name);
+      const safeLastName = escapeHtml(validated.lastName);
+      const safeEmail = escapeHtml(validated.email);
+      const safeMessage = escapeHtml(validated.message).replace(/\n/g, "<br>");
+
+      if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
+        return res.status(500).json({
+          error: "Layanan kontak sedang tidak tersedia.",
+        });
+      }
+
       const transporter = nodemailer.createTransport({
         host: process.env.SMTP_HOST || "smtp.gmail.com",
-        port: parseInt(process.env.SMTP_PORT || "587"),
+        port: parseInt(process.env.SMTP_PORT || "587", 10),
         secure: process.env.SMTP_SECURE === "true",
         auth: {
           user: process.env.SMTP_USER,
@@ -44,100 +51,38 @@ async function startServer() {
       });
 
       const mailOptions = {
-        from: `"Perungguy" <${process.env.SMTP_USER}>`,
-        replyTo: email,
-        to: "mizzulislam.id@gmail.com",
-        subject: `🚀 New Connection: Message from ${name} ${lastName}`,
+        from: `"Izzul's Portfolio" <${process.env.SMTP_USER}>`,
+        replyTo: validated.email,
+        to: process.env.CONTACT_RECIPIENT_EMAIL || "mizzulislam.id@gmail.com",
+        subject: `New Connection: Message from ${safeName} ${safeLastName}`.trim(),
         html: `
           <!DOCTYPE html>
           <html lang="en">
           <head>
             <meta charset="utf-8">
             <style>
-              body { 
-                margin: 0; 
-                padding: 0; 
-                background-color: #020617; 
-                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-              }
-              a { color: #3b82f6; text-decoration: none; }
+              body { margin: 0; padding: 0; background-color: #020617; font-family: sans-serif; }
             </style>
           </head>
           <body>
-            <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #e6e7f0; padding: 40px 10px;">
+            <table width="100%" style="background-color: #e6e7f0; padding: 20px;">
               <tr>
                 <td align="center">
-                  <table border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 650px; background-color: #0f172a; border-radius: 28px; overflow: hidden; border: 0px solid #1e293b; box-shadow: 0 20px 50px rgba(255,255,255,1);">
-                    
-                    <!-- Header with Gradient and Logo -->
+                  <table width="100%" style="max-width: 600px; background-color: #0f172a; border-radius: 20px; overflow: hidden; color: #ffffff;">
                     <tr>
-                      <td align="center" style="padding: 50px 40px; background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 50%, #0ea5e9 100%);">
-                        <img src="https://izzuls-portfolio.vercel.app/portfolio-logo.png" alt="Portfolio Logo" width="180" style="display: block; margin-bottom: 24px; filter: drop-shadow(0 8px 12px rgba(255,255,255,1));">
-                        <h1 style="color: #ffffff; margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -0.04em; line-height: 1.1;">New Message Request</h1>
-                        <p style="color: rgba(255,255,255,0.9); margin: 12px 0 0; font-size: 15px; font-weight: 500;">Someone Just Messaged You</p>
+                      <td style="padding: 40px; background: linear-gradient(135deg, #1e3a8a, #3b82f6);">
+                        <h1 style="margin: 0;">New Message</h1>
                       </td>
                     </tr>
-
-                    <!-- Main Content Body -->
                     <tr>
-                      <td style="padding: 40px 30px;">
-                        
-                        <!-- Info Grid (2 Columns) -->
-                        <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom: 20px;">
-                          <tr>
-                            <!-- Sender Column -->
-                            <td width="48%" style="padding: 24px; background-color: rgba(30, 41, 59, 0.5); border-radius: 20px; border: 1px solid rgba(59, 130, 246, 0.1);">
-                              <div style="font-size: 11px; font-weight: 700; color: #60a5fa; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 8px;">Sender Name</div>
-                              <div style="font-size: 16px; font-weight: 600; color: #f1f5f9;">${name} ${lastName}</div>
-                            </td>
-                            <!-- Gap -->
-                            <td width="4%"></td>
-                            <!-- Timestamp Column -->
-                            <td width="48%" align="left" style="padding: 24px; background-color: rgba(30, 41, 59, 0.5); border-radius: 20px; border: 1px solid rgba(59, 130, 246, 0.1);">
-                              <div style="font-size: 11px; font-weight: 700; color: #60a5fa; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 8px;">Time Stamp</div>
-                              <div style="font-size: 16px; font-weight: 600; color: #f1f5f9;">${syncTimeStr}</div>
-                            </td>
-                          </tr>
-                        </table>
-
-                        <!-- Full Width Contact -->
-                        <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom: 35px;">
-                          <tr>
-                            <td style="padding: 24px; background-color: rgba(30, 41, 59, 0.5); border-radius: 20px; border: 1px solid rgba(59, 130, 246, 0.1);">
-                              <div style="font-size: 11px; font-weight: 700; color: #60a5fa; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 8px;">Email Contact</div>
-                              <div style="font-size: 16px; font-weight: 600; color: #3b82f6;">${email}</div>
-                            </td>
-                          </tr>
-                        </table>
-
-                        <!-- Message Block -->
-                        <table border="0" cellpadding="0" cellspacing="0" width="100%">
-                          <tr>
-                            <td style="padding: 0 10px 12px 10px; font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.1em;">Message Content</td>
-                          </tr>
-                          <tr>
-                            <td style="padding: 35px; background: linear-gradient(180deg, rgba(30, 41, 59, 0.8) 0%, rgba(15, 23, 42, 0.8) 100%); border-radius: 24px; border: 1px solid rgba(59, 130, 246, 0.15); color: #e2e8f0; font-size: 17px; line-height: 1.8;">
-                              ${message.replace(/\n/g, "<br>")}
-                            </td>
-                          </tr>
-                        </table>
-
+                      <td style="padding: 30px;">
+                        <p><strong>From:</strong> ${safeName} ${safeLastName}</p>
+                        <p><strong>Email:</strong> ${safeEmail}</p>
+                        <p><strong>Time:</strong> ${escapeHtml(syncTimeStr)}</p>
+                        <hr style="border: 0; border-top: 1px solid #1e293b; margin: 20px 0;">
+                        <p>${safeMessage}</p>
                       </td>
                     </tr>
-
-                    <!-- Footer Section -->
-                    <tr>
-                      <td align="center" style="padding: 40px; background-color: #0f172a; border-top: 1px solid rgba(59, 130, 246, 0.1);">
-                        <p style="margin: 0; font-size: 13px; color: #64748b; font-weight: 500;">&copy; ${new Date().getFullYear()} Muhammad Izzul Islam. All Rights Reserved.</p>
-                        <table border="0" cellpadding="0" cellspacing="0" width="80%" style="margin: 20px 0;">
-                          <tr>
-                            <td height="1" style="background: linear-gradient(90deg, transparent, rgba(59, 130, 246, 0.3), transparent);"></td>
-                          </tr>
-                        </table>
-                        <p style="margin: 0; font-size: 11px; color: #475569; letter-spacing: 0.02em;">This is an encrypted automated notification from Izzul's Portfolio CRM.</p>
-                      </td>
-                    </tr>
-
                   </table>
                 </td>
               </tr>
@@ -147,26 +92,21 @@ async function startServer() {
         `,
       };
 
-      if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-        console.warn("SMTP credentials not provided. Email not sent.");
-        return res.status(500).json({
-          error:
-            "Server configuration error. Contact form is currently disabled.",
-          details: "Missing SMTP credentials in environment variables.",
+      await transporter.sendMail(mailOptions);
+      return res.status(200).json({ message: "Email sent successfully!" });
+    } catch (error: unknown) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({
+          error: error.issues[0]?.message || "Input tidak valid.",
         });
       }
-
-      await transporter.sendMail(mailOptions);
-      res.status(200).json({ message: "Email sent successfully!" });
-    } catch (error: any) {
       console.error("Error sending email:", error);
-      res
-        .status(500)
-        .json({ error: "Failed to send email", details: error.message });
+      return res.status(500).json({
+        error: "Gagal mengirim pesan. Silakan coba lagi nanti.",
+      });
     }
   });
 
-  // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -176,7 +116,7 @@ async function startServer() {
   } else {
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath));
-    app.get("*", (req, res) => {
+    app.get("*", (_req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });
   }

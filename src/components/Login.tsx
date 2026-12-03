@@ -2,7 +2,7 @@ import { useState } from 'react'
 import React from 'react'
 import { supabase } from '../lib/supabase'
 import { motion } from 'motion/react'
-import { Lock, Mail, ChevronRight, LayoutDashboard } from 'lucide-react'
+import { Lock, Mail, ChevronRight, LayoutDashboard, AlertCircle } from 'lucide-react'
 
 export default function Login() {
   const [email, setEmail] = useState('')
@@ -18,7 +18,13 @@ export default function Login() {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     
     if (error) {
-      setError(error.message)
+      if (error.message.toLowerCase().includes('invalid login credentials')) {
+        setError('Email atau password tidak valid. Pastikan akun terdaftar di Supabase Auth.')
+      } else if (error.message.toLowerCase().includes('email not confirmed')) {
+        setError('Email belum dikonfirmasi. Silakan verifikasi email Anda di Supabase Auth.')
+      } else {
+        setError(error.message)
+      }
       setLoading(false)
     } else {
       window.location.href = '/admin'
@@ -43,22 +49,23 @@ export default function Login() {
             <LayoutDashboard className="text-white" size={32} />
           </div>
           <h1 className="text-3xl font-black text-white tracking-tighter uppercase mb-2">Login Terminal</h1>
-          <p className="text-slate-500 text-xs font-bold tracking-[0.2em] uppercase">Administrator Authentication</p>
+          <p className="text-slate-400 text-xs font-bold tracking-[0.2em] uppercase">Administrator Authentication</p>
         </div>
 
         {error && (
           <motion.div 
             initial={{ opacity: 0, x: -10 }}
             animate={{ opacity: 1, x: 0 }}
-            className="mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-bold text-center"
+            className="mb-6 p-4 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-300 text-xs font-semibold text-center flex items-center justify-center gap-2"
           >
-            {error}
+            <AlertCircle size={16} className="text-red-400 shrink-0" />
+            <span>{error}</span>
           </motion.div>
         )}
 
         <form onSubmit={handleLogin} className="space-y-6">
           <div className="space-y-2">
-            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 ml-2">Email Address</label>
+            <label className="text-xs font-semibold uppercase tracking-wider text-blue-400 ml-2">Email Address</label>
             <div className="relative">
               <Mail className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-500" size={18} />
               <input 
@@ -67,13 +74,13 @@ export default function Login() {
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 placeholder="admin@example.com"
-                className="w-full bg-white/5 border border-white/10 rounded-2xl pl-14 pr-6 py-4 text-slate-200 focus:outline-none focus:border-blue-500 transition-all placeholder:text-slate-600"
+                className="w-full bg-white/5 border border-white/10 rounded-2xl pl-14 pr-6 py-4 text-slate-200 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all placeholder:text-slate-600 text-sm"
               />
             </div>
           </div>
 
           <div className="space-y-2">
-            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 ml-2">Encrypted Password</label>
+            <label className="text-xs font-semibold uppercase tracking-wider text-blue-400 ml-2">Encrypted Password</label>
             <div className="relative">
               <Lock className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-500" size={18} />
               <input 
@@ -82,7 +89,7 @@ export default function Login() {
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full bg-white/5 border border-white/10 rounded-2xl pl-14 pr-6 py-4 text-slate-200 focus:outline-none focus:border-blue-500 transition-all placeholder:text-slate-600"
+                className="w-full bg-white/5 border border-white/10 rounded-2xl pl-14 pr-6 py-4 text-slate-200 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all placeholder:text-slate-600 text-sm"
               />
             </div>
           </div>
@@ -90,7 +97,7 @@ export default function Login() {
           <button 
             type="submit"
             disabled={loading}
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-black uppercase text-xs tracking-[0.2em] py-5 rounded-2xl shadow-xl shadow-blue-500/20 transition-all flex items-center justify-center gap-3 group"
+            className="w-full min-h-[44px] bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-black uppercase text-xs tracking-[0.2em] py-4 rounded-2xl shadow-xl shadow-blue-500/20 transition-all flex items-center justify-center gap-3 group cursor-pointer disabled:opacity-50"
           >
             {loading ? (
               <div className="w-5 h-5 border-2 border-white/20 border-t-white rounded-full animate-spin" />
@@ -104,7 +111,7 @@ export default function Login() {
         </form>
 
         <div className="mt-10 pt-8 border-t border-white/5 text-center">
-          <p className="text-[10px] font-bold text-slate-600 uppercase tracking-widest">
+          <p className="text-xs font-medium text-slate-400 tracking-wider">
             Restricted System. Unauthorized access will be logged.
           </p>
         </div>

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { certificationsApi } from "@/src/lib/api/certifications";
 import { CertificationItem } from "@/src/types";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 
 export function useCertifications() {
   const [items, setItems] = useState<CertificationItem[]>([]);

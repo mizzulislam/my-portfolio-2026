@@ -4,6 +4,7 @@ import { Cpu, User, Layers, Terminal, Rocket } from "lucide-react";
 import { SectionHeader, UFOScanner, SkillLogoBox, TechnicalCarousel } from "../ui";
 import { Translation, Skill, SoftSkillDB, HardSkillDB } from "../../types";
 import { supabase } from "../../lib/supabase";
+import { getSafeImageUrl } from "../../lib/imageHelper";
 
 interface SkillsProps {
   isDark: boolean;
@@ -83,7 +84,7 @@ export function Skills({
     techToolsDB.length > 0
       ? techToolsDB.map((s: any) => ({
           name: lang === "id" && s.name_id ? s.name_id : s.name,
-          logo: s.logo_url || "",
+          logo: getSafeImageUrl(s.logo_url) || "",
         }))
       : t.technicalTools;
 

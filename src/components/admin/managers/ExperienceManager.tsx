@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { Experience } from "@/src/types/experience";
 import { translateToIndonesian } from "@/src/lib/translate";
 import { translateArrayToIndonesian } from "@/src/lib/translate";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 import { experienceApi } from "@/src/lib/api/experience";
 import { useExperience } from "@/src/hooks/useExperience";
 import {
@@ -47,7 +47,10 @@ import {
   AdminSelect,
   ImageUpload,
   AdminConfirmModal,
+  AdminEmptyState,
+  AdminPageHeader,
 } from "../AdminSharedUI";
+import AdminSortDropdown, { SortOption } from "../AdminSortDropdown";
 
 function SortableExperienceCard({
   item,
@@ -80,7 +83,7 @@ function SortableExperienceCard({
     <div
       ref={setNodeRef}
       style={style}
-      className={`p-8 bg-slate-900/40 border rounded-[2.5rem] relative group overflow-hidden transition-all duration-200 ${isDragging ? "border-blue-500 shadow-[0_0_30px_rgba(59,130,246,0.4)]" : "border-white/5"}`}
+      className={`p-6 sm:p-8 bg-slate-900/40 border rounded-3xl relative group overflow-hidden transition-all duration-200 ${isDragging ? "border-blue-500 shadow-[0_0_30px_rgba(59,130,246,0.4)]" : "border-white/5"}`}
     >
       {isDraggable && (
         <div
@@ -190,6 +193,43 @@ export default function ExperienceManager() {
   });
   const [editId, setEditId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [sortBy, setSortBy] = useState<string>("order");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
+
+  const expSortOptions: SortOption[] = [
+    { label: "Urutan Kustom (Default)", value: "order" },
+    { label: "Role / Jabatan", value: "role" },
+    { label: "Company / Organisasi", value: "company" },
+    { label: "Tipe Pengalaman", value: "type" },
+    { label: "Periode (Start Date)", value: "start_date" },
+  ];
+
+  const sortedExperiences = [...items].sort((a, b) => {
+    if (sortBy === "role") {
+      const valA = (a.role || "").toLowerCase();
+      const valB = (b.role || "").toLowerCase();
+      return sortOrder === "asc" ? valA.localeCompare(valB) : valB.localeCompare(valA);
+    }
+    if (sortBy === "company") {
+      const valA = (a.company || "").toLowerCase();
+      const valB = (b.company || "").toLowerCase();
+      return sortOrder === "asc" ? valA.localeCompare(valB) : valB.localeCompare(valA);
+    }
+    if (sortBy === "type") {
+      const valA = (a.type || "").toLowerCase();
+      const valB = (b.type || "").toLowerCase();
+      return sortOrder === "asc" ? valA.localeCompare(valB) : valB.localeCompare(valA);
+    }
+    if (sortBy === "start_date") {
+      const valA = (a.start_date || "").toLowerCase();
+      const valB = (b.start_date || "").toLowerCase();
+      return sortOrder === "asc" ? valA.localeCompare(valB) : valB.localeCompare(valA);
+    }
+    const orderA = a.order ?? 0;
+    const orderB = b.order ?? 0;
+    return sortOrder === "asc" ? orderA - orderB : orderB - orderA;
+  });
+
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, {
@@ -219,7 +259,7 @@ export default function ExperienceManager() {
       setIsReordering(false);
       setDragSuccess(true);
       setTimeout(() => setDragSuccess(false), 3000);
-      toast.success("Urutan berhasil diperbarui! 🚀");
+      toast.success("Urutan berhasil diperbarui!");
       fetchItems();
     } catch (err) {
       console.error(err);
@@ -268,7 +308,7 @@ export default function ExperienceManager() {
       if (editId) {
         // Zul, pastikan di src/lib/api/experience.ts kamu sudah menambahkan fungsi update ya!
         await experienceApi.update(editId, dataToSave);
-        toast.success("Perubahan berhasil disimpan! ✅");
+        toast.success("Perubahan berhasil disimpan!");
       } else {
         const maxOrder =
           items.length > 0
@@ -311,7 +351,14 @@ export default function ExperienceManager() {
 
   return (
     <div className="space-y-10">
-      <AdminCard title="Operational Timeline" icon={Briefcase}>
+      {/* ── Page Header ── */}
+      <AdminPageHeader
+        title="Career & Experience"
+        subtitle="Kelola riwayat karir profesional, pengalaman organisasi, dan rekam jejak kepemimpinan."
+        icon={Briefcase}
+      />
+
+      <AdminCard title={editId ? "Edit Operational Role" : "Add Operational Role"} icon={Briefcase}>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
           <div className="col-span-full md:col-span-1">
             <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
@@ -343,8 +390,8 @@ export default function ExperienceManager() {
                 setForm({ ...form, type: e.target.value as "work" | "org" })
               }
             >
-              <option value="work">💼 Professional Experience</option>
-              <option value="org">🏫 Organizational Record</option>
+              <option value="work">Professional Experience</option>
+              <option value="org">Organizational Record</option>
             </AdminSelect>
           </div>
           <div className="col-span-full md:col-span-1">
@@ -454,11 +501,20 @@ export default function ExperienceManager() {
         </div>
       </AdminCard>
 
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <h3 className="text-white font-black uppercase tracking-widest text-sm">
           {items.length} Experiences
         </h3>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {!isReordering && (
+            <AdminSortDropdown
+              options={expSortOptions}
+              sortBy={sortBy}
+              onSortByChange={setSortBy}
+              sortOrder={sortOrder}
+              onSortOrderChange={setSortOrder}
+            />
+          )}
           {isReordering ? (
             <>
               {pendingOrder.length > 0 && (
@@ -481,47 +537,43 @@ export default function ExperienceManager() {
             </>
           ) : (
             <AdminBtn variant="secondary" onClick={() => setIsReordering(true)}>
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 16 16"
-                fill="currentColor"
-              >
-                <circle cx="5" cy="4" r="1.5" />
-                <circle cx="11" cy="4" r="1.5" />
-                <circle cx="5" cy="8" r="1.5" />
-                <circle cx="11" cy="8" r="1.5" />
-                <circle cx="5" cy="12" r="1.5" />
-                <circle cx="11" cy="12" r="1.5" />
-              </svg>
+              <GripVertical size={16} />
               Edit Urutan
             </AdminBtn>
           )}
         </div>
       </div>
 
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragEnd={isReordering ? handleDragEnd : () => {}}
-      >
-        <SortableContext
-          items={items.map((i) => i.id!)}
-          strategy={rectSortingStrategy}
+      {items.length === 0 ? (
+        <AdminEmptyState
+          icon={Briefcase}
+          title="Belum Ada Pengalaman"
+          description="Tambahkan riwayat pengalaman kerja Anda melalui formulir di atas untuk menampilkannya pada portfolio."
+        />
+      ) : (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={isReordering ? handleDragEnd : () => {}}
         >
-          <div className="space-y-6">
-            {items.map((item) => (
-              <SortableExperienceCard
-                key={item.id}
-                item={item}
-                onEdit={handleEdit}
-                onDelete={handleDelete}
-                isDraggable={isReordering}
-              />
-            ))}
-          </div>
-        </SortableContext>
-      </DndContext>
+          <SortableContext
+            items={(isReordering ? items : sortedExperiences).map((i) => i.id!)}
+            strategy={rectSortingStrategy}
+          >
+            <div className="space-y-6">
+              {(isReordering ? items : sortedExperiences).map((item) => (
+                <SortableExperienceCard
+                  key={item.id}
+                  item={item}
+                  onEdit={handleEdit}
+                  onDelete={handleDelete}
+                  isDraggable={isReordering}
+                />
+              ))}
+            </div>
+          </SortableContext>
+        </DndContext>
+      )}
       {/* Custom Confirmation Modal */}
       <AdminConfirmModal
         isOpen={confirmModal?.isOpen || false}

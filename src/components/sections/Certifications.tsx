@@ -3,6 +3,7 @@ import { Award } from "lucide-react";
 import { SectionHeader, CertCategoryCarousel } from "../ui";
 import { SectionProps } from "../../types";
 import { supabase } from "../../lib/supabase";
+import { getSafeImageUrl } from "../../lib/imageHelper";
 
 interface CertificationsProps extends SectionProps {
   lang: "en" | "id";
@@ -53,7 +54,7 @@ export function Certifications({ isDark, t, lang }: CertificationsProps) {
                     id: cert.id,
                     title:
                       lang === "id" ? cert.title_id || cert.title : cert.title,
-                    image: cert.image_url || "", // Thumbnail tampil di sini
+                    image: getSafeImageUrl(cert.image_url) || "", // Thumbnail tampil aman dari blokir ISP
                     link: cert.link || "#",
                     issuer: cert.issuer,
                     credentialId: cert.credential_id,

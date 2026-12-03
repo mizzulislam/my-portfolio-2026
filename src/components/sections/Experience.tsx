@@ -4,6 +4,7 @@ import { Briefcase, Calendar, CheckCircle2, Users } from "lucide-react";
 import { SectionHeader, ExperienceRoadmap } from "../ui";
 import { supabase } from "../../lib/supabase";
 import { Translation } from "../../types";
+import { getSafeImageUrl } from "../../lib/imageHelper";
 
 interface ExperienceProps {
   isDark: boolean;
@@ -101,7 +102,7 @@ export function Experience({
             .replace(/(\w+)\s+Regency/gi, "Kabupaten $1")
             .replace(/City\s+(\w+)/gi, "Kota $1")
         : item.location || "",
-    logo: item.logo_url || "",
+    logo: getSafeImageUrl(item.logo_url) || "",
     details:
       lang === "id" && item.details_id && item.details_id.length > 0
         ? item.details_id.filter((d: string) => d.trim() !== "")
@@ -126,13 +127,13 @@ export function Experience({
           isDark={isDark}
         />
         <div
-          className={`p-1 rounded-2xl border flex md:inline-flex mb-8 overflow-x-auto no-scrollbar max-w-full mx-auto ${isDark ? "bg-slate-900 border-white/5" : "bg-slate-200 border-slate-300"}`}
+          className={`p-1.5 rounded-2xl border flex md:inline-flex mb-8 overflow-x-auto no-scrollbar max-w-full mx-auto ${isDark ? "bg-slate-900 border-white/5" : "bg-slate-200 border-slate-300"}`}
         >
           {["work", "org"].map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab as "work" | "org")}
-              className={`flex-1 md:flex-none px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl font-bold text-[9px] sm:text-[10px] uppercase tracking-wider transition-all whitespace-nowrap ${activeTab === tab ? "bg-blue-600 text-white shadow-lg" : isDark ? "text-slate-500 hover:text-white" : "text-slate-600 hover:text-slate-900"}`}
+              className={`flex-1 md:flex-none px-5 sm:px-6 py-2.5 sm:py-3 rounded-xl font-bold text-xs uppercase tracking-wider transition-all whitespace-nowrap min-h-[44px] flex items-center justify-center ${activeTab === tab ? "bg-blue-600 text-white shadow-lg" : isDark ? "text-slate-400 hover:text-white" : "text-slate-600 hover:text-slate-900"}`}
             >
               {(t.expTabs as any)[tab]}
             </button>

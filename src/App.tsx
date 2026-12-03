@@ -8,9 +8,9 @@ import { Routes, Route, useLocation } from "react-router-dom";
 import Login from "./components/Login";
 import Admin from "./components/Admin";
 import ProjectDetail from "./components/ProjectDetail";
-import { AnimatePresence } from 'motion/react';
+import { AnimatePresence, MotionConfig } from 'motion/react';
 import { translations } from './constants';
-import { Toaster } from "react-hot-toast";
+import { Toaster } from "./components/ui/sonner";
 import { useMotionValue } from "motion/react";
 import { ReactLenis } from 'lenis/react';
 
@@ -52,6 +52,10 @@ export default function App() {
   const navEnKeys = ['about', 'education', 'experience', 'projects', 'skills', 'certifications'];
 
   useEffect(() => {
+    document.documentElement.classList.toggle("dark", isDark);
+  }, [isDark]);
+
+  useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 50);
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
@@ -86,7 +90,9 @@ export default function App() {
   };
 
   return (
-    <Routes>
+    <MotionConfig reducedMotion="user">
+      <Toaster theme={isDark ? "dark" : "light"} />
+      <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/admin" element={<Admin />} />
       <Route path="/admin/projects/edit-detail/:id" element={<Admin />} />
@@ -149,9 +155,9 @@ export default function App() {
             />
 
             <main>
-              <Hero isDark={isDark} t={t} />
+              <Hero isDark={isDark} t={t} lang={lang} />
               <About isDark={isDark} t={t} />
-              <Education isDark={isDark} t={t} />
+              <Education isDark={isDark} t={t} lang={lang} />
               <Experience
                 isDark={isDark}
                 t={t}
@@ -177,20 +183,6 @@ export default function App() {
               <Contact isDark={isDark} t={t} lang={lang} />
             </main>
 
-            <Toaster
-              position="bottom-right"
-              toastOptions={{
-                style: {
-                  background: isDark ? "#1e293b" : "#fff",
-                  color: isDark ? "#fff" : "#1e293b",
-                  border: isDark
-                    ? "1px solid rgba(255,255,255,0.1)"
-                    : "1px solid rgba(0,0,0,0.1)",
-                  borderRadius: "12px",
-                  fontSize: "14px",
-                },
-              }}
-            />
             <Footer isDark={isDark} />
 
             {/* Music Notifier at Bottom Right */}
@@ -205,7 +197,8 @@ export default function App() {
           </ReactLenis>
         }
       />
-    </Routes>
+      </Routes>
+    </MotionConfig>
   );
 }
 

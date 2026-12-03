@@ -3,6 +3,7 @@ import { Rocket } from "lucide-react";
 import { SectionHeader, ProjectFolders } from "../ui";
 import { supabase } from "../../lib/supabase";
 import { Translation, ProjectItem } from "../../types";
+import { getSafeImageUrl } from "../../lib/imageHelper";
 
 interface ProjectsProps {
   isDark: boolean;
@@ -43,7 +44,7 @@ export function Projects({ isDark, t, lang }: ProjectsProps) {
         : Array.isArray(p.tags)
           ? p.tags.filter((t: string) => t.trim() !== "")
           : [],
-    image: p.image_url || "",
+    image: getSafeImageUrl(p.image_url) || "",
     link: p.live_url || p.github_url || "#",
   }));
 

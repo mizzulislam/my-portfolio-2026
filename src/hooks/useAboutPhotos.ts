@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { AboutPhoto } from "@/src/types";
 import { aboutPhotosApi } from "@/src/lib/api/aboutPhotos";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 
 export function useAboutPhotos() {
   const [items, setItems] = useState<AboutPhoto[]>([]);

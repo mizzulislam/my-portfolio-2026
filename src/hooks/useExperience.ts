@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Experience } from "@/src/types";
 import { experienceApi } from "@/src/lib/api/experience";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 
 export function useExperience() {
   const [items, setItems] = useState<Experience[]>([]);

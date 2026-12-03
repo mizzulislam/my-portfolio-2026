@@ -1,10 +1,11 @@
 import { useState } from "react";
 import React from "react";
 import { Image, Plus, Trash2, Edit2, Check, X } from "lucide-react";
-import { toast } from "react-hot-toast";
-import { AdminCard, AdminInput, AdminBtn, ImageUpload, AdminConfirmModal } from "../AdminSharedUI";
+import { toast } from "sonner";
+import { AdminCard, AdminInput, AdminBtn, ImageUpload, AdminConfirmModal, AdminEmptyState, AdminPageHeader } from "../AdminSharedUI";
 import { useAboutPhotos } from "@/src/hooks/useAboutPhotos";
 import { aboutPhotosApi } from "@/src/lib/api/aboutPhotos";
+import { getSafeImageUrl } from "@/src/lib/imageHelper";
 import type { AboutPhoto } from "@/src/types";
 
 export default function AboutPhotoManager() {
@@ -90,7 +91,14 @@ export default function AboutPhotoManager() {
 
   return (
     <div className="space-y-10">
-      <AdminCard title="About Photos" icon={Image}>
+      {/* ── Page Header ── */}
+      <AdminPageHeader
+        title="About Photo Gallery"
+        subtitle="Kelola galeri visual personal, foto kegiatan, dan dokumentasi profil di landing page."
+        icon={Image}
+      />
+
+      <AdminCard title={editId ? "Edit Photo Entry" : "Add New Photo"} icon={Image}>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
             <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
@@ -149,12 +157,16 @@ export default function AboutPhotoManager() {
       <AdminCard title="Saved About Photos" icon={Image}>
         <div className="grid gap-4">
           {items.length === 0 ? (
-            <p className="text-slate-400">Belum ada foto About. Tambahkan foto baru di atas.</p>
+            <AdminEmptyState
+              icon={Image}
+              title="Belum Ada Foto About"
+              description="Unggah foto profil dan dokumentasi terbaik Anda untuk ditampilkan pada carousel landing page."
+            />
           ) : (
             items.map((item, index) => (
               <div key={item.id || `${item.image_url}-${index}`} className="flex flex-col md:flex-row items-start md:items-center gap-4 p-4 rounded-3xl border border-white/10 bg-slate-950/50">
                 <div className="w-full md:w-32 h-24 rounded-3xl overflow-hidden bg-slate-900 border border-white/10">
-                  <img src={item.image_url} alt={item.alt} className="w-full h-full object-cover" />
+                  <img src={getSafeImageUrl(item.image_url)} alt={item.alt} className="w-full h-full object-cover" />
                 </div>
                 <div className="flex-1 space-y-2">
                   <p className="text-sm font-bold text-white">{item.alt}</p>

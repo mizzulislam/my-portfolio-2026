@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { motion } from "motion/react";
 import {
   Menu,
@@ -10,6 +10,9 @@ import {
   Mail,
 } from "lucide-react";
 import { NavbarProps } from "../../types";
+import { siteSettingsApi } from "../../lib/api/siteSettings";
+import { SiteSettings, DEFAULT_SITE_SETTINGS } from "../../types/siteSettings";
+
 export function Navbar({
   scrolled,
   isDark,
@@ -22,6 +25,19 @@ export function Navbar({
   t,
   navEnKeys,
 }: NavbarProps) {
+  const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+
+  useEffect(() => {
+    siteSettingsApi.get().then(setSettings);
+  }, []);
+
+  const statusDotClass =
+    settings.availability_status === "busy"
+      ? "bg-amber-400"
+      : settings.availability_status === "open_to_collaborations"
+        ? "bg-blue-400"
+        : "bg-emerald-400";
+
   return (
     <nav
       className={`fixed top-0 w-full z-50 transition-all duration-300 ${scrolled ? (isDark ? "bg-[#020617]/80 backdrop-blur-md border-b border-white/5 py-4" : "bg-white/80 backdrop-blur-md border-b border-slate-200 py-4") : "bg-transparent py-5"}`}
@@ -42,55 +58,71 @@ export function Navbar({
             >
               {t.badge}
             </a>
+            <span
+              title={settings.availability_badge_text}
+              className="relative flex h-2.5 w-2.5"
+            >
+              {settings.availability_status !== "busy" && (
+                <span
+                  className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${statusDotClass}`}
+                />
+              )}
+              <span
+                className={`relative inline-flex rounded-full h-2.5 w-2.5 ${statusDotClass}`}
+              />
+            </span>
           </div>
         </div>
 
         {/* Navigation Links - Desktop */}
-        <div className="hidden lg:flex items-center gap-4 xl:gap-8 text-sm font-medium px-4">
+        <div className="hidden lg:flex items-center gap-5 xl:gap-8 px-4">
           {t.nav.map((item: string, idx: number) => (
             <a
               key={idx}
               href={`#${navEnKeys[idx]}`}
-              className={`transition-colors uppercase tracking-widest text-[9px] xl:text-[10px] whitespace-nowrap ${isDark ? "text-slate-400 hover:text-blue-400" : "text-slate-500 hover:text-blue-600"}`}
+              className={`transition-colors uppercase tracking-wider text-xs font-semibold whitespace-nowrap ${isDark ? "text-slate-300 hover:text-blue-400" : "text-slate-700 hover:text-blue-600"}`}
             >
               {item}
             </a>
           ))}
         </div>
 
-        <div className="hidden lg:flex items-center gap-2 xl:gap-3 flex-shrink-0">
+        <div className="hidden lg:flex items-center gap-2.5 xl:gap-3 flex-shrink-0">
           <button
             onClick={() => setIsDark(!isDark)}
-            className={`p-2 rounded-full border transition-all ${isDark ? "bg-white/5 border-white/10 text-yellow-400 hover:bg-white/10" : "bg-slate-100 border-slate-200 text-indigo-600 hover:bg-slate-200"}`}
+            aria-label="Toggle theme"
+            className={`w-10 h-10 rounded-full border transition-all flex items-center justify-center ${isDark ? "bg-white/5 border-white/10 text-yellow-400 hover:bg-white/10" : "bg-slate-100 border-slate-200 text-indigo-600 hover:bg-slate-200"}`}
           >
-            {isDark ? <Sun size={17} /> : <Moon size={17} />}
+            {isDark ? <Sun size={18} /> : <Moon size={18} />}
           </button>
           <button
             onClick={() => setLang(lang === "en" ? "id" : "en")}
-            className={`flex items-center gap-2 px-3 py-1.5 border rounded-full text-[10px] font-bold transition-all group ${isDark ? "bg-white/5 border-white/10 text-slate-300 hover:bg-blue-600 hover:text-white" : "bg-slate-100 border-slate-200 text-slate-600 hover:bg-blue-600 hover:text-white"}`}
+            aria-label="Change language"
+            className={`flex items-center gap-2 px-3.5 h-10 border rounded-full text-xs font-bold transition-all group ${isDark ? "bg-white/5 border-white/10 text-slate-200 hover:bg-blue-600 hover:text-white" : "bg-slate-100 border-slate-200 text-slate-700 hover:bg-blue-600 hover:text-white"}`}
           >
             <Languages
-              size={14}
+              size={15}
               className="group-hover:rotate-12 transition-transform"
             />
-            <span className="uppercase tracking-widest leading-none">
+            <span className="uppercase tracking-wider leading-none">
               {lang === "en" ? "ID" : "EN"}
             </span>
           </button>
           <button
             onClick={toggleMusic}
-            className={`p-2 rounded-full border transition-all flex items-center justify-center relative ${isDark ? "bg-white/5 border-white/10 text-blue-400 hover:bg-white/10" : "bg-slate-100 border-slate-200 text-blue-600 hover:bg-slate-200"}`}
+            aria-label="Toggle music player"
+            className={`w-10 h-10 rounded-full border transition-all flex items-center justify-center relative ${isDark ? "bg-white/5 border-white/10 text-blue-400 hover:bg-white/10" : "bg-slate-100 border-slate-200 text-blue-600 hover:bg-slate-200"}`}
             title="Perunggu - Gemilang"
           >
             {isMusicPlaying ? (
-              <Volume2 size={17} className="animate-pulse" />
+              <Volume2 size={18} className="animate-pulse" />
             ) : (
-              <VolumeX size={17} />
+              <VolumeX size={18} />
             )}
           </button>
           <a
             href="#contact"
-            className="bg-blue-600 hover:bg-blue-700 text-white px-4 xl:px-5 py-2 rounded-full transition-all shadow-lg active:scale-95 text-[10px] font-bold uppercase whitespace-nowrap block"
+            className="bg-blue-600 hover:bg-blue-700 text-white px-5 h-10 flex items-center justify-center rounded-full transition-all shadow-lg active:scale-95 text-xs font-bold uppercase tracking-wider whitespace-nowrap"
           >
             {t.contactBtn}
           </a>

@@ -111,16 +111,16 @@ export function EducationCard({
           {/* Period and GPA: Side-by-side on mobile, stacked on tablet/desktop */}
           <div className="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-start w-full md:w-auto gap-2 md:gap-1.5 shrink-0">
             <span
-              className={`inline-block px-3 py-1 border rounded-full text-[10px] font-mono font-bold uppercase tracking-wider whitespace-nowrap ${isDark ? "bg-white/5 border-white/10 text-blue-400" : "bg-blue-50 border-blue-100 text-blue-600"}`}
+              className={`inline-block px-3.5 py-1.5 border rounded-full text-xs font-mono font-bold uppercase tracking-wider whitespace-nowrap ${isDark ? "bg-white/5 border-white/10 text-blue-400" : "bg-blue-50 border-blue-200 text-blue-700"}`}
             >
               {edu.period}
             </span>
             {edu.gpa && (
               <p
-                className={`text-[10px] font-bold uppercase tracking-tighter md:pr-3 ${isDark ? "text-slate-500" : "text-slate-400"}`}
+                className={`text-xs font-bold uppercase tracking-wide md:pr-3 ${isDark ? "text-slate-400" : "text-slate-600"}`}
               >
                 GPA:{" "}
-                <span className={isDark ? "text-white" : "text-slate-900"}>
+                <span className={isDark ? "text-white" : "text-slate-900 font-extrabold"}>
                   {edu.gpa}
                 </span>
               </p>
@@ -169,7 +169,7 @@ export function EducationCard({
                     {edu.courses.map((course: string, i: number) => (
                       <div
                         key={i}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-xl border text-[10px] md:text-xs font-medium transition-all uppercase tracking-wide ${isDark ? "bg-white/5 border-white/5 text-slate-400 hover:bg-blue-600/10" : "bg-slate-50 border-slate-100 text-slate-500 hover:bg-blue-50"}`}
+                        className={`flex items-center gap-2 px-4 py-2 rounded-xl border text-xs font-semibold transition-all uppercase tracking-wide ${isDark ? "bg-white/5 border-white/10 text-slate-300 hover:bg-blue-600/10" : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-blue-50"}`}
                       >
                         <div className="w-1.5 h-1.5 bg-blue-500 rounded-full shrink-0" />
                         {course}

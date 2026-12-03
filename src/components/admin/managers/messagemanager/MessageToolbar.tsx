@@ -1,10 +1,11 @@
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Trash2, Check, ChevronDown, MailOpen, Mail, ChevronLeft, ListFilter } from "lucide-react";
+import { AdminCheckbox } from "../../AdminSharedUI";
 
 interface MessageToolbarProps {
   allCurrentSelected: boolean;
-  handleSelectAll: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  handleSelectAll: (e: any) => void;
   selectedIds: string[];
   handleDeleteSelected: () => void;
   selectedHasUnread: boolean;
@@ -32,17 +33,15 @@ export default function MessageToolbar({
     <div className="relative z-40 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between bg-slate-900/40 border border-white/5 rounded-2xl px-4 py-3 backdrop-blur-md overflow-visible">
       {/* Left: Checkbox + bulk actions */}
       <div className="flex items-center gap-3">
-        <label className="flex items-center gap-2 cursor-pointer group">
-          <input
-            type="checkbox"
-            checked={allCurrentSelected}
-            onChange={handleSelectAll}
-            className="w-4 h-4 rounded accent-blue-500 cursor-pointer"
-          />
-          <span className="text-[10px] text-slate-500 uppercase tracking-widest font-bold group-hover:text-slate-300 transition-colors">
-            {selectedIds.length > 0 ? `${selectedIds.length} selected` : "Select all"}
-          </span>
-        </label>
+        <AdminCheckbox
+          checked={allCurrentSelected}
+          onChange={handleSelectAll}
+          label={
+            <span className="text-[10px] text-slate-500 uppercase tracking-widest font-bold group-hover:text-slate-300 transition-colors">
+              {selectedIds.length > 0 ? `${selectedIds.length} selected` : "Select all"}
+            </span>
+          }
+        />
 
         <AnimatePresence>
           {selectedIds.length > 0 && (

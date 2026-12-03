@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { CheckCircle2, ExternalLink, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ProjectFoldersProps, ProjectItem } from "@/src/types";
+import { getSafeImageUrl } from "@/src/lib/imageHelper";
 
 export function ProjectFolders({
   projects,
@@ -81,7 +82,7 @@ export function ProjectFolders({
         {activeProject.image && (
           <div className="absolute inset-0 z-0 overflow-hidden rounded-tl-3xl rounded-tr-3xl rounded-b-3xl">
             <img
-              src={activeProject.image}
+              src={getSafeImageUrl(activeProject.image)}
               alt={activeProject.title}
               className="w-full h-full object-cover opacity-30"
               loading="lazy"

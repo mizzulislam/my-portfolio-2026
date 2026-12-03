@@ -1,30 +1,49 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { Resend } from "resend";
+import { z } from "zod";
+import {
+  applyCors,
+  escapeHtml,
+  replySchema,
+  verifySupabaseAdmin,
+} from "./_security";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // 1. Tambahkan pengecekan metode (Sangat Penting)
+  if (!applyCors(req, res)) return;
+
   if (req.method !== "POST") {
-    return res.status(405).json({ error: "Metode tidak diizinkan" });
+    return res.status(405).json({ error: "Metode tidak diizinkan." });
   }
 
-  const { to, subject, replyText } = req.body;
-  const timestamp = new Intl.DateTimeFormat("en-US", {
-    dateStyle: "long",
-    timeStyle: "short",
-    timeZone: "Asia/Jakarta",
-  }).format(new Date());
-  const cleanSubject = subject
-    ? `${subject} \u200B`
-    : "Balasan Untuk Pesan Anda \u200B";
+  const adminUser = await verifySupabaseAdmin(req);
+  if (!adminUser) {
+    return res.status(401).json({ error: "Autentikasi admin diperlukan." });
+  }
 
   try {
-    // 2. Kirim Email
+    const validated = replySchema.parse(req.body);
+
+    if (!process.env.RESEND_API_KEY) {
+      return res.status(500).json({
+        error: "Konfigurasi layanan email belum tersedia.",
+      });
+    }
+
+    const timestamp = new Intl.DateTimeFormat("en-US", {
+      dateStyle: "long",
+      timeStyle: "short",
+      timeZone: "Asia/Jakarta",
+    }).format(new Date());
+
+    const safeSubject = escapeHtml(validated.subject);
+    const safeReplyHtml = escapeHtml(validated.replyText).replace(/\n/g, "<br>");
+
     const { data, error } = await resend.emails.send({
       from: "Muhammad Izzul Islam <admin@mizzulislam.site>",
-      to: [to],
-      subject: cleanSubject,
+      to: [validated.to],
+      subject: `${validated.subject} \u200B`,
       headers: {
         "Message-ID": `<${Date.now()}@mizzulislam.site>`,
         "In-Reply-To": "",
@@ -64,21 +83,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                     </div>
                     <div style="display: table-cell; width: 4%;"></div>
                     <div class="info-box">
-                      <div class="label">Time Stamp</div>
-                      <div class="value">${timestamp} WIB</div>
+                      <div class="label">Subject</div>
+                      <div class="value">${safeSubject}</div>
                     </div>
                   </div>
+                  <p style="font-size: 12px; color: #94a3b8; margin-bottom: 16px;">Sent: ${escapeHtml(timestamp)} WIB</p>
                   <div style="margin-top: 20px;">
                     <div class="label" style="margin-bottom: 10px;">Message Content</div>
-                    <div class="message-body">${replyText}</div>
+                    <div class="message-body">${safeReplyHtml}</div>
                   </div>
                 </div>
                 <div class="footer">
-                  <p>© 2026 Muhammad Izzul Islam. All Rights Reserved.</p>
+                  <p>© ${new Date().getFullYear()} Muhammad Izzul Islam. All Rights Reserved.</p>
                   <p>This is an automated notification from Izzul's Portfolio.</p>
-                  <p style="font-size: 10px; opacity: 0.5; margin-top: 10px;">
-                    Trace ID: ${Math.random().toString(36).substring(2, 15).toUpperCase()}
-                  </p>
                 </div>
               </div>
             </div>
@@ -89,19 +106,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (error) {
       console.error("Resend API Error:", error);
-      return res.status(403).json({
+      return res.status(502).json({
         success: false,
-        error: error.message, // Ini akan mengirim pesan "You can only send testing emails..." ke frontend
+        error: "Gagal mengirim email balasan melalui layanan mailer.",
       });
     }
 
-    // 3. WAJIB: Kirim jawaban sukses ke Frontend agar loading berhenti
     return res.status(200).json({ success: true, data });
-  } catch (error: any) {
-    console.error("Error dari Resend:", error);
-    // 4. WAJIB: Kirim jawaban gagal ke Frontend agar loading berhenti dan muncul error
-    return res
-      .status(500)
-      .json({ error: error.message || "Gagal mengirim email" });
+  } catch (error: unknown) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({
+        error: error.issues[0]?.message || "Input balasan tidak valid.",
+      });
+    }
+
+    console.error("Reply API Error:", error);
+    return res.status(500).json({
+      error: "Terjadi kesalahan saat mengirim balasan.",
+    });
   }
 }

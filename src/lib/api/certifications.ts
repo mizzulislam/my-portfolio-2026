@@ -1,23 +1,34 @@
 import { supabase } from "../supabase";
 import { CertificationItem } from "@/src/types";
+import { getSafeImageUrl } from "../imageHelper";
+import { auditLogger } from "../auditLogger";
+
+const CERT_COLUMNS =
+  "id, category_id, title, title_id, issuer, issue_month, issue_year, expiry_month, expiry_year, credential_id, image_url, link, order";
+const CERT_CATEGORY_COLUMNS = "id, name, icon, description";
 
 export const certificationsApi = {
   // Ambil semua sertifikat
-  getAll: async () => {
+  getAll: async (limit = 200) => {
     const { data, error } = await supabase
       .from("certifications")
-      .select("*")
-      .order("order", { ascending: true });
+      .select(CERT_COLUMNS)
+      .order("order", { ascending: true })
+      .limit(limit);
     if (error) throw error;
-    return data as CertificationItem[];
+    return (data || []).map((c) => ({
+      ...c,
+      image_url: getSafeImageUrl(c.image_url),
+    })) as CertificationItem[];
   },
 
   // Ambil kategori sertifikat (untuk carousel)
-  getCategories: async () => {
+  getCategories: async (limit = 50) => {
     const { data, error } = await supabase
       .from("cert_categories")
-      .select("*")
-      .order("id");
+      .select(CERT_CATEGORY_COLUMNS)
+      .order("id")
+      .limit(limit);
     if (error) throw error;
     return data;
   },
@@ -29,6 +40,7 @@ export const certificationsApi = {
       .insert([cert])
       .select();
     if (error) throw error;
+    auditLogger.log("Create Certificate", "certificates", `Sertifikat baru "${cert.title || data[0]?.id || ""}" ditambahkan.`);
     return data[0];
   },
 
@@ -40,6 +52,7 @@ export const certificationsApi = {
       .eq("id", id)
       .select();
     if (error) throw error;
+    auditLogger.log("Update Certificate", "certificates", `Sertifikat "${updates.title || id}" diperbarui.`);
     return data[0];
   },
 
@@ -49,6 +62,7 @@ export const certificationsApi = {
       .delete()
       .eq("id", id);
     if (error) throw error;
+    auditLogger.log("Delete Certificate", "certificates", `Sertifikat dengan ID ${id} dihapus.`, "warning");
   },
 
   // Update urutan sertifikat
@@ -58,6 +72,7 @@ export const certificationsApi = {
       .update({ order })
       .eq("id", id);
     if (error) throw error;
+    auditLogger.log("Reorder Certificate", "certificates", `Urutan sertifikat ID ${id} diubah ke posisi ${order}.`);
   },
   // Tambahkan di certificationsApi
   createCategory: async (cat: any) => {

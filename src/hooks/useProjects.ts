@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Project } from "@/src/types/project";
 import { projectsApi } from "@/src/lib/api/projects";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 
 export function useProjects() {
   const [items, setItems] = useState<Project[]>([]);

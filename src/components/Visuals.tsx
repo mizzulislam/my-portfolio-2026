@@ -9,6 +9,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { useAboutPhotos } from "@/src/hooks/useAboutPhotos";
+import { getSafeImageUrl } from "@/src/lib/imageHelper";
 
 function useWindowWidth() {
   const [width, setWidth] = useState(
@@ -60,7 +61,7 @@ export function PhotoCarousel({ isDark }: { isDark: boolean }) {
 
   const photos = aboutPhotos.length > 0 ? aboutPhotos.map((photo) => ({
     id: photo.id ?? `about-${photo.image_url}`,
-    src: photo.image_url,
+    src: getSafeImageUrl(photo.image_url),
     alt: photo.alt || "About photo",
     caption: photo.caption,
   })) : fallbackPhotos;

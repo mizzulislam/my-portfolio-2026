@@ -3,9 +3,10 @@ import React from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { CertificationItem } from "@/src/types/certification";
 import { translateToIndonesian } from "@/src/lib/translate";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 import { certificationsApi } from "@/src/lib/api/certifications";
 import { useCertifications } from "@/src/hooks/useCertifications";
+import { getSafeImageUrl } from "@/src/lib/imageHelper";
 import {
   DndContext,
   closestCenter,
@@ -35,6 +36,12 @@ import {
   ChevronDown,
   Eye,
   GripVertical,
+  Trophy,
+  Medal,
+  Users,
+  FileBadge,
+  Star,
+  Zap,
 } from "lucide-react";
 import {
   AdminCard,
@@ -44,7 +51,37 @@ import {
   AdminSelect,
   ImageUpload,
   AdminConfirmModal,
+  AdminEmptyState,
+  AdminPageHeader,
 } from "../AdminSharedUI";
+import AdminSortDropdown, { SortOption } from "../AdminSortDropdown";
+
+// --- Category Icons Lookup (Premium Lucide Icons instead of emojis) ---
+export const CATEGORY_ICON_OPTIONS = [
+  { name: "Trophy", label: "Trophy", icon: Trophy },
+  { name: "Medal", label: "Medal", icon: Medal },
+  { name: "Award", label: "Award", icon: Award },
+  { name: "FileBadge", label: "File Badge", icon: FileBadge },
+  { name: "Users", label: "Community / Users", icon: Users },
+  { name: "Star", label: "Star / Excellence", icon: Star },
+  { name: "Zap", label: "Technical / Zap", icon: Zap },
+];
+
+export const CATEGORY_ICON_LOOKUP: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
+  Trophy,
+  Medal,
+  Award,
+  FileBadge,
+  Users,
+  Star,
+  Zap,
+};
+
+export function renderCategoryIcon(iconName: string, size = 16, className = "text-blue-400") {
+  const clean = (iconName || "").replace(/^[^\w]+/, "").trim();
+  const IconComp = CATEGORY_ICON_LOOKUP[clean] || Award;
+  return <IconComp size={size} className={className} />;
+}
 
 // --- Helper Constants & Functions ---
 const MONTH_ORDER: Record<string, number> = { 
@@ -128,7 +165,7 @@ function SortableCertCard({ item, onEdit, onDelete, isDraggable, categoryName, c
       <div className="w-28 h-20 rounded-2xl bg-slate-800 border border-white/5 overflow-hidden shrink-0">
         {item.image_url ? (
           <img
-            src={item.image_url}
+            src={getSafeImageUrl(item.image_url)}
             alt={item.title}
             className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
             referrerPolicy="no-referrer"
@@ -291,7 +328,7 @@ export default function CertificateManager() {
   };
 
   const handleSaveCategory = async () => {
-    if (!catForm.name.trim()) return alert("Nama kategori wajib diisi!");
+    if (!catForm.name.trim()) return toast.error("Nama kategori wajib diisi!");
     setIsAddingCat(true);
     try {
       const name_id = await translateToIndonesian(catForm.name);
@@ -478,19 +515,41 @@ export default function CertificateManager() {
       ? items
       : items.filter((i) => i.category_id === filterCategory);
 
-  const iconEmoji: Record<string, string> = {
-    Trophy: "🏆",
-    Medal: "🎖️",
-    Users: "👥",
-    FileBadge: "📋",
-    Award: "🏅",
-    Star: "⭐",
-    Zap: "⚡",
-  };
+  const [sortBy, setSortBy] = useState<string>("order");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
+
+  const certSortOptions: SortOption[] = [
+    { label: "Urutan Kustom (Default)", value: "order" },
+    { label: "Nama Sertifikat (Title)", value: "title" },
+    { label: "Tanggal Terbit (Date)", value: "issue_date" },
+    { label: "Penerbit (Issuer)", value: "organization" },
+  ];
+
+  const sortedFilteredItems = [...filteredItems].sort((a, b) => {
+    if (sortBy === "title") {
+      const valA = (a.title || "").toLowerCase();
+      const valB = (b.title || "").toLowerCase();
+      return sortOrder === "asc" ? valA.localeCompare(valB) : valB.localeCompare(valA);
+    }
+    if (sortBy === "organization") {
+      const valA = (a.issuer || "").toLowerCase();
+      const valB = (b.issuer || "").toLowerCase();
+      return sortOrder === "asc" ? valA.localeCompare(valB) : valB.localeCompare(valA);
+    }
+    if (sortBy === "issue_date") {
+      const valA = toSortValue(a.issue_year || "0", a.issue_month || "");
+      const valB = toSortValue(b.issue_year || "0", b.issue_month || "");
+      return sortOrder === "asc" ? valA - valB : valB - valA;
+    }
+    const orderA = a.order ?? 0;
+    const orderB = b.order ?? 0;
+    return sortOrder === "asc" ? orderA - orderB : orderB - orderA;
+  });
 
   const categoryOptions = dbCategories.map((cat) => ({
     value: cat.id,
-    label: `${iconEmoji[cat.icon] || "📄"} ${cat.name}`,
+    label: cat.name,
+    icon: cat.icon,
   }));
 
   // Bulan untuk dropdown
@@ -516,6 +575,13 @@ export default function CertificateManager() {
 
   return (
     <div className="space-y-10">
+      {/* ── Page Header ── */}
+      <AdminPageHeader
+        title="Certificates & Licenses"
+        subtitle="Kelola kategori sertifikasi, dokumen verifikasi, kredensial lisensi, dan sertifikat kompetensi."
+        icon={Award}
+      />
+
       {/* ── Kelola Kategori ── */}
       <AdminCard title="Manage Categories" icon={Award}>
         <p className="text-slate-400 text-sm mt-[-15px] mb-10">
@@ -543,9 +609,16 @@ export default function CertificateManager() {
               className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-3.5 text-left flex items-center justify-between hover:border-blue-500/50 transition-all"
             >
               <span
-                className={catForm.icon ? "text-slate-200" : "text-slate-500"}
+                className={`flex items-center gap-2 ${catForm.icon ? "text-slate-200" : "text-slate-500"}`}
               >
-                {catForm.icon || "Select Icon"}
+                {catForm.icon ? (
+                  <>
+                    {renderCategoryIcon(catForm.icon, 16)}
+                    <span>{catForm.icon.replace(/^[^\w]+/, "").trim()}</span>
+                  </>
+                ) : (
+                  "Select Icon"
+                )}
               </span>
 
               <ChevronDown
@@ -562,32 +635,31 @@ export default function CertificateManager() {
                   exit={{ opacity: 0, y: -10 }}
                   className="absolute z-20 mt-2 w-full bg-[#050a18] border border-blue-500/50 rounded-2xl py-2 shadow-2xl overflow-hidden"
                 >
-                  <div className="grid grid-cols-1 gap-0.5">
-                    {[
-                      "🏆 Trophy",
-                      "🎖️ Medal",
-                      "🏅 Award",
-                      "📋 FileBadge",
-                      "👥 Users",
-                      "⭐ Star",
-                      "⚡ Zap",
-                    ].map((icon) => (
-                      <button
-                        key={icon}
-                        type="button"
-                        onClick={() => {
-                          setCatForm({ ...catForm, icon: icon });
-                          setIsIconDropdownOpen(false);
-                        }}
-                        className={`w-full text-left px-5 py-2.5 transition-all flex items-center gap-3 ${
-                          catForm.icon === icon
-                            ? "bg-blue-500/20 text-blue-400"
-                            : "text-slate-300 hover:bg-white/5"
-                        }`}
-                      >
-                        {icon}
-                      </button>
-                    ))}
+                  <div className="grid grid-cols-1 gap-0.5 max-h-60 overflow-y-auto custom-scrollbar">
+                    {CATEGORY_ICON_OPTIONS.map((item) => {
+                      const Icon = item.icon;
+                      const isSelected =
+                        catForm.icon === item.name ||
+                        catForm.icon?.includes(item.name);
+                      return (
+                        <button
+                          key={item.name}
+                          type="button"
+                          onClick={() => {
+                            setCatForm({ ...catForm, icon: item.name });
+                            setIsIconDropdownOpen(false);
+                          }}
+                          className={`w-full text-left px-5 py-2.5 transition-all flex items-center gap-3 ${
+                            isSelected
+                              ? "bg-blue-500/20 text-blue-400 font-bold"
+                              : "text-slate-300 hover:bg-white/5"
+                          }`}
+                        >
+                          <Icon size={16} />
+                          <span className="text-xs font-semibold">{item.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </motion.div>
               )}
@@ -643,7 +715,9 @@ export default function CertificateManager() {
               }`}
             >
               <div className="flex items-center gap-3">
-                <span className="text-xl">{iconEmoji[cat.icon] || "📄"}</span>
+                <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center shrink-0">
+                  {renderCategoryIcon(cat.icon, 18)}
+                </div>
                 <div>
                   <p className="text-white text-sm font-bold leading-tight">
                     {cat.name}
@@ -688,11 +762,22 @@ export default function CertificateManager() {
             >
               <span
                 className={
-                  form.category_id ? "text-slate-200" : "text-slate-500"
+                  form.category_id ? "text-slate-200 flex items-center gap-2" : "text-slate-500"
                 }
               >
-                {categoryOptions.find((opt) => opt.value === form.category_id)
-                  ?.label || "Select Category"}
+                {form.category_id ? (
+                  <>
+                    {renderCategoryIcon(
+                      dbCategories.find((c) => c.id === form.category_id)?.icon || "",
+                      16
+                    )}
+                    <span>
+                      {dbCategories.find((c) => c.id === form.category_id)?.name || "Select Category"}
+                    </span>
+                  </>
+                ) : (
+                  "Select Category"
+                )}
               </span>
 
               <ChevronDown
@@ -706,7 +791,7 @@ export default function CertificateManager() {
                   initial={{ opacity: 1, y: -10 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -10 }}
-                  className="absolute z-10 mt-2 w-full bg-[#050a18] border border-blue-500/50 rounded-2xl py-2"
+                  className="absolute z-10 mt-2 w-full bg-[#050a18] border border-blue-500/50 rounded-2xl py-2 max-h-60 overflow-y-auto custom-scrollbar"
                 >
                   {categoryOptions.map((opt) => (
                     <button
@@ -715,9 +800,10 @@ export default function CertificateManager() {
                         setForm({ ...form, category_id: opt.value });
                         setIsCatDropdownOpen(false);
                       }}
-                      className="w-full text-left px-5 py-2 text-slate-300 hover:bg-blue-500/10 transition-all"
+                      className="w-full text-left px-5 py-2.5 text-slate-300 hover:bg-blue-500/10 transition-all flex items-center gap-2.5"
                     >
-                      {opt.label}
+                      {renderCategoryIcon(opt.icon, 16)}
+                      <span className="text-xs font-medium">{opt.label}</span>
                     </button>
                   ))}
                 </motion.div>
@@ -1053,7 +1139,17 @@ export default function CertificateManager() {
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {!isReordering && (
+            <AdminSortDropdown
+              options={certSortOptions}
+              sortBy={sortBy}
+              onSortByChange={setSortBy}
+              sortOrder={sortOrder}
+              onSortOrderChange={setSortOrder}
+            />
+          )}
+
           {/* DROPDOWN FILTER */}
           <div className="relative z-50" ref={filterRef}>
             <button
@@ -1113,9 +1209,9 @@ export default function CertificateManager() {
                             : "text-slate-300 hover:bg-white/10"
                         }`}
                       >
-                        <span className="text-lg">
-                          {iconEmoji[cat.icon] || "📄"}
-                        </span>
+                        <div className="w-6 h-6 flex items-center justify-center">
+                          {renderCategoryIcon(cat.icon, 16)}
+                        </div>
                         <span className="text-sm truncate pr-2">
                           {cat.name}
                         </span>
@@ -1174,12 +1270,11 @@ export default function CertificateManager() {
 
       {/* ── Daftar Sertifikat ── */}
       {filteredItems.length === 0 ? (
-        <div className="text-center py-16 bg-white/5 rounded-[2.5rem] border border-dashed border-white/10">
-          <Award className="mx-auto text-slate-700 mb-4" size={48} />
-          <p className="text-slate-500 font-bold uppercase tracking-widest text-sm">
-            No certificates in this category yet.
-          </p>
-        </div>
+        <AdminEmptyState
+          icon={Award}
+          title="Belum Ada Sertifikat"
+          description="Tidak ada sertifikat dalam kategori ini. Tambahkan sertifikat baru atau pilih kategori lain."
+        />
       ) : (
         <DndContext
           sensors={sensors}
@@ -1187,11 +1282,11 @@ export default function CertificateManager() {
           onDragEnd={isReordering ? handleDragEnd : () => {}}
         >
           <SortableContext
-            items={filteredItems.map((i) => i.id!)}
+            items={(isReordering ? filteredItems : sortedFilteredItems).map((i) => i.id!)}
             strategy={rectSortingStrategy}
           >
             <div className="space-y-3">
-              {filteredItems.map((item) => {
+              {(isReordering ? filteredItems : sortedFilteredItems).map((item) => {
                 const catIndex = dbCategories.findIndex(
                   (c) => c.id === item.category_id,
                 );

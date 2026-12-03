@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { motion } from "motion/react";
 import {
   Zap,
@@ -12,12 +12,26 @@ import {
 import { InteractiveGrid, TextReveal } from "../ui";
 import { AIRobot } from "../Visuals";
 import { SectionProps } from "../../types";
+import { siteSettingsApi } from "../../lib/api/siteSettings";
+import { SiteSettings, DEFAULT_SITE_SETTINGS } from "../../types/siteSettings";
 
-// SectionProps sudah berisi { isDark: boolean; t: Translation }
-// Tidak perlu tulis ulang — cukup pakai alias dari types.ts
-type HeroProps = SectionProps;
+interface HeroProps extends SectionProps {
+  lang?: "en" | "id";
+}
 
-export function Hero({ isDark, t }: HeroProps) {
+export function Hero({ isDark, t, lang = "en" }: HeroProps) {
+  const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+
+  useEffect(() => {
+    siteSettingsApi.get().then(setSettings);
+  }, []);
+
+  const displayName = settings.full_name || "MUHAMMAD IZZUL ISLAM";
+  const displayBadge = settings.availability_badge_text || t.badge;
+  const displayDesc = lang === "id"
+    ? settings.bio_id || t.heroDesc
+    : settings.bio_en || t.heroDesc;
+
   return (
     <section
       id="hero"
@@ -34,17 +48,19 @@ export function Hero({ isDark, t }: HeroProps) {
           <div
             className={`inline-flex items-center gap-2 border px-4 py-1.5 rounded-full text-[10px] sm:text-xs font-bold mb-6 tracking-widest uppercase shadow-xl ${isDark ? "bg-blue-500/10 border-blue-500/20 text-blue-400" : "bg-blue-50 border-blue-100 text-blue-600"}`}
           >
-            <Zap size={14} /> {t.badge}
+            <Zap size={14} /> {displayBadge}
           </div>
           <h1
             className={`text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-extrabold leading-[1.1] mb-6 tracking-tight ${isDark ? "text-white drop-shadow-2xl" : "text-slate-900"}`}
           >
-            <TextReveal delay={0.2} className="uppercase block justify-center lg:justify-start">MUHAMMAD IZZUL ISLAM</TextReveal>
+            <TextReveal delay={0.2} className="uppercase block justify-center lg:justify-start">
+              {displayName}
+            </TextReveal>
           </h1>
           <p
             className={`text-sm sm:text-base md:text-lg lg:text-xl mb-8 font-light leading-relaxed max-w-2xl mx-auto lg:mx-0 ${isDark ? "text-slate-400" : "text-slate-600"}`}
           >
-            {t.heroDesc}
+            {displayDesc}
           </p>
           <div className="flex flex-col sm:flex-row gap-4 w-full justify-center lg:justify-start items-center">
             <div className="flex gap-4 w-full sm:w-auto">
@@ -55,10 +71,10 @@ export function Hero({ isDark, t }: HeroProps) {
                 download="..." = nama file saat user menyimpannya.
               */}
               <a
-                href="/CV-Muhammad-Izzul-Islam.pdf"
+                href={settings.resume_url || "/CV-Muhammad-Izzul-Islam.pdf"}
                 target="_blank"
                 rel="noreferrer"
-                aria-label="Lihat CV Muhammad Izzul Islam dalam format PDF"
+                aria-label={`Lihat CV ${displayName} dalam format PDF`}
                 className={`font-bold px-4 sm:px-8 py-3.5 sm:py-4 rounded-xl flex items-center justify-center gap-2 transition-colors group shadow-xl text-xs sm:text-base flex-1 sm:flex-none ${isDark ? "bg-white text-black hover:bg-slate-200" : "bg-slate-900 text-white hover:bg-black"}`}
               >
                 {t.downloadBtn}{" "}
@@ -79,21 +95,20 @@ export function Hero({ isDark, t }: HeroProps) {
             </div>
 
             <div className="flex gap-3 sm:gap-4 w-full justify-between sm:justify-start sm:w-auto max-sm:px-2">
-              {/* PERBAIKAN: aria-label ditambahkan pada setiap ikon sosmed */}
               <a
-                href="https://linkedin.com/in/mizzulislam"
+                href={settings.linkedin_url || "https://linkedin.com/in/mizzulislam"}
                 target="_blank"
                 rel="noreferrer"
-                aria-label="Kunjungi profil LinkedIn Muhammad Izzul Islam"
+                aria-label={`Kunjungi profil LinkedIn ${displayName}`}
                 className={`w-14 h-14 sm:w-14 sm:h-14 rounded-xl border flex items-center justify-center transition-colors shadow-sm ${isDark ? "border-white/10 hover:bg-white/5" : "border-slate-200 hover:bg-slate-100"}`}
               >
                 <Linkedin size={22} className="text-blue-500" />
               </a>
               <a
-                href="https://www.instagram.com/m.izulislm/"
+                href={settings.instagram_url || "https://www.instagram.com/m.izulislm/"}
                 target="_blank"
                 rel="noreferrer"
-                aria-label="Kunjungi profil Instagram Muhammad Izzul Islam"
+                aria-label={`Kunjungi profil Instagram ${displayName}`}
                 className={`w-14 h-14 sm:w-14 sm:h-14 rounded-xl border flex items-center justify-center transition-colors shadow-sm ${isDark ? "border-white/10 hover:bg-white/5" : "border-slate-200 hover:bg-slate-100"}`}
               >
                 <Instagram size={22} className="text-blue-500" />
@@ -102,16 +117,16 @@ export function Hero({ isDark, t }: HeroProps) {
                 href="https://www.youtube.com/@izzulzul8749"
                 target="_blank"
                 rel="noreferrer"
-                aria-label="Kunjungi channel YouTube Muhammad Izzul Islam"
+                aria-label={`Kunjungi channel YouTube ${displayName}`}
                 className={`w-14 h-14 sm:w-14 sm:h-14 rounded-xl border flex items-center justify-center transition-colors shadow-sm ${isDark ? "border-white/10 hover:bg-white/5" : "border-slate-200 hover:bg-slate-100"}`}
               >
                 <Youtube size={22} className="text-blue-500" />
               </a>
               <a
-                href="https://github.com/mizzulislam"
+                href={settings.github_url || "https://github.com/mizzulislam"}
                 target="_blank"
                 rel="noreferrer"
-                aria-label="Kunjungi profil GitHub Muhammad Izzul Islam"
+                aria-label={`Kunjungi profil GitHub ${displayName}`}
                 className={`w-14 h-14 sm:w-14 sm:h-14 rounded-xl border flex items-center justify-center transition-colors shadow-sm ${isDark ? "border-white/10 hover:bg-white/5" : "border-slate-200 hover:bg-slate-100"}`}
               >
                 <Github size={22} className="text-blue-500" />

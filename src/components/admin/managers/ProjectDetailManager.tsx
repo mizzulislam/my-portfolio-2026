@@ -6,7 +6,7 @@ import {
   FileText, Columns, Table, Film, AlignLeft, Eye, ChevronDown, ChevronUp, Link as LinkIcon, Layers,
   ChevronLeft, ChevronRight, Folder, FolderPlus, Upload, Search, Music, Video, Play, Edit3, Settings, EyeOff
 } from "lucide-react";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 import { Project } from "@/src/types/project";
 import { projectsApi } from "@/src/lib/api/projects";
 import { AdminCard, AdminBtn, ImageUpload, AdminConfirmModal, AdminDropdown } from "../AdminSharedUI";
@@ -851,7 +851,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
         detailed_content_id: payloadId,
         gallery_images: galleryImages,
       });
-      toast.success("Tata letak studi kasus berhasil disimpan! 🚀");
+      toast.success("Tata letak studi kasus berhasil disimpan!");
       setStep("edit");
     } catch (err) {
       console.error(err);
@@ -1134,7 +1134,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
                 <ul className="space-y-2">
                   {displayTags.map((item, idx) => (
                     <li key={idx} className="flex items-start gap-2.5">
-                      <span className="text-blue-500 shrink-0 mt-0.5">✓</span>
+                      <Check size={14} className="text-blue-500 shrink-0 mt-0.5" />
                       <span className="text-xs font-bold leading-tight text-slate-300">
                         {item}
                       </span>
@@ -1479,24 +1479,11 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
           <div className="flex flex-wrap items-center gap-3.5">
             <div className="flex items-center gap-2">
               <span className="text-[8px] font-black text-slate-500 uppercase tracking-widest">Type Styles</span>
-              <select
-                value={selectedBlockId ? (blocks.find(b => b.id === selectedBlockId)?.type || "") : ""}
-                onChange={(e) => {
-                  toast.success("Gunakan sidebar panel properti untuk konfigurasi!");
-                }}
-                disabled={!selectedBlockId}
-                className="bg-slate-950 border border-white/10 rounded-lg py-1 px-2.5 text-[10px] text-slate-300 font-extrabold focus:outline-none"
-              >
-                <option value="">Pilih Elemen...</option>
-                <option value="text">Teks / Rich Text</option>
-                <option value="divider">Divider Kustom</option>
-                <option value="media">Foto / Video</option>
-                <option value="table">Tabel Data</option>
-                <option value="grid">Grid Kolom</option>
-                <option value="carousel">Galeri Slider</option>
-                <option value="accordion">Accordion (FAQ)</option>
-                <option value="split-banner">Split Banner</option>
-              </select>
+              <span className="bg-slate-950 border border-white/10 rounded-lg py-1 px-2.5 text-[10px] text-blue-400 font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5">
+                {selectedBlockId
+                  ? blocks.find(b => b.id === selectedBlockId)?.type.toUpperCase() || "ELEMEN"
+                  : "PILIH ELEMEN..."}
+              </span>
             </div>
 
             <div className="w-px h-5 bg-white/10" />
@@ -2125,11 +2112,17 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            if (window.confirm("Hapus folder ini? File di dalamnya akan dipindahkan ke root.")) {
-                              setFolders(prev => prev.filter(f => f.id !== folder.id));
-                              setMediaFiles(prev => prev.map(f => f.folderId === folder.id ? { ...f, folderId: "" } : f));
-                              toast.success("Folder berhasil dihapus!");
-                            }
+                            setConfirmModal({
+                              isOpen: true,
+                              title: "Hapus Folder Media?",
+                              message: "Hapus folder ini? Seluruh file di dalamnya akan otomatis dipindahkan ke root media.",
+                              onConfirm: () => {
+                                setFolders(prev => prev.filter(f => f.id !== folder.id));
+                                setMediaFiles(prev => prev.map(f => f.folderId === folder.id ? { ...f, folderId: "" } : f));
+                                toast.success("Folder berhasil dihapus!");
+                                setConfirmModal(null);
+                              },
+                            });
                           }}
                           className="absolute top-1.5 right-1.5 text-red-500 hover:text-red-400 p-1 opacity-0 group-hover:opacity-100 transition-opacity"
                         >

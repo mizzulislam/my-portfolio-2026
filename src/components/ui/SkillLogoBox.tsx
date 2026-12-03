@@ -175,7 +175,7 @@ export function SkillLogoBox({
         </motion.div>
         <div className="h-6 mt-1 flex items-center justify-center overflow-visible">
           <span
-            className={`text-[9px] font-bold text-center whitespace-nowrap transition-all duration-300 transform translate-y-2 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 ${
+            className={`text-xs font-semibold text-center whitespace-nowrap transition-all duration-300 transform translate-y-2 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 ${
               isRevealed || isDark
                 ? "translate-y-0 opacity-100 text-blue-400"
                 : "text-blue-600"

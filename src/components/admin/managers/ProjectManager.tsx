@@ -5,9 +5,11 @@ import { motion, AnimatePresence } from "motion/react";
 import { Project } from "@/src/types/project";
 import { translateToIndonesian } from "@/src/lib/translate";
 import { translateArrayToIndonesian } from "@/src/lib/translate";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 import { projectsApi } from "@/src/lib/api/projects";
 import { useProjects } from "@/src/hooks/useProjects";
+import { getSafeImageUrl } from "@/src/lib/imageHelper";
+import { auditLogger } from "@/src/lib/auditLogger";
 import {
   DndContext,
   closestCenter,
@@ -38,6 +40,7 @@ import {
   Eye,
   GripVertical,
   FileText,
+  FolderKanban,
 } from "lucide-react";
 import {
   AdminCard,
@@ -47,7 +50,10 @@ import {
   AdminSelect,
   ImageUpload,
   AdminConfirmModal,
+  AdminEmptyState,
+  AdminPageHeader,
 } from "../AdminSharedUI";
+import AdminSortDropdown, { SortOption } from "../AdminSortDropdown";
 
 function SortableCard({
   item,
@@ -115,7 +121,7 @@ function SortableCard({
       <div className="aspect-video w-full rounded-2xl bg-slate-800 mb-6 overflow-hidden border border-white/5 shrink-0">
         {item.image_url ? (
           <img
-            src={item.image_url}
+            src={getSafeImageUrl(item.image_url)}
             alt={item.title}
             className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
             referrerPolicy="no-referrer"
@@ -193,6 +199,31 @@ export default function ProjectManager() {
   const [editId, setEditId] = useState<string | null>(null);
   const [tagsInput, setTagsInput] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [sortBy, setSortBy] = useState<string>("order");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
+
+  const projectSortOptions: SortOption[] = [
+    { label: "Urutan Kustom (Default)", value: "order" },
+    { label: "Judul Proyek (Title)", value: "title" },
+    { label: "Kategori (Category)", value: "category" },
+  ];
+
+  const displayedItems = [...items].sort((a, b) => {
+    if (sortBy === "title") {
+      const valA = (a.title || "").toLowerCase();
+      const valB = (b.title || "").toLowerCase();
+      return sortOrder === "asc" ? valA.localeCompare(valB) : valB.localeCompare(valA);
+    }
+    if (sortBy === "category") {
+      const valA = (a.category || "").toLowerCase();
+      const valB = (b.category || "").toLowerCase();
+      return sortOrder === "asc" ? valA.localeCompare(valB) : valB.localeCompare(valA);
+    }
+    const orderA = a.order ?? 0;
+    const orderB = b.order ?? 0;
+    return sortOrder === "asc" ? orderA - orderB : orderB - orderA;
+  });
+
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, {
@@ -222,7 +253,8 @@ export default function ProjectManager() {
       setIsReordering(false);
       setDragSuccess(true);
 
-      toast.success("Urutan proyek berhasil diperbarui! 📦");
+      auditLogger.log("Reorder Projects", "projects", "Urutan tampilan proyek berhasil diperbarui.");
+      toast.success("Urutan proyek berhasil diperbarui!");
 
       setTimeout(() => setDragSuccess(false), 3000);
       fetchItems();
@@ -277,7 +309,8 @@ export default function ProjectManager() {
       let newProjectId = "";
       if (editId) {
         await projectsApi.update(editId, dataToSave);
-        toast.success("Proyek berhasil diperbarui! ✅");
+        auditLogger.log("Update Project", "projects", `Proyek "${form.title}" berhasil diperbarui.`);
+        toast.success("Proyek berhasil diperbarui!");
         resetForm();
         fetchItems();
       } else {
@@ -288,7 +321,8 @@ export default function ProjectManager() {
             : 1;
         const newProject = await projectsApi.create({ ...dataToSave, order: maxOrder } as Omit<Project, 'id'>);
         newProjectId = newProject.id!;
-        toast.success("Proyek baru berhasil diluncurkan! 🚀");
+        auditLogger.log("Create Project", "projects", `Proyek baru "${form.title}" berhasil dibuat.`);
+        toast.success("Proyek baru berhasil dibuat!");
         resetForm();
         fetchItems();
         if (newProjectId) {
@@ -317,6 +351,7 @@ export default function ProjectManager() {
       onConfirm: async () => {
         try {
           await projectsApi.delete(id);
+          auditLogger.log("Delete Project", "projects", `Proyek dengan ID ${id} dihapus.`, "warning");
           toast.success("Proyek berhasil dihapus");
           fetchItems();
         } catch (err) {
@@ -329,7 +364,14 @@ export default function ProjectManager() {
 
   return (
     <div className="space-y-10">
-      <AdminCard title="Add / Edit Project" icon={Plus}>
+      {/* ── Page Header ── */}
+      <AdminPageHeader
+        title="Featured Projects"
+        subtitle="Kelola portofolio karya, kategori proyek, tautan live demo, dan rincian studi kasus."
+        icon={FolderKanban}
+      />
+
+      <AdminCard title={editId ? "Edit Project" : "Add New Project"} icon={Plus}>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
           <div className="col-span-full md:col-span-1">
             <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
@@ -456,12 +498,21 @@ export default function ProjectManager() {
         )}
       </AdminCard>
 
-      {/* Tombol Edit Urutan */}
-      <div className="flex items-center justify-between">
+      {/* Tombol Edit Urutan & Sort Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <h3 className="text-white font-black uppercase tracking-widest text-sm">
           {items.length} Projects
         </h3>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {!isReordering && (
+            <AdminSortDropdown
+              options={projectSortOptions}
+              sortBy={sortBy}
+              onSortByChange={setSortBy}
+              sortOrder={sortOrder}
+              onSortOrderChange={setSortOrder}
+            />
+          )}
           {isReordering ? (
             <>
               {pendingOrder.length > 0 && (
@@ -484,48 +535,44 @@ export default function ProjectManager() {
             </>
           ) : (
             <AdminBtn variant="secondary" onClick={() => setIsReordering(true)}>
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 16 16"
-                fill="currentColor"
-              >
-                <circle cx="5" cy="4" r="1.5" />
-                <circle cx="11" cy="4" r="1.5" />
-                <circle cx="5" cy="8" r="1.5" />
-                <circle cx="11" cy="8" r="1.5" />
-                <circle cx="5" cy="12" r="1.5" />
-                <circle cx="11" cy="12" r="1.5" />
-              </svg>
+              <GripVertical size={16} />
               Edit Urutan
             </AdminBtn>
           )}
         </div>
       </div>
 
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragEnd={isReordering ? handleDragEnd : () => {}}
-      >
-        <SortableContext
-          items={items.map((i) => i.id!)}
-          strategy={rectSortingStrategy}
+      {items.length === 0 ? (
+        <AdminEmptyState
+          icon={FolderKanban}
+          title="Belum Ada Proyek"
+          description="Tambahkan proyek baru melalui formulir di atas untuk menampilkannya pada portfolio Anda."
+        />
+      ) : (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={isReordering ? handleDragEnd : () => {}}
         >
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {items.map((item) => (
-              <SortableCard
-                key={item.id}
-                item={item}
-                onEdit={handleEdit}
-                onDelete={handleDelete}
-                onEditDetail={(id) => navigate(`/admin/projects/edit-detail/${id}`)}
-                isDraggable={isReordering} // ← tambahkan prop ini
-              />
-            ))}
-          </div>
-        </SortableContext>
-      </DndContext>
+          <SortableContext
+            items={(isReordering ? items : displayedItems).map((i) => i.id!)}
+            strategy={rectSortingStrategy}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {(isReordering ? items : displayedItems).map((item) => (
+                <SortableCard
+                  key={item.id}
+                  item={item}
+                  onEdit={handleEdit}
+                  onDelete={handleDelete}
+                  onEditDetail={(id) => navigate(`/admin/projects/edit-detail/${id}`)}
+                  isDraggable={isReordering}
+                />
+              ))}
+            </div>
+          </SortableContext>
+        </DndContext>
+      )}
       {/* Custom Confirmation Modal */}
       <AdminConfirmModal
         isOpen={confirmModal?.isOpen || false}

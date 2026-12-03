@@ -6,6 +6,7 @@ export * from "./experience";
 export * from "./certification";
 export * from "./skill";
 export * from "./aboutPhoto";
+export * from "./education";
 
 export interface SectionProps {
   isDark: boolean;

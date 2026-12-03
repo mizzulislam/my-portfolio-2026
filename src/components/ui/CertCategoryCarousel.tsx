@@ -64,6 +64,7 @@ import {
   CertItem,
 } from "@/src/types";
 import { ComponentType } from "react";
+import { getSafeImageUrl } from "@/src/lib/imageHelper";
 
 function useWindowWidth() {
   const [width, setWidth] = useState(
@@ -219,7 +220,7 @@ export function CertCategoryCarousel({
                   {/* 1. Background Image Effect */}
                   <div className="absolute inset-0 z-0">
                     <img
-                      src={cat.items?.[0]?.image || ""}
+                      src={getSafeImageUrl(cat.items?.[0]?.image) || ""}
                       alt=""
                       className={`w-full h-full object-cover transition-transform duration-1000 ${
                         isActive
@@ -362,7 +363,7 @@ export function CertCategoryCarousel({
                     className={`group relative aspect-[4/3] w-[85%] sm:w-[60%] md:w-auto flex-shrink-0 snap-center rounded-xl overflow-hidden border cursor-pointer transition-all duration-300 ${isDark ? "border-white/10 bg-slate-800" : "border-slate-200 bg-slate-50 shadow-md"}`}
                   >
                     <img
-                      src={item.image}
+                      src={getSafeImageUrl(item.image)}
                       alt={item.title}
                       className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
                       loading="lazy"
@@ -463,7 +464,7 @@ export function CertCategoryCarousel({
                 </button>
 
                 <img
-                  src={activeCategory.items[zoomedItemIndex].image}
+                  src={getSafeImageUrl(activeCategory.items[zoomedItemIndex].image)}
                   alt={
                     activeCategory.items[zoomedItemIndex].title || "Certificate"
                   }
