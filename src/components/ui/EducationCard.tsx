@@ -1,81 +1,46 @@
-import React, { useState, useRef, useEffect } from "react";
-import {
-  motion,
-  AnimatePresence,
-  MotionValue,
-  animate,
-  useInView,
-  useMotionValue,
-  useMotionTemplate,
-} from "motion/react";
-
+import React, { useState } from "react";
+import { motion, AnimatePresence } from "motion/react";
 import {
   CheckCircle2,
   GraduationCap,
   School,
   BookOpen,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ShieldCheck,
-  TrendingUp,
-  Calculator,
-  Layers,
-  Table,
-  FileText,
-  Presentation,
-  BarChart3,
-  Database,
-  FileDigit,
-  Shield,
-  Globe,
-  Rocket,
-  Award,
-  ExternalLink,
-  MessageSquare,
-  Brain,
-  Search,
-  Zap,
-  Lightbulb,
-  Trophy,
-  Medal,
-  FileBadge,
-  Users,
-  Clock,
-  Cpu,
-  Folder,
-  FolderOpen,
-  X,
+  FileSpreadsheet,
 } from "lucide-react";
 import { EducationCardProps } from "@/src/types";
+import { Badge } from "@/src/components/ui/badge";
+import { cn } from "@/src/lib/utils";
 
 export function EducationCard({
   edu,
   idx,
   labels,
-  isDark,
 }: EducationCardProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const ledgerRef = `EDU-${String(idx + 1).padStart(2, "0")}`;
+
   return (
     <motion.div
-      initial={{ opacity: 0, x: -30 }}
-      whileInView={{ opacity: 1, x: 0 }}
-      whileHover={{
-        scale: 1.02,
-        boxShadow: isDark
-          ? "0 0 30px rgba(59, 130, 246, 0.15)"
-          : "0 15px 40px rgba(0,0,0,0.1)",
-      }}
-      viewport={{ once: false, amount: 0.3 }}
-      transition={{ delay: idx * 0.1, duration: 0.5 }}
-      className={`border rounded-[2.5rem] overflow-hidden backdrop-blur-xl group hover:border-blue-500/30 transition-all duration-500 shadow-xl ${isDark ? "bg-slate-900/50 border-white/10" : "bg-white/80 border-slate-200"}`}
+      initial={{ opacity: 0, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.25 }}
+      transition={{ delay: idx * 0.08, duration: 0.4 }}
+      className="rounded-3xl border border-border/80 bg-card/95 backdrop-blur-sm overflow-hidden group hover:border-primary/40 transition-all duration-300 shadow-sm hover:shadow-lg"
     >
-      <div className="p-8 md:p-10">
-        <div className="flex flex-col md:flex-row justify-between gap-5 md:gap-4 mb-8 items-start">
+      {/* Audit Working Paper Header Strip */}
+      <div className="px-6 sm:px-8 py-3 border-b border-border/70 bg-muted/35 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5 text-primary tabular-nums">
+          <FileSpreadsheet className="size-3.5" />
+          <span>WORKING PAPER // {ledgerRef}</span>
+        </span>
+        <span className="tabular-nums">VERIFIED RECORD</span>
+      </div>
+
+      <div className="p-6 sm:p-8 md:p-9">
+        <div className="flex flex-col md:flex-row justify-between gap-5 md:gap-4 mb-6 items-start">
           <div className="flex items-start gap-4 w-full md:w-auto flex-1">
-            <div
-              className={`w-12 h-12 md:w-14 md:h-14 rounded-2xl flex items-center justify-center shrink-0 border transition-all overflow-hidden bg-white ${isDark ? "border-white/10" : "border-slate-200 shadow-sm"}`}
-            >
+            <div className="size-12 md:size-14 rounded-2xl flex items-center justify-center shrink-0 border border-border bg-white overflow-hidden shadow-2xs">
               {edu.logo ? (
                 <img
                   src={edu.logo}
@@ -85,7 +50,7 @@ export function EducationCard({
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <div className="w-full h-full flex items-center justify-center text-blue-600">
+                <div className="w-full h-full flex items-center justify-center text-primary">
                   {edu.id === "sma" ? (
                     <School size={20} className="md:w-6 md:h-6" />
                   ) : (
@@ -95,67 +60,62 @@ export function EducationCard({
               )}
             </div>
             <div className="flex flex-col flex-1">
-              <h3
-                className={`text-lg md:text-xl font-bold transition-colors mb-1 ${isDark ? "text-white group-hover:text-transparent group-hover:bg-clip-text group-hover:bg-gradient-to-r group-hover:from-blue-400 group-hover:to-cyan-300" : "text-slate-900 group-hover:text-blue-600"}`}
-              >
+              <h3 className="font-display text-lg md:text-xl font-bold text-foreground group-hover:text-primary transition-colors mb-1">
                 {edu.institution}
               </h3>
-              <p
-                className={`${isDark ? "text-slate-300" : "text-slate-600"} font-medium text-[11px] md:text-sm`}
-              >
+              <p className="text-muted-foreground font-medium text-xs md:text-sm">
                 {edu.degree}
               </p>
             </div>
           </div>
 
-          {/* Period and GPA: Side-by-side on mobile, stacked on tablet/desktop */}
+          {/* Period & GPA Spec Column */}
           <div className="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-start w-full md:w-auto gap-2 md:gap-1.5 shrink-0">
-            <span
-              className={`inline-block px-3.5 py-1.5 border rounded-full text-xs font-mono font-bold uppercase tracking-wider whitespace-nowrap ${isDark ? "bg-white/5 border-white/10 text-blue-400" : "bg-blue-50 border-blue-200 text-blue-700"}`}
-            >
+            <Badge variant="info" className="tabular-nums">
               {edu.period}
-            </span>
+            </Badge>
             {edu.gpa && (
-              <p
-                className={`text-xs font-bold uppercase tracking-wide md:pr-3 ${isDark ? "text-slate-400" : "text-slate-600"}`}
-              >
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground tabular-nums">
                 GPA:{" "}
-                <span className={isDark ? "text-white" : "text-slate-900 font-extrabold"}>
+                <span className="text-foreground font-extrabold">
                   {edu.gpa}
                 </span>
               </p>
             )}
           </div>
         </div>
-        <ul className="space-y-3 mb-8">
+
+        {/* Ledger Line-Items */}
+        <ul className="space-y-2.5 mb-6 divide-y divide-border/40">
           {edu.details.map((detail: string, i: number) => (
             <li
               key={i}
-              className="flex items-start gap-3 text-sm leading-relaxed"
+              className={cn(
+                "flex items-start gap-3 text-xs sm:text-sm leading-relaxed",
+                i > 0 && "pt-2.5",
+              )}
             >
-              <CheckCircle2 size={16} className="text-blue-500 shrink-0 mt-1" />
-              <span className={isDark ? "text-slate-400" : "text-slate-600"}>
-                {detail}
-              </span>
+              <CheckCircle2 size={16} className="text-primary shrink-0 mt-0.5" />
+              <span className="text-muted-foreground">{detail}</span>
             </li>
           ))}
         </ul>
+
         {edu.courses && (
-          <div
-            className={`border-t pt-6 ${isDark ? "border-white/5" : "border-slate-100"}`}
-          >
+          <div className="border-t border-border/70 pt-5">
             <button
+              type="button"
               onClick={() => setIsOpen(!isOpen)}
-              className={`flex items-center gap-2 font-bold text-sm hover:text-blue-500 transition-colors group/btn ${isDark ? "text-white" : "text-slate-900"}`}
+              className="flex items-center gap-2 font-bold text-xs sm:text-sm text-foreground hover:text-primary transition-colors group/btn cursor-pointer"
             >
-              <BookOpen size={18} className="text-blue-500" />
+              <BookOpen size={16} className="text-primary" />
               <span>{labels.coursesBtn}</span>
-              <motion.div
+              <motion.span
                 animate={{ rotate: isOpen ? 180 : 0 }}
-                className="text-slate-500 group-hover/btn:text-blue-500"
+                className="text-muted-foreground group-hover/btn:text-primary"
               >
-                <ChevronDown size={18} />
-              </motion.div>
+                <ChevronDown size={16} />
+              </motion.span>
             </button>
             <AnimatePresence>
               {isOpen && (
@@ -165,14 +125,14 @@ export function EducationCard({
                   exit={{ height: 0, opacity: 0 }}
                   className="overflow-hidden"
                 >
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-3 pt-6">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 pt-4">
                     {edu.courses.map((course: string, i: number) => (
                       <div
                         key={i}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-xl border text-xs font-semibold transition-all uppercase tracking-wide ${isDark ? "bg-white/5 border-white/10 text-slate-300 hover:bg-blue-600/10" : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-blue-50"}`}
+                        className="flex items-center gap-2 px-3.5 py-2 rounded-xl border border-border/80 bg-muted/30 hover:bg-primary/5 hover:border-primary/30 text-xs font-semibold text-foreground transition-all uppercase tracking-wide"
                       >
-                        <div className="w-1.5 h-1.5 bg-blue-500 rounded-full shrink-0" />
-                        {course}
+                        <span className="size-1.5 bg-primary rounded-full shrink-0" />
+                        <span className="truncate">{course}</span>
                       </div>
                     ))}
                   </div>

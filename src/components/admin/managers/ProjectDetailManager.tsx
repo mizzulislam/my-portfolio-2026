@@ -13,6 +13,7 @@ import { AdminCard, AdminBtn, ImageUpload, AdminConfirmModal, AdminDropdown } fr
 import RichTextEditor from "../RichTextEditor";
 import { supabase } from "@/src/lib/supabase";
 import { translateToIndonesian, translateArrayToIndonesian } from "@/src/lib/translate";
+import { Tooltip } from "@/src/components/ui/Tooltip";
 
 interface ProjectDetailManagerProps {
   projectId: string;
@@ -392,24 +393,27 @@ function CanvasBlockWrapper({
       {isSelected && (
         <>
           {/* Top-Left Drag Button */}
-          <div
-            onMouseDown={(e) => onDragStart(e, block.id)}
-            className="absolute -top-3.5 -left-3.5 w-7 h-7 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full flex items-center justify-center cursor-move shadow-md z-50 text-white transition-all hover:scale-110 active:scale-95"
-            title="Seret untuk memindahkan elemen"
-          >
-            <GripVertical size={11} />
-          </div>
+          <Tooltip label="Seret untuk memindahkan elemen" side="top">
+            <div
+              onMouseDown={(e) => onDragStart(e, block.id)}
+              className="absolute -top-3.5 -left-3.5 w-7 h-7 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full flex items-center justify-center cursor-move shadow-md z-50 text-white transition-all hover:scale-110 active:scale-95"
+            >
+              <GripVertical size={11} />
+            </div>
+          </Tooltip>
 
           {/* Element Floating Quick Actions Menu */}
           <div className="absolute -top-9.5 right-2 bg-slate-900 border border-white/10 text-white rounded-lg flex items-center gap-1 p-1 shadow-2xl z-50 animate-fade-in text-[9px] font-bold">
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onToggleHide(); }}
-              className="p-1 hover:bg-white/10 rounded text-slate-300 hover:text-white cursor-pointer"
-              title={block.isHidden ? "Tampilkan di frontend" : "Sembunyikan dari frontend"}
-            >
-              {block.isHidden ? <Eye size={12} className="text-red-400" /> : <Eye size={12} />}
-            </button>
+            <Tooltip label={block.isHidden ? "Tampilkan di frontend" : "Sembunyikan dari frontend"} side="top">
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); onToggleHide(); }}
+                className="p-1 hover:bg-white/10 rounded text-slate-300 hover:text-white cursor-pointer"
+                aria-label={block.isHidden ? "Tampilkan di frontend" : "Sembunyikan dari frontend"}
+              >
+                {block.isHidden ? <Eye size={12} className="text-red-400" /> : <Eye size={12} />}
+              </button>
+            </Tooltip>
             <div className="w-[1px] h-3 bg-white/10" />
             <button
               type="button"
@@ -442,11 +446,12 @@ function CanvasBlockWrapper({
 
       {/* Bottom-Right Resize Handle */}
       {isSelected && (
-        <div
-          onMouseDown={(e) => onResizeStart(e, block.id)}
-          className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 bg-blue-600 border border-white rounded-full cursor-se-resize z-50 shadow-md hover:scale-125 transition-transform"
-          title="Tarik untuk memperlebar/tinggi"
-        />
+        <Tooltip label="Tarik untuk memperlebar/tinggi" side="bottom">
+          <div
+            onMouseDown={(e) => onResizeStart(e, block.id)}
+            className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 bg-blue-600 border border-white rounded-full cursor-se-resize z-50 shadow-md hover:scale-125 transition-transform"
+          />
+        </Tooltip>
       )}
     </div>
   );
@@ -1491,62 +1496,65 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
             {/* Quick alignment helpers */}
             <div className="flex items-center gap-1">
               {(["left", "center", "right"] as const).map((align) => (
-                <button
-                  key={align}
-                  type="button"
-                  disabled={!selectedBlockId || selectedBlock?.type !== "text"}
-                  onClick={() => {
-                    if (selectedBlockId) {
-                      const block = blocks.find(b => b.id === selectedBlockId);
-                      if (block) {
-                        const updatedHtml = `<div style="text-align: ${align}">${block.data.html}</div>`;
-                        updateBlock(block.id, { html: updatedHtml });
-                        toast.success(`Teks diratakan ke ${align}!`);
+                <Tooltip key={align} label={`Align ${align}`} side="top">
+                  <button
+                    type="button"
+                    disabled={!selectedBlockId || selectedBlock?.type !== "text"}
+                    onClick={() => {
+                      if (selectedBlockId) {
+                        const block = blocks.find(b => b.id === selectedBlockId);
+                        if (block) {
+                          const updatedHtml = `<div style="text-align: ${align}">${block.data.html}</div>`;
+                          updateBlock(block.id, { html: updatedHtml });
+                          toast.success(`Teks diratakan ke ${align}!`);
+                        }
                       }
-                    }
-                  }}
-                  className="px-2.5 py-1 rounded bg-white/5 hover:bg-white/15 text-[9px] font-bold text-slate-300 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed uppercase cursor-pointer"
-                  title={`Align ${align}`}
-                >
-                  {align}
-                </button>
+                    }}
+                    className="px-2.5 py-1 rounded bg-white/5 hover:bg-white/15 text-[9px] font-bold text-slate-300 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed uppercase cursor-pointer"
+                    aria-label={`Align ${align}`}
+                  >
+                    {align}
+                  </button>
+                </Tooltip>
               ))}
             </div>
 
             <div className="w-px h-5 bg-white/10" />
 
             {/* Visibility Toggle Button (Hide / Eye Icon) */}
-            <button
-              type="button"
-              disabled={!selectedBlockId}
-              onClick={() => {
-                if (selectedBlockId) {
-                  const block = blocks.find(b => b.id === selectedBlockId);
-                  if (block) {
-                    setBlocks(prev => prev.map(b => b.id === selectedBlockId ? { ...b, isHidden: !b.isHidden } : b));
-                    toast.success(block.isHidden ? "Blok ditampilkan di frontend!" : "Blok disembunyikan dari frontend!");
+            <Tooltip label="Toggle visibility" side="top">
+              <button
+                type="button"
+                disabled={!selectedBlockId}
+                onClick={() => {
+                  if (selectedBlockId) {
+                    const block = blocks.find(b => b.id === selectedBlockId);
+                    if (block) {
+                      setBlocks(prev => prev.map(b => b.id === selectedBlockId ? { ...b, isHidden: !b.isHidden } : b));
+                      toast.success(block.isHidden ? "Blok ditampilkan di frontend!" : "Blok disembunyikan dari frontend!");
+                    }
                   }
-                }
-              }}
-              className={`px-3 py-1.5 rounded-lg border text-[9px] font-extrabold uppercase tracking-wider flex items-center gap-2 cursor-pointer transition-all ${
-                selectedBlockId && blocks.find(b => b.id === selectedBlockId)?.isHidden
-                  ? "border-red-500 bg-red-950/40 text-red-400"
-                  : "border-white/10 bg-white/5 text-slate-300 hover:text-white hover:bg-white/10"
-              } disabled:opacity-30 disabled:cursor-not-allowed`}
-              title="Toggle visibility"
-            >
-              {selectedBlockId && blocks.find(b => b.id === selectedBlockId)?.isHidden ? (
-                <>
-                  <EyeOff size={11} className="text-red-400" />
-                  <span>Hidden</span>
-                </>
-              ) : (
-                <>
-                  <Eye size={11} />
-                  <span>Visible</span>
-                </>
-              )}
-            </button>
+                }}
+                className={`px-3 py-1.5 rounded-lg border text-[9px] font-extrabold uppercase tracking-wider flex items-center gap-2 cursor-pointer transition-all ${
+                  selectedBlockId && blocks.find(b => b.id === selectedBlockId)?.isHidden
+                    ? "border-red-500 bg-red-950/40 text-red-400"
+                    : "border-white/10 bg-white/5 text-slate-300 hover:text-white hover:bg-white/10"
+                } disabled:opacity-30 disabled:cursor-not-allowed`}
+                aria-label="Toggle visibility"
+              >
+                {selectedBlockId && blocks.find(b => b.id === selectedBlockId)?.isHidden ? (
+                  <>
+                    <EyeOff size={11} className="text-red-400" />
+                    <span>Hidden</span>
+                  </>
+                ) : (
+                  <>
+                    <Eye size={11} />
+                    <span>Visible</span>
+                  </>
+                )}
+              </button>
+            </Tooltip>
           </div>
 
           <div className="flex items-center gap-2">
@@ -1809,16 +1817,18 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
       </div>
 
       {/* Floating Right Sidebar Toggle Button */}
-      <button
-        type="button"
-        onClick={() => setRightSidebarOpen(!rightSidebarOpen)}
-        className={`fixed right-0 top-1/2 -translate-y-1/2 z-50 w-8 h-16 rounded-l-2xl bg-blue-600 hover:bg-blue-700 text-white border-l border-t border-b border-blue-500/30 flex items-center justify-center shadow-2xl transition-all duration-300 cursor-pointer ${
-          rightSidebarOpen ? "mr-80" : "mr-0"
-        }`}
-        title={rightSidebarOpen ? "Sembunyikan Toolbar" : "Tampilkan Toolbar"}
-      >
-        {rightSidebarOpen ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
-      </button>
+      <Tooltip label={rightSidebarOpen ? "Sembunyikan Toolbar" : "Tampilkan Toolbar"} side="left">
+        <button
+          type="button"
+          onClick={() => setRightSidebarOpen(!rightSidebarOpen)}
+          className={`fixed right-0 top-1/2 -translate-y-1/2 z-50 w-8 h-16 rounded-l-2xl bg-blue-600 hover:bg-blue-700 text-white border-l border-t border-b border-blue-500/30 flex items-center justify-center shadow-2xl transition-all duration-300 cursor-pointer ${
+            rightSidebarOpen ? "mr-80" : "mr-0"
+          }`}
+          aria-label={rightSidebarOpen ? "Sembunyikan Toolbar" : "Tampilkan Toolbar"}
+        >
+          {rightSidebarOpen ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+        </button>
+      </Tooltip>
 
       {/* RIGHT SIDEBAR PANEL */}
       <aside 

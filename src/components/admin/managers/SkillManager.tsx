@@ -8,10 +8,10 @@ import { useSkills } from "@/src/hooks/useSkills";
 import { getSafeImageUrl } from "@/src/lib/imageHelper";
 import {
   Plus, Trash2, Edit2, Check, X, Zap, Tag, Brain, Users,
-  MessageSquare, Search, Lightbulb, Clock, ShieldCheck,
+  MessageSquare, Search, Lightbulb, Clock, ShieldCheck, Save,
 } from "lucide-react";
 import {
-  AdminCard, AdminInput,
+  AdminCard, AdminFieldLabel, AdminInput,
   AdminBtn, AdminTextArea, ImageUpload, AdminConfirmModal, AdminPageHeader,
 } from "../AdminSharedUI";
 import type { SoftSkillDB, HardSkillDB, TechnicalSkillDB } from "@/src/types/skill";
@@ -111,12 +111,14 @@ function SoftSkillsManager() {
 
   return (
     <div className="space-y-6">
-      <AdminCard title="Add / Edit Soft Skill" icon={Brain}>
+      <AdminCard
+        title="Add / Edit Soft Skill"
+        description="Tambahkan atau ubah daftar soft skill yang ditampilkan di portofolio."
+        icon={Brain}
+      >
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
           <div className="col-span-full">
-            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-              Skill Name (EN)
-            </label>
+            <AdminFieldLabel required>Skill Name (EN)</AdminFieldLabel>
             <AdminInput
               placeholder="Communication, Critical Thinking..."
               value={form.name}
@@ -124,17 +126,7 @@ function SoftSkillsManager() {
             />
           </div>
         </div>
-        <div className="flex gap-3 mt-2">
-          <AdminBtn onClick={handleSave} disabled={isSubmitting}>
-            {isSubmitting ? (
-              <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-            ) : editId ? (
-              <Check size={16} />
-            ) : (
-              <Plus size={16} />
-            )}
-            {editId ? "Update Skill" : "Add Skill"}
-          </AdminBtn>
+        <div className="flex justify-end gap-3 mt-4 pt-4 border-t border-border/70">
           {editId && (
             <AdminBtn
               variant="secondary"
@@ -143,9 +135,17 @@ function SoftSkillsManager() {
                 setForm({ name: "" });
               }}
             >
-              <X size={16} /> Cancel
+              <X size={16} /> Batal
             </AdminBtn>
           )}
+          <AdminBtn onClick={handleSave} disabled={isSubmitting}>
+            {isSubmitting ? (
+              <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+            ) : (
+              <Save size={16} />
+            )}
+            Simpan Soft Skill
+          </AdminBtn>
         </div>
       </AdminCard>
 
@@ -155,23 +155,23 @@ function SoftSkillsManager() {
           return (
             <div
               key={item.id}
-              className="p-4 bg-slate-900/40 border border-white/5 rounded-2xl flex items-center justify-between group hover:border-blue-500/20 transition-all"
+              className="p-4 bg-card border border-border rounded-2xl flex items-center justify-between group hover:border-primary/40 transition-all shadow-xs"
             >
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center">
                   <Icon size={16} className="text-indigo-400" />
                 </div>
                 <div>
-                  <p className="text-sm font-black text-white">{item.name}</p>
+                  <p className="text-sm font-black text-foreground">{item.name}</p>
                   {item.name_id && (
-                    <p className="text-[10px] text-slate-500">{item.name_id}</p>
+                    <p className="text-[10px] text-muted-foreground">{item.name_id}</p>
                   )}
                 </div>
               </div>
               <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                 <button
                   onClick={() => handleEdit(item)}
-                  className="text-slate-500 hover:text-white transition-colors"
+                  className="text-muted-foreground hover:text-foreground transition-colors"
                 >
                   <Edit2 size={15} />
                 </button>
@@ -262,28 +262,20 @@ function HardSkillsManager() {
 
   return (
     <div className="space-y-6">
-      <AdminCard title="Add / Edit Hard Skill" icon={Zap}>
+      <AdminCard
+        title="Add / Edit Hard Skill"
+        description="Tambahkan atau ubah keahlian fungsional akuntansi, pajak, dan analisis."
+        icon={Zap}
+      >
         <div className="col-span-full">
-          <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-            Skill Name (EN)
-          </label>
+          <AdminFieldLabel required>Skill Name (EN)</AdminFieldLabel>
           <AdminInput
             placeholder="Tax Compliance, Financial Statement Analysis..."
             value={form.name}
             onChange={(e) => setForm({ name: e.target.value })}
           />
         </div>
-        <div className="flex gap-3 mt-2">
-          <AdminBtn onClick={handleSave} disabled={isSubmitting}>
-            {isSubmitting ? (
-              <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-            ) : editId ? (
-              <Check size={16} />
-            ) : (
-              <Plus size={16} />
-            )}
-            {editId ? "Update Skill" : "Add Skill"}
-          </AdminBtn>
+        <div className="flex justify-end gap-3 mt-4 pt-4 border-t border-border/70">
           {editId && (
             <AdminBtn
               variant="secondary"
@@ -292,9 +284,17 @@ function HardSkillsManager() {
                 setForm({ name: "" });
               }}
             >
-              <X size={16} /> Cancel
+              <X size={16} /> Batal
             </AdminBtn>
           )}
+          <AdminBtn onClick={handleSave} disabled={isSubmitting}>
+            {isSubmitting ? (
+              <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+            ) : (
+              <Save size={16} />
+            )}
+            Simpan Hard Skill
+          </AdminBtn>
         </div>
       </AdminCard>
 
@@ -302,13 +302,13 @@ function HardSkillsManager() {
         {hardSkills.map((item) => (
           <div
             key={item.id}
-            className="group flex items-center gap-2 px-4 py-2 bg-slate-900/40 border border-white/10 rounded-full hover:border-blue-500/30 transition-all"
+            className="group flex items-center gap-2 px-4 py-2 bg-card border border-border rounded-full hover:border-primary/40 transition-all shadow-xs"
           >
-            <span className="text-sm font-bold text-slate-200">
+            <span className="text-sm font-bold text-foreground">
               {item.name}
             </span>
             {item.name_id && (
-              <span className="text-[10px] text-slate-500">
+              <span className="text-[10px] text-muted-foreground">
                 / {item.name_id}
               </span>
             )}
@@ -420,12 +420,14 @@ function TechnicalSkillsManager() {
 
   return (
     <div className="space-y-6">
-      <AdminCard title="Add / Edit Technical Tool" icon={Zap}>
+      <AdminCard
+        title="Add / Edit Technical Tool"
+        description="Kelola perangkat lunak, bahasa pemrograman, dan logo technical tools."
+        icon={Zap}
+      >
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
           <div>
-            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-              Tool Name
-            </label>
+            <AdminFieldLabel required>Tool Name</AdminFieldLabel>
             <AdminInput
               placeholder="MS Excel, SPSS, Python..."
               value={form.name}
@@ -433,9 +435,7 @@ function TechnicalSkillsManager() {
             />
           </div>
           <div>
-            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-              Category (optional)
-            </label>
+            <AdminFieldLabel>Category (Optional)</AdminFieldLabel>
             <AdminInput
               placeholder="Spreadsheet, Statistics, Programming..."
               value={form.category ?? ""}
@@ -443,9 +443,7 @@ function TechnicalSkillsManager() {
             />
           </div>
           <div className="col-span-full">
-            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-              Logo
-            </label>
+            <AdminFieldLabel>Logo</AdminFieldLabel>
             <ImageUpload
               value={form.logo_url ?? ""}
               onChange={(url) => setForm({ ...form, logo_url: url })}
@@ -454,17 +452,7 @@ function TechnicalSkillsManager() {
             />
           </div>
         </div>
-        <div className="flex gap-3 mt-2">
-          <AdminBtn onClick={handleSave} disabled={isSubmitting}>
-            {isSubmitting ? (
-              <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-            ) : editId ? (
-              <Check size={16} />
-            ) : (
-              <Plus size={16} />
-            )}
-            {editId ? "Update Tool" : "Add Tool"}
-          </AdminBtn>
+        <div className="flex justify-end gap-3 mt-4 pt-4 border-t border-border/70">
           {editId && (
             <AdminBtn
               variant="secondary"
@@ -474,9 +462,17 @@ function TechnicalSkillsManager() {
                 setImageResetKey((k) => k + 1);
               }}
             >
-              <X size={16} /> Cancel
+              <X size={16} /> Batal
             </AdminBtn>
           )}
+          <AdminBtn onClick={handleSave} disabled={isSubmitting}>
+            {isSubmitting ? (
+              <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+            ) : (
+              <Save size={16} />
+            )}
+            Simpan Tool
+          </AdminBtn>
         </div>
       </AdminCard>
 
@@ -484,10 +480,10 @@ function TechnicalSkillsManager() {
         {technicalSkills.map((item) => (
           <div
             key={item.id}
-            className="p-4 bg-slate-900/40 border border-white/5 rounded-2xl flex flex-col items-center gap-3 group hover:border-blue-500/20 transition-all relative"
+            className="p-4 bg-card border border-border rounded-2xl flex flex-col items-center gap-3 group hover:border-primary/40 transition-all relative shadow-xs"
           >
             {/* Logo preview */}
-            <div className="w-14 h-14 rounded-2xl bg-white border border-white/10 flex items-center justify-center overflow-hidden">
+            <div className="w-14 h-14 rounded-2xl bg-white border border-border flex items-center justify-center overflow-hidden">
               {item.logo_url ? (
                 <img
                   src={getSafeImageUrl(item.logo_url)}
@@ -500,11 +496,11 @@ function TechnicalSkillsManager() {
               )}
             </div>
             <div className="text-center">
-              <p className="text-xs font-black text-white uppercase tracking-tight">
+              <p className="text-xs font-black text-foreground uppercase tracking-tight">
                 {item.name}
               </p>
               {item.category && (
-                <p className="text-[9px] text-slate-500 uppercase tracking-widest">
+                <p className="text-[9px] text-muted-foreground uppercase tracking-widest">
                   {item.category}
                 </p>
               )}
@@ -513,7 +509,7 @@ function TechnicalSkillsManager() {
             <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
               <button
                 onClick={() => handleEdit(item)}
-                className="p-1.5 rounded-lg bg-white/5 text-slate-400 hover:text-white transition-colors"
+                className="p-1.5 rounded-lg bg-muted text-muted-foreground hover:text-foreground transition-colors"
               >
                 <Edit2 size={12} />
               </button>
@@ -549,7 +545,7 @@ export default function SkillManager() {
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="flex flex-col gap-6">
       {/* ── Page Header ── */}
       <AdminPageHeader
         title="Technical & Soft Skills"
@@ -558,15 +554,15 @@ export default function SkillManager() {
       />
 
       {/* Tab Header */}
-      <div className="flex gap-2 bg-slate-900/40 border border-white/5 rounded-2xl p-2">
+      <div className="flex gap-2 bg-card border border-border rounded-2xl p-2">
         {tabs.map((tab) => (
           <button
             key={tab.key}
             onClick={() => setActiveTab(tab.key)}
-            className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-bold text-xs uppercase tracking-widest transition-all ${
+            className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-bold text-xs uppercase tracking-widest transition-all cursor-pointer ${
               activeTab === tab.key
-                ? "bg-blue-600 text-white shadow-lg shadow-blue-500/20"
-                : "text-slate-500 hover:text-slate-300 hover:bg-white/5"
+                ? "bg-primary text-primary-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
             }`}
           >
             <tab.icon size={16} />

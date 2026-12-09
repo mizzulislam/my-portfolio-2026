@@ -3,7 +3,8 @@ import { ChevronDown, Check } from "lucide-react";
 import { toast } from "sonner";
 import { getSafeImageUrl, uploadImageToSupabase } from "../../lib/imageHelper";
 import { compressImageToWebP } from "../../lib/imageCompressor";
-import { Card, CardContent, CardHeader, CardTitle } from "@/src/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/src/components/ui/card";
+import { FieldLabel } from "@/src/components/ui/field";
 import { Button } from "@/src/components/ui/button";
 import { Checkbox } from "@/src/components/ui/checkbox";
 import { Input } from "@/src/components/ui/input";
@@ -17,10 +18,12 @@ import { cn } from "@/src/lib/utils";
 export function AdminCard({
   children,
   title,
+  description,
   icon: Icon,
 }: {
   children: React.ReactNode;
   title: string;
+  description?: string;
   icon?: React.ElementType;
 }) {
   return (
@@ -30,16 +33,32 @@ export function AdminCard({
           {Icon && <Icon className="size-4 text-primary shrink-0" />}
           <CardTitle className="text-base sm:text-lg">{title}</CardTitle>
         </div>
+        {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
       <CardContent className="p-6">{children}</CardContent>
     </Card>
   );
 }
 
+export function AdminFieldLabel({
+  children,
+  required,
+  className,
+}: {
+  children: React.ReactNode;
+  required?: boolean;
+  className?: string;
+}) {
+  return (
+    <FieldLabel required={required} className={cn("mb-2 block", className)}>
+      {children}
+    </FieldLabel>
+  );
+}
+
 export function AdminPageHeader({
   title,
   subtitle,
-  icon: Icon,
   badge,
   actions,
 }: {
@@ -51,16 +70,7 @@ export function AdminPageHeader({
 }) {
   return (
     <PageHeader
-      title={
-        <span className="inline-flex items-center gap-2.5">
-          {Icon && (
-            <span className="size-9 rounded-xl bg-primary/10 border border-primary/20 text-primary inline-flex items-center justify-center shrink-0">
-              <Icon className="size-4" />
-            </span>
-          )}
-          <span>{title}</span>
-        </span>
-      }
+      title={title}
       description={subtitle}
       badge={
         badge ? (

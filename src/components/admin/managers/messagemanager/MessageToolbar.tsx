@@ -1,7 +1,17 @@
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Trash2, Check, ChevronDown, MailOpen, Mail, ChevronLeft, ListFilter } from "lucide-react";
+import {
+  Trash2,
+  Check,
+  ChevronDown,
+  MailOpen,
+  Mail,
+  ChevronLeft,
+  ListFilter,
+  Search,
+} from "lucide-react";
 import { AdminCheckbox } from "../../AdminSharedUI";
+import { Tooltip } from "@/src/components/ui/Tooltip";
 
 interface MessageToolbarProps {
   allCurrentSelected: boolean;
@@ -22,22 +32,33 @@ interface MessageToolbarProps {
 }
 
 export default function MessageToolbar({
-  allCurrentSelected, handleSelectAll, selectedIds, handleDeleteSelected,
-  selectedHasUnread, handleToggleMarkSelected, searchQuery, setSearchQuery,
-  filterStatus, setFilterStatus, totalFiltered, currentPage, setCurrentPage,
-  totalPages, MESSAGES_PER_PAGE
+  allCurrentSelected,
+  handleSelectAll,
+  selectedIds,
+  handleDeleteSelected,
+  selectedHasUnread,
+  handleToggleMarkSelected,
+  searchQuery,
+  setSearchQuery,
+  filterStatus,
+  setFilterStatus,
+  totalFiltered,
+  currentPage,
+  setCurrentPage,
+  totalPages,
+  MESSAGES_PER_PAGE,
 }: MessageToolbarProps) {
   const [isFilterOpen, setIsFilterOpen] = useState(false);
 
   return (
-    <div className="relative z-40 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between bg-slate-900/40 border border-white/5 rounded-2xl px-4 py-3 backdrop-blur-md overflow-visible">
+    <div className="relative z-30 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between border-b border-border/70 bg-muted/20 px-5 py-3.5 rounded-t-2xl">
       {/* Left: Checkbox + bulk actions */}
       <div className="flex items-center gap-3">
         <AdminCheckbox
           checked={allCurrentSelected}
           onChange={handleSelectAll}
           label={
-            <span className="text-[10px] text-slate-500 uppercase tracking-widest font-bold group-hover:text-slate-300 transition-colors">
+            <span className="text-[11px] text-muted-foreground uppercase tracking-wider font-semibold group-hover:text-foreground transition-colors">
               {selectedIds.length > 0 ? `${selectedIds.length} selected` : "Select all"}
             </span>
           }
@@ -46,46 +67,99 @@ export default function MessageToolbar({
         <AnimatePresence>
           {selectedIds.length > 0 && (
             <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
+              initial={{ opacity: 0, scale: 0.85 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.8 }}
-              className="flex items-center gap-2"
+              exit={{ opacity: 0, scale: 0.85 }}
+              className="flex items-center gap-1.5"
             >
-              <div className="w-px h-4 bg-white/10 mx-1" />
-              <button onClick={handleDeleteSelected} title="Delete Selected" className="p-2 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 transition-all">
-                <Trash2 size={16} />
-              </button>
-              <button onClick={handleToggleMarkSelected} title={selectedHasUnread ? "Mark as Read" : "Mark as Unread"} className="p-2 rounded-lg bg-white/5 border border-white/10 text-slate-300 hover:text-white transition-all">
-                {selectedHasUnread ? <MailOpen size={16} /> : <Mail size={16} />}
-              </button>
+              <div className="w-px h-4 bg-border mx-1" />
+              <Tooltip label="Delete Selected" side="top">
+                <button
+                  type="button"
+                  onClick={handleDeleteSelected}
+                  aria-label="Delete Selected"
+                  className="p-2 rounded-lg bg-destructive/10 border border-destructive/25 text-destructive hover:bg-destructive/20 transition-all cursor-pointer"
+                >
+                  <Trash2 size={15} />
+                </button>
+              </Tooltip>
+              <Tooltip label={selectedHasUnread ? "Mark as Read" : "Mark as Unread"} side="top">
+                <button
+                  type="button"
+                  onClick={handleToggleMarkSelected}
+                  aria-label={selectedHasUnread ? "Mark as Read" : "Mark as Unread"}
+                  className="p-2 rounded-lg bg-background border border-border text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-all cursor-pointer"
+                >
+                  {selectedHasUnread ? <MailOpen size={15} /> : <Mail size={15} />}
+                </button>
+              </Tooltip>
             </motion.div>
           )}
         </AnimatePresence>
       </div>
 
-      {/* Right: Search + Filter + Pagination */}
-      <div className="flex items-center gap-2">
+      {/* Right: Search + Filter + Compact Range/Arrows */}
+      <div className="flex items-center gap-2 flex-wrap justify-end">
         <div className="relative">
-          <svg className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <circle cx="11" cy="11" r="8" />
-            <path d="m21 21-4.35-4.35" />
-          </svg>
-          <input type="text" placeholder="Search messages..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="bg-white/5 border border-white/10 rounded-xl pl-8 pr-4 py-2 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-blue-500/50 transition-all w-44" />
+          <Search className="size-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+          <input
+            type="text"
+            placeholder="Search messages..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="h-9 bg-background border border-border rounded-xl pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition-all w-44 sm:w-52"
+          />
         </div>
 
-        <div className="relative z-50 overflow-visible">
-          <button onClick={() => setIsFilterOpen(!isFilterOpen)} className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all ${filterStatus !== "all" ? "bg-blue-500/20 border-blue-500/40 text-blue-400" : "bg-white/5 border-white/10 text-slate-400 hover:text-white"}`}>
-            <ListFilter size={14} />
-            {filterStatus === "all" ? "All" : filterStatus === "unread" ? "Unread" : "Read"}
-            <ChevronDown size={12} className={`transition-transform ${isFilterOpen ? "rotate-180" : ""}`} />
+        <div className="relative z-40">
+          <button
+            type="button"
+            onClick={() => setIsFilterOpen(!isFilterOpen)}
+            className={`h-9 flex items-center gap-1.5 px-3 rounded-xl border text-[11px] font-semibold uppercase tracking-wider transition-all cursor-pointer ${
+              filterStatus !== "all"
+                ? "bg-primary/10 border-primary/35 text-primary"
+                : "bg-background border-border text-muted-foreground hover:text-foreground hover:bg-muted/50"
+            }`}
+          >
+            <ListFilter size={13} />
+            <span>
+              {filterStatus === "all" ? "All" : filterStatus === "unread" ? "Unread" : "Read"}
+            </span>
+            <ChevronDown
+              size={12}
+              className={`transition-transform ${isFilterOpen ? "rotate-180" : ""}`}
+            />
           </button>
 
           <AnimatePresence>
             {isFilterOpen && (
-              <motion.div initial={{ opacity: 0, scale: 0.95, y: 6 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 6 }} className="absolute right-0 mt-2 w-40 bg-slate-950 border border-white/10 rounded-xl shadow-2xl overflow-hidden py-1 z-[999]">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: 6 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 6 }}
+                className="absolute right-0 mt-2 w-40 bg-popover border border-border rounded-xl shadow-xl overflow-hidden py-1 z-50"
+              >
                 {(["all", "unread", "read"] as const).map((opt) => (
-                  <button key={opt} onClick={() => { setFilterStatus(opt); setIsFilterOpen(false); }} className={`w-full px-4 py-2.5 text-left text-xs flex items-center justify-between transition-all ${filterStatus === opt ? "text-blue-400 bg-blue-500/15 font-bold" : "text-slate-300 hover:bg-white/5 font-medium"}`}>
-                    <span className="capitalize">{opt === "all" ? "All Messages" : opt === "unread" ? "Unread Only" : "Read Only"}</span>
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => {
+                      setFilterStatus(opt);
+                      setIsFilterOpen(false);
+                    }}
+                    className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between transition-all cursor-pointer ${
+                      filterStatus === opt
+                        ? "text-primary bg-primary/10 font-bold"
+                        : "text-foreground hover:bg-muted/60 font-medium"
+                    }`}
+                  >
+                    <span>
+                      {opt === "all"
+                        ? "All Messages"
+                        : opt === "unread"
+                          ? "Unread Only"
+                          : "Read Only"}
+                    </span>
                     {filterStatus === opt && <Check size={12} />}
                   </button>
                 ))}
@@ -94,20 +168,49 @@ export default function MessageToolbar({
           </AnimatePresence>
         </div>
 
-        <span className="text-[11px] text-slate-500 font-mono px-2 whitespace-nowrap hidden sm:inline-block">
-          {totalFiltered === 0 ? "0-0 of 0" : `${(currentPage - 1) * MESSAGES_PER_PAGE + 1}-${Math.min(currentPage * MESSAGES_PER_PAGE, totalFiltered)} of ${totalFiltered}`}
+        <span className="text-[11px] text-muted-foreground font-mono px-1.5 whitespace-nowrap hidden sm:inline-block tabular-nums">
+          {totalFiltered === 0
+            ? "0-0 of 0"
+            : `${(currentPage - 1) * MESSAGES_PER_PAGE + 1}-${Math.min(
+                currentPage * MESSAGES_PER_PAGE,
+                totalFiltered,
+              )} of ${totalFiltered}`}
         </span>
-        
+
         {totalPages > 1 && (
-          <>
-            <div className="w-px h-4 bg-white/10 mx-1 hidden sm:block" />
-            <button onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1} className="p-2 rounded-lg bg-white/5 border border-white/10 text-slate-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-all" title="Previous">
-              <ChevronLeft size={16} />
-            </button>
-            <button onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} className="p-2 rounded-lg bg-white/5 border border-white/10 text-slate-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-all" title="Next">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m9 18 6-6-6-6" /></svg>
-            </button>
-          </>
+          <div className="flex items-center gap-1">
+            <Tooltip label="Previous" side="top">
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                aria-label="Previous"
+                className="size-8 rounded-lg bg-background border border-border text-muted-foreground hover:text-foreground hover:bg-muted/60 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-all cursor-pointer"
+              >
+                <ChevronLeft size={15} />
+              </button>
+            </Tooltip>
+            <Tooltip label="Next" side="top">
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={currentPage === totalPages}
+                aria-label="Next"
+                className="size-8 rounded-lg bg-background border border-border text-muted-foreground hover:text-foreground hover:bg-muted/60 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-all cursor-pointer"
+              >
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                >
+                  <path d="m9 18 6-6-6-6" />
+                </svg>
+              </button>
+            </Tooltip>
+          </div>
         )}
       </div>
     </div>

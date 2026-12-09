@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import { Tooltip } from "./Tooltip";
 import {
   motion,
   AnimatePresence,
@@ -385,9 +386,9 @@ export function CertCategoryCarousel({
                 {activeCategory.items.map((_: CertItem, i: number) => {
                   const isActive = i === activeSubItemIndex;
                   return (
-                    <motion.button
-                      key={i}
-                      onClick={() => scrollToIndex(i)}
+                    <Tooltip key={i} label={activeCategory.items[i].title} side="top">
+                      <motion.button
+                        onClick={() => scrollToIndex(i)}
                       whileHover={{
                         scale: 1.2,
                         backgroundColor: "#3b82f6",
@@ -409,8 +410,9 @@ export function CertCategoryCarousel({
                         damping: 25,
                       }}
                       className="h-1.5 rounded-full cursor-pointer transition-all"
-                      title={activeCategory.items[i].title}
+                      aria-label={activeCategory.items[i].title}
                     />
+                    </Tooltip>
                   );
                 })}
               </div>

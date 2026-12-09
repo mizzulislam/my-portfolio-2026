@@ -5,6 +5,7 @@ import Underline from "@tiptap/extension-underline";
 import TextAlign from "@tiptap/extension-text-align";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
+import { Tooltip } from "@/src/components/ui/Tooltip";
 
 // ── Toolbar button helper ────────────────────────────────────────────────────
 function ToolBtn({
@@ -22,7 +23,7 @@ function ToolBtn({
   disabled?: boolean;
   light?: boolean;
 }) {
-  return (
+  const btn = (
     <button
       type="button"
       onMouseDown={(e) => {
@@ -30,7 +31,7 @@ function ToolBtn({
         onClick();
       }}
       disabled={disabled}
-      title={title}
+      aria-label={title}
       className={`flex items-center justify-center w-7 h-7 rounded-lg text-xs font-bold transition-all duration-150 select-none ${
         active
           ? light
@@ -43,6 +44,14 @@ function ToolBtn({
     >
       {children}
     </button>
+  );
+
+  return title ? (
+    <Tooltip label={title} side="top">
+      {btn}
+    </Tooltip>
+  ) : (
+    btn
   );
 }
 

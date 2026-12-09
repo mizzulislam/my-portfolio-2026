@@ -1,0 +1,1101 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { motion, AnimatePresence } from "motion/react";
+import {
+  MapPin,
+  Award,
+  BookOpen,
+  GraduationCap,
+  LayoutGrid,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  CheckCircle2,
+} from "lucide-react";
+import { InteractiveGrid } from "../ui";
+import { AssetImage } from "../ui/creative-ledger/AssetImage";
+import { Tooltip } from "../ui/Tooltip";
+import { cn } from "../../lib/utils";
+import { ShelfCertificateGallery } from "./ShelfCertificateGallery";
+import {
+  siteSettingsApi,
+  SITE_SETTINGS_UPDATED_EVENT,
+} from "../../lib/api/siteSettings";
+import {
+  DEFAULT_EDUCATION_DESK,
+  EducationDeskEntry,
+} from "../../types/siteSettings";
+
+interface EducationDeskShowcaseProps {
+  isDark: boolean;
+  lang?: "en" | "id";
+  isActive?: boolean;
+  onPrevSection?: () => void;
+  onNextSection?: () => void;
+}
+
+const getBookSizeClass = (bookStyle?: "book" | "diploma") =>
+  bookStyle === "diploma"
+    ? "top-[44%] w-[38%] sm:w-[35%]"
+    : "top-[42%] w-[27%] sm:w-[25%]";
+export function EducationDeskShowcase({
+  isDark,
+  lang = "id",
+  isActive = true,
+  onPrevSection,
+  onNextSection,
+}: EducationDeskShowcaseProps) {
+  const [educationItems, setEducationItems] = useState<EducationDeskEntry[]>(
+    () => {
+      const cached = siteSettingsApi.getCached().landing_content.education_desk;
+      return cached && cached.length > 0 ? cached : DEFAULT_EDUCATION_DESK;
+    },
+  );
+  const [activeIndex, setActiveIndex] = useState(() =>
+    Math.max(0, educationItems.length - 1),
+  );
+  const [direction, setDirection] = useState<1 | -1>(1);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isDrawerRetracted, setIsDrawerRetracted] = useState(true);
+  const isNextSectionLocked = Boolean(onNextSection) && (isDrawerOpen || !isDrawerRetracted);
+  const [isDrawerHovered, setIsDrawerHovered] = useState(false);
+  const [canShowDrawerTooltip, setCanShowDrawerTooltip] = useState(true);
+  const [isPaperModalOpen, setIsPaperModalOpen] = useState(false);
+  const [isScrolling, setIsScrolling] = useState(false);
+  const [scrollMetrics, setScrollMetrics] = useState({
+    topRatio: 0,
+    heightRatio: 1,
+    hasOverflow: false,
+  });
+  const sectionRef = useRef<HTMLElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const scrollTimeoutRef = useRef<number | null>(null);
+  const prevDrawerOpenRef = useRef(false);
+  const isPaperModalOpenRef = useRef(false);
+  const didDragBookRef = useRef(false);
+  isPaperModalOpenRef.current = isPaperModalOpen;
+
+  useEffect(() => {
+    let active = true;
+    const syncFromSettings = (list?: EducationDeskEntry[]) => {
+      if (!active || !list || list.length === 0) return;
+      setEducationItems(list);
+      setActiveIndex((prev) => Math.min(prev, list.length - 1));
+    };
+
+    siteSettingsApi.get().then((settings) => {
+      syncFromSettings(settings.landing_content.education_desk);
+    });
+
+    const handleUpdated = () => {
+      syncFromSettings(siteSettingsApi.getCached().landing_content.education_desk);
+    };
+    window.addEventListener(SITE_SETTINGS_UPDATED_EVENT, handleUpdated);
+    window.addEventListener("storage", handleUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener(SITE_SETTINGS_UPDATED_EVENT, handleUpdated);
+      window.removeEventListener("storage", handleUpdated);
+    };
+  }, []);
+
+  const selected = educationItems[activeIndex] ?? educationItems[0] ?? DEFAULT_EDUCATION_DESK[0];
+
+  const updateScrollMetrics = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const { scrollTop, scrollHeight, clientHeight } = el;
+    const maxScroll = scrollHeight - clientHeight;
+    if (maxScroll <= 4) {
+      setScrollMetrics({ topRatio: 0, heightRatio: 1, hasOverflow: false });
+      return;
+    }
+    setScrollMetrics({
+      topRatio: scrollTop / maxScroll,
+      heightRatio: clientHeight / scrollHeight,
+      hasOverflow: true,
+    });
+  }, []);
+
+  const handleModalScroll = useCallback(() => {
+    updateScrollMetrics();
+    setIsScrolling(true);
+    if (scrollTimeoutRef.current) {
+      window.clearTimeout(scrollTimeoutRef.current);
+    }
+    scrollTimeoutRef.current = window.setTimeout(() => {
+      setIsScrolling(false);
+    }, 900);
+  }, [updateScrollMetrics]);
+
+  // Auto-scroll and freeze page when drawer opens; scroll back and unfreeze when drawer closes
+  useEffect(() => {
+    const wasOpen = prevDrawerOpenRef.current;
+    prevDrawerOpenRef.current = isDrawerOpen;
+
+    const sectionEl = sectionRef.current;
+    const stageEl = stageRef.current;
+    let lockTimer: number | null = null;
+    let closeTriggered = false;
+
+    const triggerCloseFromScroll = () => {
+      if (closeTriggered || isPaperModalOpenRef.current) return;
+      closeTriggered = true;
+      setIsDrawerOpen(false);
+    };
+
+    const preventBackgroundScroll = (e: Event) => {
+      if (
+        scrollContainerRef.current &&
+        scrollContainerRef.current.contains(e.target as Node)
+      ) {
+        return;
+      }
+      e.preventDefault();
+      if (e.type === "wheel") {
+        if (Math.abs((e as WheelEvent).deltaY) > 4) {
+          triggerCloseFromScroll();
+        }
+      } else if (e.type === "touchmove") {
+        triggerCloseFromScroll();
+      }
+    };
+
+    const handleScrollKeys = (e: KeyboardEvent) => {
+      if (isPaperModalOpenRef.current) return;
+      if (
+        e.key === "ArrowDown" ||
+        e.key === "ArrowUp" ||
+        e.key === "PageDown" ||
+        e.key === "PageUp" ||
+        e.key === " "
+      ) {
+        e.preventDefault();
+        triggerCloseFromScroll();
+      }
+    };
+
+    const applyFreeze = () => {
+      document.documentElement.style.overflow = "hidden";
+      document.body.style.overflow = "hidden";
+      window.addEventListener("wheel", preventBackgroundScroll, {
+        passive: false,
+      });
+      window.addEventListener("touchmove", preventBackgroundScroll, {
+        passive: false,
+      });
+      window.addEventListener("keydown", handleScrollKeys, { passive: false });
+    };
+
+    const releaseFreeze = () => {
+      document.documentElement.style.overflow = "";
+      document.body.style.overflow = "";
+      window.removeEventListener("wheel", preventBackgroundScroll);
+      window.removeEventListener("touchmove", preventBackgroundScroll);
+      window.removeEventListener("keydown", handleScrollKeys);
+    };
+
+    if (isDrawerOpen) {
+      if (!wasOpen && sectionEl && stageEl) {
+        releaseFreeze();
+        const sectionTop =
+          window.scrollY + sectionEl.getBoundingClientRect().top;
+        const extraPaddingPx = stageEl.offsetWidth * 0.16;
+        const expandedBottom =
+          sectionTop + sectionEl.offsetHeight + extraPaddingPx;
+        const targetY = Math.max(
+          sectionTop,
+          expandedBottom - window.innerHeight,
+        );
+        window.scrollTo({ top: targetY, behavior: "smooth" });
+        lockTimer = window.setTimeout(applyFreeze, 420);
+      } else {
+        applyFreeze();
+      }
+    } else {
+      releaseFreeze();
+      if (wasOpen && sectionEl) {
+        const sectionTop =
+          window.scrollY + sectionEl.getBoundingClientRect().top;
+        window.scrollTo({ top: sectionTop, behavior: "smooth" });
+      }
+    }
+
+    return () => {
+      if (lockTimer) window.clearTimeout(lockTimer);
+      releaseFreeze();
+    };
+  }, [isDrawerOpen]);
+
+  useEffect(() => {
+    if (!isPaperModalOpen) {
+      setIsScrolling(false);
+      return;
+    }
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+
+    const raf = window.requestAnimationFrame(() => {
+      if (scrollContainerRef.current) {
+        scrollContainerRef.current.scrollTop = 0;
+      }
+      updateScrollMetrics();
+    });
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsPaperModalOpen(false);
+      } else if (e.key === "ArrowLeft") {
+        setDirection(-1);
+        setActiveIndex((prev) =>
+          prev === 0 ? educationItems.length - 1 : prev - 1,
+        );
+      } else if (e.key === "ArrowRight") {
+        setDirection(1);
+        setActiveIndex((prev) =>
+          prev === educationItems.length - 1 ? 0 : prev + 1,
+        );
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      if (scrollTimeoutRef.current) {
+        window.clearTimeout(scrollTimeoutRef.current);
+      }
+      if (!isDrawerOpen) {
+        document.documentElement.style.overflow = prevHtmlOverflow;
+        document.body.style.overflow = prevBodyOverflow;
+      }
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isPaperModalOpen, isDrawerOpen, selected.id, updateScrollMetrics]);
+
+  const handlePrev = () => {
+    setDirection(-1);
+    setActiveIndex((prev) =>
+      prev === 0 ? educationItems.length - 1 : prev - 1,
+    );
+  };
+
+  const handleNext = () => {
+    setDirection(1);
+    setActiveIndex((prev) =>
+      prev === educationItems.length - 1 ? 0 : prev + 1,
+    );
+  };
+
+  return (
+    <section
+      ref={sectionRef}
+      id="education-showcase"
+      className="pt-8 sm:pt-10 pb-0 px-6 sm:px-10 md:px-14 relative z-20 overflow-hidden bg-background shadow-[0_-24px_60px_rgba(0,0,0,0.28)]"
+    >
+      <InteractiveGrid isDark={isDark} />
+
+      {/* Room Backdrop for Dark & Light Mode */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none select-none absolute inset-0 z-0 overflow-hidden"
+      >
+        <img
+          src={
+            isDark
+              ? "/assets/creative-ledger/education/backdrop-dark.webp?v=2"
+              : "/assets/creative-ledger/education/backdrop-light.webp?v=2"
+          }
+          alt=""
+          className="w-full h-[118vh] object-cover object-top transition-opacity duration-300"
+        />
+      </div>
+
+      <div className="max-w-7xl mx-auto relative z-10 flex flex-col">
+        {/* Top-Left Title + Top-Right Segmented Education Level Pill */}
+        <div className="pt-2 mb-4 sm:mb-6 flex flex-wrap items-center justify-between gap-3">
+          <span
+            className={cn(
+              "inline-block shrink-0 text-xs sm:text-sm font-semibold uppercase tracking-[0.22em]",
+              isDark ? "text-white/85" : "text-slate-900/85",
+            )}
+          >
+            {lang === "id" ? "PENDIDIKAN SAYA" : "MY EDUCATION"}
+          </span>
+
+          {educationItems.length > 1 && (
+            <div
+              role="tablist"
+              aria-label={
+                lang === "id"
+                  ? "Pilih jenjang pendidikan"
+                  : "Select education level"
+              }
+              className={cn(
+                "no-scrollbar inline-flex min-w-0 max-w-full items-center gap-0.5 overflow-x-auto overflow-y-hidden rounded-full border p-1 shadow-sm backdrop-blur-md transition-colors duration-300",
+                isDark
+                  ? "bg-slate-950/50 border-white/15"
+                  : "bg-white/70 border-slate-900/10",
+              )}
+            >
+              {educationItems.map((entry, idx) => {
+                const isActive = idx === activeIndex;
+                const shortLabel =
+                  entry.institution.length > 22
+                    ? "UIN Sunan Kalijaga"
+                    : entry.institution;
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => {
+                      setDirection(idx > activeIndex ? 1 : -1);
+                      setActiveIndex(idx);
+                      setIsDrawerOpen(false);
+                    }}
+                    className={cn(
+                      "relative shrink-0 px-2.5 sm:px-3.5 py-1 rounded-full text-[11px] sm:text-xs font-medium whitespace-nowrap transition-colors duration-200 cursor-pointer",
+                      isActive
+                        ? "text-white"
+                        : isDark
+                          ? "text-slate-300 hover:text-white"
+                          : "text-slate-600 hover:text-slate-900",
+                    )}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "pointer-events-none absolute inset-0 rounded-full shadow-sm transition-opacity duration-200",
+                        isDark ? "bg-blue-500/85" : "bg-slate-900",
+                        isActive ? "opacity-100" : "opacity-0",
+                      )}
+                    />
+                    <span className="relative z-10">{shortLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Frozen Section Navigation Buttons (only rendered when slide is active so tooltips never overlap) */}
+        {isActive && (
+        <div className="pointer-events-none absolute inset-x-0 top-[43.63svh] -translate-y-1/2 z-30 px-6 sm:px-10 md:px-14">
+          <div className="w-full max-w-[980px] mx-auto flex items-center justify-between">
+            <div className="pointer-events-auto">
+              <Tooltip
+                label={
+                  onPrevSection
+                    ? lang === "id"
+                      ? "Ke Pengalaman Kerja & Organisasi"
+                      : "To Work & Organization Experience"
+                    : lang === "id"
+                      ? "Sebelumnya"
+                      : "Previous"
+                }
+                side="top"
+                delay={60}
+              >
+                <button
+                  type="button"
+                  onClick={onPrevSection ?? handlePrev}
+                  aria-label={
+                    onPrevSection
+                      ? lang === "id"
+                        ? "Pindah ke Pengalaman Kerja & Organisasi"
+                        : "Switch to Work & Organization Experience"
+                      : lang === "id"
+                        ? "Buku sebelumnya"
+                        : "Previous book"
+                  }
+                  className={cn(
+                    "group relative inline-flex items-center justify-center size-10 sm:size-11 rounded-full border backdrop-blur-md shadow-sm transition-all duration-300 cursor-pointer",
+                    isDark
+                      ? "bg-slate-950/50 border-white/15 text-white hover:bg-slate-900/70 hover:border-transparent hover:shadow-[0_0_20px_rgba(96,165,250,0.55)]"
+                      : "bg-white/70 border-slate-900/10 text-slate-900 hover:bg-white/90 hover:border-transparent hover:shadow-[0_0_20px_rgba(37,99,235,0.45)]",
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -inset-[1px] rounded-full p-[1.5px] opacity-0 group-hover:opacity-100 transition-opacity duration-300 overflow-hidden"
+                    style={{
+                      WebkitMask:
+                        "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
+                      WebkitMaskComposite: "xor",
+                      maskComposite: "exclude",
+                    }}
+                  >
+                    <span
+                      className="absolute inset-[-150%] animate-[spin_2.2s_linear_infinite]"
+                      style={{
+                        background: isDark
+                          ? "conic-gradient(from 0deg, transparent 0deg, transparent 190deg, #60a5fa 265deg, #ffffff 330deg, transparent 360deg)"
+                          : "conic-gradient(from 0deg, transparent 0deg, transparent 190deg, #38bdf8 265deg, #2563eb 330deg, transparent 360deg)",
+                      }}
+                    />
+                  </span>
+                  <ChevronLeft className="relative z-10 size-5 transition-transform duration-300 group-hover:-translate-x-0.5" />
+                </button>
+              </Tooltip>
+            </div>
+
+            <div className="pointer-events-auto">
+              <Tooltip
+                label={
+                  isNextSectionLocked
+                    ? lang === "id" ? "Tutup laci untuk lanjut" : "Close the drawer to continue"
+                    : onNextSection
+                    ? lang === "id"
+                      ? "Ke Pengalaman Kerja & Organisasi"
+                      : "To Work & Organization Experience"
+                    : lang === "id"
+                      ? "Selanjutnya"
+                      : "Next"
+                }
+                side="top"
+                delay={60}
+              >
+                <button
+                  type="button"
+                  disabled={isNextSectionLocked}
+                  onClick={onNextSection ?? handleNext}
+                  aria-label={
+                    onNextSection
+                      ? lang === "id"
+                        ? "Pindah ke Pengalaman Kerja & Organisasi"
+                        : "Switch to Work & Organization Experience"
+                      : lang === "id"
+                        ? "Buku berikutnya"
+                        : "Next book"
+                  }
+                  className={cn(
+                    "group relative inline-flex items-center justify-center size-10 sm:size-11 rounded-full border backdrop-blur-md shadow-sm transition-all duration-300 cursor-pointer",
+                    "disabled:pointer-events-none disabled:opacity-40",
+                    isDark
+                      ? "bg-slate-950/50 border-white/15 text-white hover:bg-slate-900/70 hover:border-transparent hover:shadow-[0_0_20px_rgba(96,165,250,0.55)]"
+                      : "bg-white/70 border-slate-900/10 text-slate-900 hover:bg-white/90 hover:border-transparent hover:shadow-[0_0_20px_rgba(37,99,235,0.45)]",
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -inset-[1px] rounded-full p-[1.5px] opacity-0 group-hover:opacity-100 transition-opacity duration-300 overflow-hidden"
+                    style={{
+                      WebkitMask:
+                        "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
+                      WebkitMaskComposite: "xor",
+                      maskComposite: "exclude",
+                    }}
+                  >
+                    <span
+                      className="absolute inset-[-150%] animate-[spin_2.2s_linear_infinite]"
+                      style={{
+                        background: isDark
+                          ? "conic-gradient(from 0deg, transparent 0deg, transparent 190deg, #60a5fa 265deg, #ffffff 330deg, transparent 360deg)"
+                          : "conic-gradient(from 0deg, transparent 0deg, transparent 190deg, #38bdf8 265deg, #2563eb 330deg, transparent 360deg)",
+                      }}
+                    />
+                  </span>
+                  <ChevronRight className="relative z-10 size-5 transition-transform duration-300 group-hover:translate-x-0.5" />
+                </button>
+              </Tooltip>
+            </div>
+          </div>
+        </div>
+        )}
+
+        {/* Interactive Wooden Desk Stage: 1 Book at a time */}
+        <div
+          ref={stageRef}
+          className={cn(
+            "relative w-full max-w-[980px] mx-auto mt-3 sm:mt-4 px-12 sm:px-16 flex items-center justify-center select-none [overflow-anchor:none] transition-[padding,margin] duration-300 ease-out",
+            isDrawerOpen ? "pb-[16%] mb-0" : "pb-0 -mb-[12px]",
+          )}
+        >
+
+          {/* Desk + Centered Book + Interactive Bottom Drawer */}
+          <div className="relative flex-1 min-w-0">
+            {/* Grounded floor contact shadow under desk (shifted slightly left away from right window) */}
+            <div
+              aria-hidden="true"
+              className={cn(
+                "pointer-events-none absolute -bottom-2 left-[2%] right-[7%] h-8 sm:h-10 rounded-[100%] blur-xl transition-colors duration-300",
+                isDark ? "bg-black/75" : "bg-amber-950/35",
+              )}
+            />
+
+            <div
+              className={cn(
+                "relative w-full transition-[filter] duration-300",
+                isDark
+                  ? "brightness-[0.82] contrast-[1.06] saturate-[0.85]"
+                  : "brightness-[1.02] saturate-[1.04]",
+              )}
+            >
+              <AssetImage
+                src="/assets/creative-ledger/education/desk.webp?v=4"
+                alt={lang === "id" ? "Meja Belajar" : "Study Desk"}
+                className={cn(
+                  "w-full h-auto block transition-[filter] duration-300",
+                  isDark
+                    ? "drop-shadow-[-14px_24px_34px_rgba(2,6,23,0.72)]"
+                    : "drop-shadow-[-12px_20px_28px_rgba(120,65,20,0.32)]",
+                )}
+              />
+
+              {/* Tabletop Overlay: sits above the drawer (z-20) and below the books (z-25) so the open drawer emerges naturally from under the desk lip */}
+              <AssetImage
+                src="/assets/creative-ledger/education/desk-top-overlay.webp?v=3"
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 left-0 w-full h-auto block z-20"
+              />
+
+              {/* Masked directional window light & ambient shadow across desk */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-[21]"
+                style={{
+                  WebkitMaskImage:
+                    "url('/assets/creative-ledger/education/desk.webp?v=4')",
+                  maskImage:
+                    "url('/assets/creative-ledger/education/desk.webp?v=4')",
+                  WebkitMaskSize: "100% 100%",
+                  maskSize: "100% 100%",
+                  WebkitMaskRepeat: "no-repeat",
+                  maskRepeat: "no-repeat",
+                  background: isDark
+                    ? "linear-gradient(245deg, rgba(147, 197, 253, 0.24) 0%, rgba(59, 130, 246, 0.12) 28%, rgba(15, 23, 42, 0.08) 58%, rgba(2, 6, 23, 0.42) 100%)"
+                    : "linear-gradient(245deg, rgba(255, 248, 214, 0.34) 0%, rgba(254, 240, 138, 0.14) 30%, transparent 62%, rgba(120, 53, 15, 0.12) 100%)",
+                  mixBlendMode: "soft-light",
+                }}
+              />
+
+              {/* Subtle rim reflection from right window */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-[21]"
+                style={{
+                  WebkitMaskImage:
+                    "url('/assets/creative-ledger/education/desk.webp?v=4')",
+                  maskImage:
+                    "url('/assets/creative-ledger/education/desk.webp?v=4')",
+                  WebkitMaskSize: "100% 100%",
+                  maskSize: "100% 100%",
+                  WebkitMaskRepeat: "no-repeat",
+                  maskRepeat: "no-repeat",
+                  background: isDark
+                    ? "radial-gradient(ellipse at 92% 42%, rgba(96, 165, 250, 0.22) 0%, transparent 55%)"
+                    : "radial-gradient(ellipse at 92% 42%, rgba(255, 251, 235, 0.28) 0%, transparent 55%)",
+                  mixBlendMode: "screen",
+                }}
+              />
+
+              {/* Interactive On-Shelf Certificate Gallery Album */}
+              <ShelfCertificateGallery lang={lang} isDark={isDark} />
+
+              {/* Single Centered Book/Diploma with 100% full opacity & instant hover */}
+              <AnimatePresence mode="wait" custom={direction}>
+                <motion.div
+                  key={selected.id}
+                  custom={direction}
+                  initial={{
+                    opacity: 0,
+                    x: direction * 36,
+                    scale: 0.94,
+                  }}
+                  animate={{ opacity: 1, x: 0, scale: 1 }}
+                  exit={{
+                    opacity: 0,
+                    x: direction * -36,
+                    scale: 0.94,
+                  }}
+                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                  className={cn(
+                    "absolute left-1/2 -translate-x-1/2 z-25",
+                    getBookSizeClass(selected.bookStyle),
+                  )}
+                >
+                  <Tooltip
+                    label={lang === "id" ? "Klik dan geser untuk melihat jenjang lainnya" : "Click and drag to see other education levels"}
+                    side="top"
+                    offset={10}
+                    delay={60}
+                  >
+                    <motion.div
+                      whileHover={{ y: -4, scale: 1.02 }}
+                      drag={educationItems.length > 1 ? "x" : false}
+                      dragConstraints={{ left: 0, right: 0 }}
+                      dragElastic={0.28}
+                      onDragStart={() => {
+                        didDragBookRef.current = true;
+                      }}
+                      onDragEnd={(_, info) => {
+                        if (info.offset.x < -38 || info.velocity.x < -300) {
+                          handleNext();
+                        } else if (info.offset.x > 38 || info.velocity.x > 300) {
+                          handlePrev();
+                        }
+                        window.setTimeout(() => {
+                          didDragBookRef.current = false;
+                        }, 80);
+                      }}
+                      transition={{
+                        type: "spring",
+                        stiffness: 550,
+                        damping: 28,
+                        mass: 0.5,
+                      }}
+                      onClick={() => {
+                        if (!didDragBookRef.current) {
+                          setIsDrawerOpen(true);
+                        }
+                      }}
+                      className="w-full touch-pan-y select-none drop-shadow-[0_18px_28px_rgba(0,0,0,0.48)] hover:drop-shadow-[0_16px_26px_rgba(96,165,250,0.5)] transition-[filter] duration-200 opacity-100 cursor-grab active:cursor-grabbing"
+                    >
+                      <AssetImage
+                        src={selected.image}
+                        alt={selected.institution}
+                        draggable={false}
+                        className="w-full h-auto block opacity-100 pointer-events-none select-none"
+                      />
+                    </motion.div>
+                  </Tooltip>
+                </motion.div>
+              </AnimatePresence>
+
+              {/* Interactive Bottom Drawer Layer (single continuous asset sliding behind desk-top-overlay) */}
+              <motion.div
+                initial={false}
+                onAnimationStart={() => {
+                  if (isDrawerOpen) setIsDrawerRetracted(false);
+                }}
+                onAnimationComplete={() => {
+                  if (!isDrawerOpen) setIsDrawerRetracted(true);
+                }}
+                animate={{
+                  y: isDrawerOpen
+                    ? "0%"
+                    : isDrawerHovered
+                      ? "-53.5%"
+                      : "-56.5%",
+                  scale: isDrawerOpen
+                    ? 1
+                    : isDrawerHovered
+                      ? 0.925
+                      : 0.918,
+                }}
+                transition={{
+                  type: "spring",
+                  stiffness: 320,
+                  damping: 28,
+                  mass: 0.85,
+                }}
+                style={{ transformOrigin: "top center" }}
+                className={cn(
+                  "group absolute left-[2.2%] top-[77.5%] w-[95.6%] z-10",
+                  isDrawerOpen ? "pointer-events-auto" : "pointer-events-none",
+                )}
+              >
+                {/* Hitbox: when closed, only cover visible white front panel; when open, cover full drawer */}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-label={
+                    isDrawerOpen
+                      ? lang === "id"
+                        ? "Tutup laci"
+                        : "Close drawer"
+                      : lang === "id"
+                        ? "Buka laci detail"
+                        : "Open detail drawer"
+                  }
+                  onClick={() => setIsDrawerOpen((prev) => !prev)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setIsDrawerOpen((prev) => !prev);
+                    }
+                  }}
+                  onMouseEnter={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setCanShowDrawerTooltip(
+                      rect.bottom + 54 <= window.innerHeight,
+                    );
+                    setIsDrawerHovered(true);
+                  }}
+                  onMouseLeave={() => setIsDrawerHovered(false)}
+                  className={cn(
+                    "pointer-events-auto cursor-pointer focus:outline-none absolute",
+                    isDrawerOpen
+                      ? "inset-0 z-10"
+                      : "bottom-0 inset-x-[2%] h-[30%] z-30",
+                  )}
+                />
+
+                {/* Open Drawer Base Image */}
+                <AssetImage
+                  src="/assets/creative-ledger/education/drawer-open.webp?v=2"
+                  alt={
+                    isDrawerOpen
+                      ? lang === "id"
+                        ? "Laci Terbuka"
+                        : "Open Drawer"
+                      : lang === "id"
+                        ? "Laci Tertutup"
+                        : "Closed Drawer"
+                  }
+                  className={cn(
+                    "w-full h-auto block transition-[filter] duration-300",
+                    isDrawerOpen
+                      ? "drop-shadow-[0_26px_38px_rgba(0,0,0,0.58)]"
+                      : isDrawerHovered
+                        ? "drop-shadow-[0_6px_14px_rgba(96,165,250,0.45)]"
+                        : "",
+                  )}
+                />
+
+                {/* Centered tooltip right on the white front panel of the drawer */}
+                {isDrawerHovered && (
+                  <div
+                    role="tooltip"
+                    className={cn(
+                      "pointer-events-none absolute bottom-[5%] sm:bottom-[12%] left-1/2 -translate-x-1/2 z-40 whitespace-nowrap rounded-full border px-3 py-1 text-[10px] sm:text-[11px] font-semibold shadow-sm transition-opacity duration-150",
+                      isDrawerOpen
+                        ? "border-slate-200 bg-white text-slate-900"
+                        : "border-slate-700/80 bg-slate-900/90 text-white",
+                    )}
+                  >
+                    {isDrawerOpen
+                      ? lang === "id"
+                        ? "Klik laci untuk menutup"
+                        : "Click drawer to close"
+                      : lang === "id"
+                        ? "Klik laci untuk lihat detail pendidikan"
+                        : "Click drawer to view education details"}
+                  </div>
+                )}
+
+                {/* Interactive Paper sitting cleanly inside the white drawer floor */}
+                  <motion.button
+                    type="button"
+                    disabled={!isDrawerOpen}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (isDrawerOpen) setIsPaperModalOpen(true);
+                    }}
+                    whileHover={isDrawerOpen ? { y: -3, scale: 1.01 } : undefined}
+                    transition={{
+                      type: "spring",
+                      stiffness: 500,
+                      damping: 28,
+                    }}
+                    className={cn(
+                      "group/paper absolute left-[9%] top-[12%] w-[82%] h-[57%] z-20 text-left focus:outline-none transition-opacity duration-200",
+                      isDrawerOpen
+                        ? "opacity-100 cursor-pointer"
+                        : "opacity-0 pointer-events-none",
+                    )}
+                  >
+                    <Tooltip
+                      label={
+                        lang === "id"
+                          ? "Klik kertas untuk detail lengkap"
+                          : "Click paper for full details"
+                      }
+                      side="right"
+                      offset={14}
+                      delay={60}
+                      triggerClassName="w-full h-full block"
+                    >
+                      <AssetImage
+                        src="/assets/creative-ledger/education/paper-drawer.webp?v=3"
+                        alt={
+                          lang === "id"
+                            ? "Kertas Ringkasan Pendidikan"
+                            : "Education Summary Paper"
+                        }
+                        style={{ height: "100%" }}
+                        className="w-full h-full object-fill block drop-shadow-[0_6px_12px_rgba(0,0,0,0.2)] transition-[filter] duration-200 group-hover/paper:drop-shadow-[0_0_16px_rgba(96,165,250,0.65)] group-hover/paper:brightness-[1.03]"
+                      />
+
+                      {/* Summary text overlaid proportionally inside the visible paper area */}
+                      <div className="absolute inset-x-[7.5%] top-[22%] bottom-[14%] pl-[3%] pr-[2.5%] flex flex-col justify-center gap-0.5 sm:gap-1 pointer-events-none">
+                        {/* Row 1: Jenjang Pendidikan */}
+                        <p className="text-[8px] sm:text-[10px] font-semibold text-blue-700 leading-tight">
+                          {selected.level[lang]}
+                        </p>
+
+                        {/* Row 2: Nama Instansi (kiri, bold) & Periode Pendidikan (kanan, sejajar) */}
+                        <div className="flex items-baseline justify-between gap-3 sm:gap-6">
+                          <p className="min-w-0 flex-1 text-[11px] sm:text-sm md:text-base font-bold text-slate-900 truncate leading-tight">
+                            {selected.institution}
+                          </p>
+                          <span className="shrink-0 text-[9px] sm:text-xs font-medium text-slate-900 leading-tight text-right">
+                            {selected.period}
+                          </span>
+                        </div>
+
+                        {/* Row 3: Jurusan / Lokasi (kiri, medium) & Nilai Akhir / IPK (kanan, sejajar) */}
+                        <div className="flex items-baseline justify-between gap-3 sm:gap-6">
+                          <p className="min-w-0 flex-1 text-[9px] sm:text-xs font-medium text-slate-900 truncate leading-snug">
+                            {selected.drawerSub[lang]}
+                          </p>
+                          {selected.badge && (
+                            <span className="shrink-0 text-[9px] sm:text-xs font-medium text-slate-900 leading-snug text-right">
+                              {selected.badge}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </Tooltip>
+                  </motion.button>
+
+                  {/* Front white panel overlay (z-30) only when open so paper bottom edge tucks behind the drawer lip */}
+                  {isDrawerOpen && (
+                    <AssetImage
+                      src="/assets/creative-ledger/education/drawer-front-overlay.webp?v=3"
+                      alt=""
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-0 left-0 w-full h-auto block z-30"
+                    />
+                  )}
+                </motion.div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Full Paper Modal Dialog (portaled to document.body so it sits above navbar stacking context) */}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {isPaperModalOpen && (
+              <motion.div
+                data-lenis-prevent
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                onClick={() => setIsPaperModalOpen(false)}
+                className="fixed inset-0 z-[9999] bg-black/75 backdrop-blur-sm overscroll-none flex items-stretch justify-start p-0 cursor-pointer"
+              >
+            <motion.div
+              initial={{ opacity: 0, x: -24 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -16 }}
+              transition={{ type: "spring", stiffness: 360, damping: 28 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative h-screen max-h-screen aspect-[782/990] max-w-[92vw] select-text cursor-default z-10"
+            >
+              {/* Flat Archival Paper Asset */}
+              <AssetImage
+                src="/assets/creative-ledger/education/paper-modal.webp?v=3"
+                alt={
+                  lang === "id"
+                    ? "Dokumen Detail Pendidikan"
+                    : "Education Detail Document"
+                }
+                className="w-full h-full object-fill drop-shadow-[0_30px_60px_rgba(0,0,0,0.65)] pointer-events-none"
+              />
+
+              {/* Document Content Overlaid Inside the HVS Paper (native scrollbar hidden) */}
+              <div
+                ref={scrollContainerRef}
+                data-lenis-prevent
+                onScroll={handleModalScroll}
+                className="absolute inset-x-[9%] top-[8.5%] bottom-[7.5%] overflow-y-auto overscroll-contain pr-1 text-slate-800 space-y-5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+              >
+                {/* Institution Header */}
+                <div className="border-b border-slate-200 pb-5 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-blue-700">
+                      <BookOpen className="size-3.5" />
+                      {selected.level[lang]}
+                    </span>
+
+                    <div className="inline-flex items-center gap-1.5 shrink-0">
+                      <Tooltip
+                        label={lang === "id" ? "Sebelumnya" : "Previous"}
+                        side="bottom"
+                        delay={60}
+                      >
+                        <button
+                          type="button"
+                          onClick={handlePrev}
+                          aria-label={
+                            lang === "id"
+                              ? "Jenjang sebelumnya"
+                              : "Previous education"
+                          }
+                          className="size-7 rounded-full border border-slate-300/90 bg-white/80 text-slate-700 hover:bg-slate-900 hover:text-white hover:border-slate-900 flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <ChevronLeft className="size-4" />
+                        </button>
+                      </Tooltip>
+
+                      <span className="text-[11px] font-semibold tabular-nums text-slate-500 px-1">
+                        {activeIndex + 1} / {educationItems.length}
+                      </span>
+
+                      <Tooltip
+                        label={lang === "id" ? "Selanjutnya" : "Next"}
+                        side="bottom"
+                        delay={60}
+                      >
+                        <button
+                          type="button"
+                          onClick={handleNext}
+                          aria-label={
+                            lang === "id"
+                              ? "Jenjang berikutnya"
+                              : "Next education"
+                          }
+                          className="size-7 rounded-full border border-slate-300/90 bg-white/80 text-slate-700 hover:bg-slate-900 hover:text-white hover:border-slate-900 flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <ChevronRight className="size-4" />
+                        </button>
+                      </Tooltip>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3.5 sm:gap-4">
+                    <div className="size-13 sm:size-14 rounded-xl bg-white border border-slate-200/90 shadow-xs p-1.5 shrink-0 flex items-center justify-center overflow-hidden">
+                      <AssetImage
+                        src={selected.logo ?? ""}
+                        alt={selected.institution}
+                        className="w-full h-full object-contain"
+                        fallback={
+                          <GraduationCap className="size-6 text-blue-700" />
+                        }
+                      />
+                    </div>
+
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <h3 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight leading-snug">
+                        {selected.institution}
+                      </h3>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-x-5 gap-y-1 text-xs">
+                        {selected.major && (
+                          <>
+                            <span className="inline-flex items-center gap-1.5 font-medium text-slate-600 min-w-0">
+                              <LayoutGrid className="size-3.5 text-rose-500 shrink-0" />
+                              <span className="truncate">{selected.major[lang]}</span>
+                            </span>
+
+                            {selected.badge ? (
+                              <span className="inline-flex items-center gap-1.5 font-bold text-emerald-700 shrink-0">
+                                <Award className="size-3.5 text-emerald-600 shrink-0" />
+                                <span>{selected.badge}</span>
+                              </span>
+                            ) : (
+                              <span className="hidden sm:block" />
+                            )}
+                          </>
+                        )}
+
+                        <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
+                          <Calendar className="size-3.5 text-amber-500 shrink-0" />
+                          <span>{selected.period}</span>
+                        </span>
+
+                        <span className="inline-flex items-center gap-1.5 font-medium text-slate-600 shrink-0">
+                          <MapPin className="size-3.5 text-blue-600 shrink-0" />
+                          <span>{selected.location}</span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bullet-point Achievements */}
+                <div className="space-y-2.5">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    {lang === "id"
+                      ? "Ringkasan & Pencapaian"
+                      : "Highlights & Achievements"}
+                  </h4>
+                  <ul className="space-y-2.5">
+                    {selected.details[lang].map((point, i) => (
+                      <li
+                        key={i}
+                        className="flex items-start gap-2.5 text-xs sm:text-[13px] text-slate-800 leading-relaxed"
+                      >
+                        <CheckCircle2 className="size-4 text-blue-600 shrink-0 mt-0.5" />
+                        <span>{point}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {/* Courses / Subjects */}
+                <div className="space-y-2.5 pt-4 border-t border-slate-200">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <BookOpen className="size-3.5 text-blue-700" />
+                    {lang === "id"
+                      ? "Mata Kuliah / Pelajaran Utama"
+                      : "Key Courses & Subjects"}
+                  </h4>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selected.courses[lang].map((course) => (
+                      <span
+                        key={course}
+                        className="px-2.5 py-1 rounded-md bg-slate-900/5 border border-slate-300/90 text-slate-800 text-[11px] font-medium"
+                      >
+                        {course}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Ultra-thin auto-hiding custom scrollbar (no arrows, shorter track, visible only while scrolling) */}
+              {scrollMetrics.hasOverflow && (
+                <div
+                  aria-hidden="true"
+                  className={cn(
+                    "pointer-events-none absolute right-[5.2%] top-[13%] bottom-[12%] w-[3px] rounded-full bg-slate-200/60 transition-opacity duration-300",
+                    isScrolling ? "opacity-100" : "opacity-0",
+                  )}
+                >
+                  <div
+                    className="w-full rounded-full bg-slate-500/75"
+                    style={{
+                      height: `${Math.max(18, scrollMetrics.heightRatio * 100)}%`,
+                      transform: `translateY(${
+                        (scrollMetrics.topRatio *
+                          (100 - Math.max(18, scrollMetrics.heightRatio * 100))) /
+                        Math.max(18, scrollMetrics.heightRatio * 100) *
+                        100
+                      }%)`,
+                    }}
+                  />
+                </div>
+              )}
+            </motion.div>
+
+            {/* Avatar reading document at bottom-right corner */}
+            <motion.div
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 18 }}
+              transition={{ duration: 0.3, ease: "easeOut" }}
+              className="pointer-events-none select-none fixed bottom-0 right-2 sm:right-6 md:right-10 w-52 sm:w-72 md:w-[368px] lg:w-[424px] xl:w-[464px] z-20"
+            >
+              <AssetImage
+                src="/assets/creative-ledger/education/avatar-reading.webp"
+                alt={lang === "id" ? "Avatar Membaca Dokumen" : "Avatar Reading Document"}
+                className="w-full h-auto block drop-shadow-[0_18px_36px_rgba(0,0,0,0.55)]"
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>,
+          document.body,
+        )}
+    </section>
+  );
+}

@@ -5,7 +5,6 @@ import {
   Briefcase,
   Zap,
   Mail,
-  ExternalLink,
   Plus,
   Download,
   RefreshCw,
@@ -18,16 +17,17 @@ import { toast } from "sonner";
 import { auditLogger } from "@/src/lib/auditLogger";
 import { PageHeader } from "@/src/components/shared/page-header";
 import { DashboardKpiCard } from "@/src/components/shared/kpi-card";
-import { StatusBadge } from "@/src/components/shared/status-badge";
 import { Button } from "@/src/components/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/src/components/ui/card";
 import { Empty } from "@/src/components/ui/empty";
+import { Tooltip } from "@/src/components/ui/Tooltip";
 
 interface OverviewStats {
   projectsCount: number;
@@ -71,7 +71,6 @@ export default function OverviewManager({
   const [recentMessages, setRecentMessages] = useState<RecentMessage[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
-  const [pingLatency, setPingLatency] = useState<number | null>(null);
 
   const fetchOverviewData = async () => {
     setIsLoading(true);
@@ -106,8 +105,8 @@ export default function OverviewManager({
           .limit(4),
       ]);
 
-      const endTime = performance.now();
-      setPingLatency(Math.round(endTime - startTime));
+      const latency = Math.round(performance.now() - startTime);
+      window.dispatchEvent(new CustomEvent("cms:db-ping", { detail: latency }));
 
       setStats({
         projectsCount: projCount || 0,
@@ -192,34 +191,19 @@ export default function OverviewManager({
       <PageHeader
         title="Portfolio Command Center"
         description="Ringkasan eksekutif, metrik performa konten, dan kontrol terpusat portofolio Anda."
-        badge={
-          pingLatency !== null ? (
-            <StatusBadge
-              tone="success"
-              label={`Database Aktif - ${pingLatency} ms`}
-            />
-          ) : undefined
-        }
         actions={
-          <>
+          <Tooltip label="Refresh Data" side="bottom">
             <Button
               type="button"
               variant="outline"
               size="icon"
               onClick={fetchOverviewData}
               disabled={isLoading}
-              title="Refresh Data"
               aria-label="Refresh Data"
             >
               <RefreshCw className={isLoading ? "animate-spin" : ""} />
             </Button>
-            <Button asChild>
-              <a href="/" target="_blank" rel="noopener noreferrer">
-                <ExternalLink />
-                <span>Live Preview</span>
-              </a>
-            </Button>
-          </>
+          </Tooltip>
         }
       />
 
@@ -335,25 +319,14 @@ export default function OverviewManager({
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-2 overflow-hidden">
-          <CardHeader className="border-b border-border/70 px-6 py-4 flex flex-row items-center justify-between gap-4">
-            <div className="flex flex-col gap-1">
-              <CardTitle className="text-base">Pesan Masuk Terbaru</CardTitle>
-              <CardDescription>
-                Ringkasan 4 pesan terakhir dari formulir kontak.
-              </CardDescription>
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => onNavigate("messages")}
-            >
-              Lihat Semua
-              <ChevronRight className="size-4" />
-            </Button>
+        <Card className="lg:col-span-2 overflow-hidden flex flex-col">
+          <CardHeader className="border-b border-border/70 px-6 py-4">
+            <CardTitle className="text-base">Pesan Masuk Terbaru</CardTitle>
+            <CardDescription>
+              Ringkasan 4 pesan terakhir dari formulir kontak.
+            </CardDescription>
           </CardHeader>
-          <CardContent className="p-0">
+          <CardContent className="p-0 flex-1">
             {recentMessages.length === 0 ? (
               <Empty
                 icon={Mail}
@@ -376,25 +349,40 @@ export default function OverviewManager({
                         <span className="text-xs text-muted-foreground">
                           - {msg.email}
                         </span>
-                        {!msg.is_read && (
-                          <StatusBadge tone="warning" label="Baru" />
-                        )}
                       </div>
                       <p className="text-xs text-muted-foreground mt-1 line-clamp-2 leading-relaxed">
                         {msg.message}
                       </p>
                     </div>
-                    <span className="text-[11px] text-muted-foreground tabular-nums shrink-0">
-                      {new Date(msg.created_at).toLocaleDateString("id-ID", {
-                        day: "2-digit",
-                        month: "short",
-                      })}
-                    </span>
+                    <div className="flex flex-col items-end gap-1.5 shrink-0">
+                      <span className="text-[11px] text-muted-foreground tabular-nums">
+                        {new Date(msg.created_at).toLocaleDateString("id-ID", {
+                          day: "2-digit",
+                          month: "short",
+                        })}
+                      </span>
+                      {!msg.is_read && (
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-none text-[11px] font-medium leading-none uppercase tracking-wider bg-amber-500/15 text-amber-400 border border-amber-500/35">
+                          Baru
+                        </span>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
             )}
           </CardContent>
+          <CardFooter className="border-t border-border/70 px-6 py-3 flex justify-end bg-muted/15">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => onNavigate("messages")}
+            >
+              Lihat Semua
+              <ChevronRight className="size-4" />
+            </Button>
+          </CardFooter>
         </Card>
       </div>
     </div>

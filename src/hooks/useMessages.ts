@@ -12,7 +12,8 @@ export function useMessages() {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterStatus, setFilterStatus] = useState<"all" | "unread" | "read">("all");
   const [currentPage, setCurrentPage] = useState(1);
-  const MESSAGES_PER_PAGE = 10;
+  const [messagesPerPage, setMessagesPerPage] = useState<number>(10);
+  const MESSAGES_PER_PAGE = messagesPerPage;
 
   const fetchMessages = async () => {
     setIsLoading(true);
@@ -33,7 +34,7 @@ export function useMessages() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, filterStatus]);
+  }, [searchQuery, filterStatus, messagesPerPage]);
 
   const handleOpenMessage = async (msg: Message) => {
     setSelectedMessage(msg);
@@ -154,6 +155,7 @@ export function useMessages() {
     handleSelectAll,
     unreadCount,
     formatGmailDate,
-    MESSAGES_PER_PAGE
+    MESSAGES_PER_PAGE,
+    setMessagesPerPage
   };
 }

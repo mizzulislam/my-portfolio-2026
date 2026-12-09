@@ -1,9 +1,16 @@
 import React, { useState } from "react";
-import { Mail, MessageCircle, Send, Loader2, CheckCircle } from "lucide-react";
+import { motion } from "motion/react";
+import { Mail, MessageCircle, Send, Stamp } from "lucide-react";
 import { toast } from "sonner";
 import { SectionHeader } from "../ui";
 import { SectionProps } from "../../types";
 import { supabase } from "../../lib/supabase";
+import { Input } from "../ui/input";
+import { Textarea } from "../ui/textarea";
+import { Button } from "../ui/button";
+import { Alert } from "../ui/alert";
+import { AssetImage } from "../ui/creative-ledger/AssetImage";
+import { MOTION_SPRINGS } from "../../lib/motion-tokens";
 
 interface ContactProps extends SectionProps {
   lang: "en" | "id";
@@ -165,7 +172,7 @@ export function Contact({ isDark, t, lang }: ContactProps) {
   };
 
   return (
-    <section id="contact" className={`py-20 px-6 transition-colors ${isDark ? "bg-transparent" : "bg-white"}`}>
+    <section id="contact" className="py-20 px-4 sm:px-6 transition-colors bg-background">
       <SectionHeader
         title={t.contactHeader}
         subTitle={t.contactSub}
@@ -173,101 +180,105 @@ export function Contact({ isDark, t, lang }: ContactProps) {
         isDark={isDark}
       />
 
-      <div className="max-w-5xl mx-auto rounded-[40px] p-1 bg-gradient-to-br from-blue-600 to-indigo-900 shadow-2xl">
+      <div className="max-w-5xl mx-auto relative rounded-3xl border border-border/80 bg-card shadow-xl overflow-hidden">
+        {/* Postcard Top Airmail Accent Strip */}
         <div
-          className={`rounded-[39px] p-8 md:p-16 flex flex-col md:flex-row gap-12 ${isDark ? "bg-[#020617]" : "bg-white"}`}
-        >
-          {/* Info Kontak Kiri */}
-          <div className="md:w-1/2">
-            <h2
-              className={`text-3xl font-bold mb-8 ${isDark ? "text-white" : "text-slate-900"}`}
-            >
-              {t.contactDetailsTitle}
-            </h2>
-            <div className="flex flex-col gap-5">
-              <div className="flex flex-col gap-5 text-left">
-                {/* Bagian Email */}
-                <div className="flex items-center gap-5 group">
-                  <div
-                    className={`w-11 h-11 rounded-xl flex items-center justify-center transition-all ${isDark ? "bg-white/5 border border-white/5 group-hover:bg-blue-600/20" : "bg-slate-100 group-hover:bg-blue-50"}`}
-                  >
-                    <Mail size={20} className="text-blue-500" />
+          aria-hidden="true"
+          className="h-2 w-full bg-[repeating-linear-gradient(135deg,#2563EB_0px,#2563EB_16px,transparent_16px,transparent_24px,#10B981_24px,#10B981_40px,transparent_40px,transparent_48px)] opacity-80"
+        />
+
+        <div className="p-6 sm:p-10 md:p-14 flex flex-col md:flex-row gap-10 md:gap-12 relative">
+          {/* Info Kontak Kiri (Postcard Left Side) */}
+          <div className="md:w-1/2 flex flex-col justify-between gap-6">
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-widest text-primary">
+                Airmail - Yogyakarta, ID
+              </span>
+              <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-foreground mt-1 mb-6">
+                {t.contactDetailsTitle}
+              </h2>
+
+              <div className="flex flex-col gap-4 text-left">
+                <div className="flex items-center gap-4 group">
+                  <div className="size-11 rounded-xl border border-border/80 bg-muted/40 flex items-center justify-center shrink-0 group-hover:border-primary/40 transition-colors">
+                    <Mail className="size-5 text-primary" />
                   </div>
-                  <span
-                    className={`text-sm md:text-base font-bold tracking-tight ${isDark ? "text-slate-200" : "text-slate-800"}`}
-                  >
+                  <span className="text-sm sm:text-base font-semibold tracking-tight text-foreground">
                     mizzulislam.id@gmail.com
                   </span>
                 </div>
 
-                {/* Bagian WhatsApp */}
                 <a
                   href="https://wa.me/6287802568095"
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center gap-5 group"
+                  className="flex items-center gap-4 group"
                 >
-                  <div
-                    className={`w-11 h-11 rounded-xl flex items-center justify-center transition-all ${isDark ? "bg-white/5 border border-white/5 group-hover:bg-green-600/20" : "bg-slate-100 group-hover:bg-green-50"}`}
-                  >
-                    <MessageCircle size={20} className="text-green-500" />
+                  <div className="size-11 rounded-xl border border-border/80 bg-muted/40 flex items-center justify-center shrink-0 group-hover:border-emerald-500/40 transition-colors">
+                    <MessageCircle className="size-5 text-emerald-500" />
                   </div>
-                  <span
-                    className={`text-sm md:text-base font-bold tracking-tight ${isDark ? "text-slate-300" : "text-slate-800"}`}
-                  >
+                  <span className="text-sm sm:text-base font-semibold tracking-tight text-foreground tabular-nums">
                     +62 878-0256-8095
                   </span>
                 </a>
               </div>
             </div>
+
+            {/* Decorative Postage Stamp Preview */}
+            <div className="hidden md:flex items-center gap-4 pt-4 border-t border-dashed border-border">
+              <div className="w-20 h-24 rounded-xl border border-border bg-muted/30 p-1.5 flex items-center justify-center rotate-[-3deg] shadow-2xs shrink-0 overflow-hidden">
+                <AssetImage
+                  src="/assets/creative-ledger/contact/postage-stamp.webp"
+                  alt="Yogyakarta 2026 Stamp"
+                  loading="lazy"
+                  className="w-full h-full object-contain"
+                  fallback={<Stamp className="size-8 text-primary/70" />}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Terbuka untuk kolaborasi Finance, Accounting & Tax (FAT), pengembangan sistem web, maupun proyek kreatif.
+              </p>
+            </div>
           </div>
 
-          {/* Form Kanan */}
-          <form className="md:w-1/2 space-y-4" onSubmit={handleSubmit}>
-            <div className="grid grid-cols-2 gap-4">
+          {/* Form Kanan (Postcard Message Side) */}
+          <form className="md:w-1/2 flex flex-col gap-3.5" onSubmit={handleSubmit}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div className="flex flex-col gap-1">
-                <input
+                <Input
                   name="name"
                   value={formData.name}
                   onChange={handleChange}
                   onBlur={handleBlur}
                   placeholder={t.formName}
                   required
-                  className={`border rounded-2xl px-6 py-4 outline-none ${
-                    touched.name && getFieldError("name", formData.name)
-                      ? "border-rose-500"
-                      : isDark
-                        ? "border-white/10"
-                        : "border-slate-200"
-                  } ${isDark ? "bg-white/5 text-white" : "bg-slate-50"}`}
+                  aria-invalid={Boolean(
+                    touched.name && getFieldError("name", formData.name),
+                  )}
                 />
                 {touched.name && getFieldError("name", formData.name) && (
-                  <span className="text-rose-500 text-xs px-2">
+                  <span className="text-destructive text-xs px-1">
                     {getFieldError("name", formData.name)}
                   </span>
                 )}
               </div>
 
               <div className="flex flex-col gap-1">
-                <input
+                <Input
                   name="lastname"
                   value={formData.lastname}
                   onChange={handleChange}
                   onBlur={handleBlur}
                   placeholder={t.formLastName}
                   required
-                  className={`border rounded-2xl px-6 py-4 outline-none ${
+                  aria-invalid={Boolean(
                     touched.lastname &&
-                    getFieldError("lastname", formData.lastname)
-                      ? "border-rose-500"
-                      : isDark
-                        ? "border-white/10"
-                        : "border-slate-200"
-                  } ${isDark ? "bg-white/5 text-white" : "bg-slate-50"}`}
+                      getFieldError("lastname", formData.lastname),
+                  )}
                 />
                 {touched.lastname &&
                   getFieldError("lastname", formData.lastname) && (
-                    <span className="text-rose-500 text-xs px-2">
+                    <span className="text-destructive text-xs px-1">
                       {getFieldError("lastname", formData.lastname)}
                     </span>
                   )}
@@ -275,7 +286,7 @@ export function Contact({ isDark, t, lang }: ContactProps) {
             </div>
 
             <div className="flex flex-col gap-1">
-              <input
+              <Input
                 name="email"
                 type="email"
                 value={formData.email}
@@ -283,47 +294,39 @@ export function Contact({ isDark, t, lang }: ContactProps) {
                 onBlur={handleBlur}
                 placeholder={t.formEmail}
                 required
-                className={`w-full border rounded-2xl px-6 py-4 outline-none ${
-                  touched.email && getFieldError("email", formData.email)
-                    ? "border-rose-500"
-                    : isDark
-                      ? "border-white/10"
-                      : "border-slate-200"
-                } ${isDark ? "bg-white/5 text-white" : "bg-slate-50"}`}
+                aria-invalid={Boolean(
+                  touched.email && getFieldError("email", formData.email),
+                )}
               />
               {touched.email && getFieldError("email", formData.email) && (
-                <span className="text-rose-500 text-xs px-2">
+                <span className="text-destructive text-xs px-1">
                   {getFieldError("email", formData.email)}
                 </span>
               )}
             </div>
 
             <div className="flex flex-col gap-1">
-              <input
+              <Input
                 name="subject"
                 value={formData.subject}
                 onChange={handleChange}
                 onBlur={handleBlur}
                 placeholder={t.formSubject}
                 required
-                className={`w-full border rounded-2xl px-6 py-4 outline-none ${
-                  touched.subject && getFieldError("subject", formData.subject)
-                    ? "border-rose-500"
-                    : isDark
-                      ? "border-white/10"
-                      : "border-slate-200"
-                } ${isDark ? "bg-white/5 text-white" : "bg-slate-50"}`}
+                aria-invalid={Boolean(
+                  touched.subject && getFieldError("subject", formData.subject),
+                )}
               />
               {touched.subject &&
                 getFieldError("subject", formData.subject) && (
-                  <span className="text-rose-500 text-xs px-2">
+                  <span className="text-destructive text-xs px-1">
                     {getFieldError("subject", formData.subject)}
                   </span>
                 )}
             </div>
 
             <div className="flex flex-col gap-1">
-              <textarea
+              <Textarea
                 name="message"
                 value={formData.message}
                 onChange={handleChange}
@@ -331,34 +334,30 @@ export function Contact({ isDark, t, lang }: ContactProps) {
                 rows={4}
                 placeholder={t.formMsg}
                 required
-                className={`w-full border rounded-2xl px-6 py-4 outline-none resize-none ${
-                  touched.message && getFieldError("message", formData.message)
-                    ? "border-rose-500"
-                    : isDark
-                      ? "border-white/10"
-                      : "border-slate-200"
-                } ${isDark ? "bg-white/5 text-white" : "bg-slate-50"}`}
+                aria-invalid={Boolean(
+                  touched.message && getFieldError("message", formData.message),
+                )}
+                className="min-h-[110px] resize-none"
               />
               {touched.message &&
                 getFieldError("message", formData.message) && (
-                  <span className="text-rose-500 text-xs px-2">
+                  <span className="text-destructive text-xs px-1">
                     {getFieldError("message", formData.message)}
                   </span>
                 )}
             </div>
 
             <div
-              className={`text-right text-xs mt-1 ${
+              className={`text-right text-xs tabular-nums ${
                 formData.message.length > 500
-                  ? "text-rose-500"
-                  : "text-white"
+                  ? "text-destructive"
+                  : "text-muted-foreground"
               }`}
             >
               {formData.message.length} / 500{" "}
               {lang === "id" ? "karakter" : "characters"}
             </div>
 
-            {/* INPUT JEBAKAN BOT (PENTING: Harus di dalam form) */}
             <input
               type="text"
               name="subject_id"
@@ -369,32 +368,33 @@ export function Contact({ isDark, t, lang }: ContactProps) {
               onChange={(e) => setHoneypot(e.target.value)}
             />
 
-            <button
-              // Matikan tombol saat sedang loading atau saat baru saja sukses terkirim
+            <Button
+              type="submit"
+              size="lg"
+              loading={status === "loading"}
               disabled={status === "loading" || status === "success"}
-              className="w-full flex items-center justify-center gap-2 font-bold py-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white transition-all disabled:opacity-70 disabled:cursor-not-allowed"
+              className="w-full"
             >
-              {status === "loading" ? (
-                <>
-                  <Loader2 className="animate-spin" /> Mengirim...
-                </>
-              ) : (
-                <>
-                  <Send size={18} /> {t.formBtn}
-                </>
-              )}
-            </button>
+              <Send className="size-4" />
+              <span>{status === "loading" ? "Mengirim..." : t.formBtn}</span>
+            </Button>
 
-            {/* NOTIFIKASI ERROR/SUKSES */}
             {status === "success" && (
-              <div className="p-4 rounded-xl bg-emerald-500/10 text-emerald-500 text-xs font-bold">
-                Pesan terkirim!
-              </div>
+              <motion.div
+                initial={{ scale: 1.35, opacity: 0, rotate: -8 }}
+                animate={{ scale: 1, opacity: 1, rotate: 0 }}
+                transition={MOTION_SPRINGS.snappy}
+              >
+                <Alert variant="success" className="font-semibold">
+                  <Stamp className="size-4 shrink-0" />
+                  <span>SENT / VERIFIED - Pesan Anda telah diterima!</span>
+                </Alert>
+              </motion.div>
             )}
             {status === "error" && (
-              <div className="p-4 rounded-xl bg-rose-500/10 text-rose-500 text-xs font-bold">
-                {errorMessage}
-              </div>
+              <Alert variant="destructive" className="font-semibold">
+                <span>{errorMessage}</span>
+              </Alert>
             )}
           </form>
         </div>

@@ -4,6 +4,7 @@ import { SectionHeader, ProjectFolders } from "../ui";
 import { supabase } from "../../lib/supabase";
 import { Translation, ProjectItem } from "../../types";
 import { getSafeImageUrl } from "../../lib/imageHelper";
+import { KineticMarquee } from "../ui/creative-ledger/KineticMarquee";
 
 interface ProjectsProps {
   isDark: boolean;
@@ -53,10 +54,22 @@ export function Projects({ isDark, t, lang }: ProjectsProps) {
     formattedProjects.length > 0 ? formattedProjects : t.projectsData;
 
   return (
-    <section
-      id="projects"
-      className={`pt-8 pb-24 transition-colors ${isDark ? "bg-[#020617]" : "bg-slate-50"}`}
-    >
+    <>
+      <KineticMarquee
+        items={[
+          "Sharia Accounting",
+          "Tax Compliance",
+          "Financial Analysis",
+          "Visual Storytelling",
+          "Photography",
+          "Songwriting & Guitar",
+          "Graphic Design",
+        ]}
+      />
+      <section
+        id="projects"
+        className="pt-14 pb-24 transition-colors bg-background"
+      >
       <div className="max-w-7xl mx-auto px-6 text-center">
         <SectionHeader
           title={t.projectsHeader}
@@ -83,5 +96,6 @@ export function Projects({ isDark, t, lang }: ProjectsProps) {
         )}
       </div>
     </section>
+    </>
   );
 }

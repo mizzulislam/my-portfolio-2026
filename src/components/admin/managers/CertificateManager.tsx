@@ -42,9 +42,11 @@ import {
   FileBadge,
   Star,
   Zap,
+  Save,
 } from "lucide-react";
 import {
   AdminCard,
+  AdminFieldLabel,
   AdminInput,
   AdminBtn,
   AdminTextArea,
@@ -55,6 +57,7 @@ import {
   AdminPageHeader,
 } from "../AdminSharedUI";
 import AdminSortDropdown, { SortOption } from "../AdminSortDropdown";
+import { Tooltip } from "@/src/components/ui/Tooltip";
 
 // --- Category Icons Lookup (Premium Lucide Icons instead of emojis) ---
 export const CATEGORY_ICON_OPTIONS = [
@@ -136,33 +139,34 @@ function SortableCertCard({ item, onEdit, onDelete, isDraggable, categoryName, c
     <div
       ref={setNodeRef}
       style={style}
-      className={`p-5 rounded-3xl border bg-slate-900/40 backdrop-blur-xl group transition-all duration-200 relative flex gap-5 items-start ${
+      className={`p-4 sm:p-5 rounded-2xl border bg-card group transition-all duration-200 relative flex gap-4 items-center shadow-xs ${
         isDragging
-          ? "border-blue-500 shadow-[0_0_30px_rgba(59,130,246,0.4)] cursor-grabbing"
-          : "border-white/5 hover:border-blue-500/30 cursor-default"
+          ? "border-primary shadow-[0_0_24px_rgba(59,130,246,0.2)] cursor-grabbing"
+          : "border-border/80 hover:border-primary/40 cursor-default"
       }`}
     >
       {/* Drag Handle */}
       {isDraggable && (
-        <div
-          {...attributes}
-          {...listeners}
-          className="absolute top-4 right-4 p-2 rounded-xl bg-white/5 cursor-grab active:cursor-grabbing text-slate-500 hover:text-blue-400 hover:bg-blue-500/10 transition-all"
-          title="Geser untuk mengubah urutan"
-        >
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-            <circle cx="5" cy="4" r="1.5" />
-            <circle cx="11" cy="4" r="1.5" />
-            <circle cx="5" cy="8" r="1.5" />
-            <circle cx="11" cy="8" r="1.5" />
-            <circle cx="5" cy="12" r="1.5" />
-            <circle cx="11" cy="12" r="1.5" />
-          </svg>
-        </div>
+        <Tooltip label="Geser untuk mengubah urutan" side="top">
+          <div
+            {...attributes}
+            {...listeners}
+            className="absolute top-3.5 right-3.5 size-8 rounded-lg bg-muted/60 border border-border cursor-grab active:cursor-grabbing text-muted-foreground hover:text-primary hover:bg-primary/10 transition-all flex items-center justify-center"
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+              <circle cx="5" cy="4" r="1.5" />
+              <circle cx="11" cy="4" r="1.5" />
+              <circle cx="5" cy="8" r="1.5" />
+              <circle cx="11" cy="8" r="1.5" />
+              <circle cx="5" cy="12" r="1.5" />
+              <circle cx="11" cy="12" r="1.5" />
+            </svg>
+          </div>
+        </Tooltip>
       )}
 
       {/* Thumbnail */}
-      <div className="w-28 h-20 rounded-2xl bg-slate-800 border border-white/5 overflow-hidden shrink-0">
+      <div className="w-24 h-16 sm:w-28 sm:h-20 rounded-xl bg-muted border border-border/80 overflow-hidden shrink-0">
         {item.image_url ? (
           <img
             src={getSafeImageUrl(item.image_url)}
@@ -184,31 +188,31 @@ function SortableCertCard({ item, onEdit, onDelete, isDraggable, categoryName, c
         >
           {meta.label}
         </span>
-        <h3 className="text-sm font-black text-white tracking-tight leading-snug line-clamp-2 mb-1">
+        <h3 className="text-sm font-bold text-foreground tracking-tight leading-snug line-clamp-1 mb-1">
           {item.title}
         </h3>
         {/* Issuer & Date */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
           {item.issuer && (
-            <span className="text-[10px] text-blue-400 font-bold">
+            <span className="text-xs text-primary font-medium">
               {item.issuer}
             </span>
           )}
           {issuedDate && (
-            <span className="text-[10px] text-slate-500 font-mono">
+            <span className="text-[11px] text-muted-foreground font-mono">
               Issued: {issuedDate}
               {expiryDate ? ` · Expires: ${expiryDate}` : " · No Expiration"}
             </span>
           )}
         </div>
         {item.credential_id && (
-          <p className="text-[9px] text-slate-600 font-mono mt-0.5">
+          <p className="text-[10px] text-muted-foreground/80 font-mono mt-0.5">
             ID: {item.credential_id}
           </p>
         )}
         {/* Terjemahan ID */}
         {item.title_id && (
-          <p className="text-[10px] text-slate-500 line-clamp-1 mt-1">
+          <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5">
             {item.title_id}
           </p>
         )}
@@ -216,30 +220,36 @@ function SortableCertCard({ item, onEdit, onDelete, isDraggable, categoryName, c
 
       {/* Tombol Aksi Box Icon */}
       <div className="absolute bottom-5 right-5 flex gap-2 opacity-0 group-hover:opacity-100 transition-all duration-300 translate-y-2 group-hover:translate-y-0">
-        <AdminBtn
-          variant="ghost"
-          size="icon"
-          onClick={() => window.open(item.link, "_blank")}
-          title="View Detail"
-        >
-          <Eye size={16} />
-        </AdminBtn>
-        <AdminBtn
-          variant="secondary"
-          size="icon"
-          onClick={() => onEdit(item)}
-          title="Edit"
-        >
-          <Edit2 size={16} />
-        </AdminBtn>
-        <AdminBtn
-          variant="danger"
-          size="icon"
-          onClick={() => onDelete(item.id!)}
-          title="Delete"
-        >
-          <Trash2 size={16} />
-        </AdminBtn>
+        <Tooltip label="View Detail" side="top">
+          <AdminBtn
+            variant="ghost"
+            size="icon"
+            onClick={() => window.open(item.link, "_blank")}
+            aria-label="View Detail"
+          >
+            <Eye size={16} />
+          </AdminBtn>
+        </Tooltip>
+        <Tooltip label="Edit" side="top">
+          <AdminBtn
+            variant="secondary"
+            size="icon"
+            onClick={() => onEdit(item)}
+            aria-label="Edit"
+          >
+            <Edit2 size={16} />
+          </AdminBtn>
+        </Tooltip>
+        <Tooltip label="Delete" side="top">
+          <AdminBtn
+            variant="danger"
+            size="icon"
+            onClick={() => onDelete(item.id!)}
+            aria-label="Delete"
+          >
+            <Trash2 size={16} />
+          </AdminBtn>
+        </Tooltip>
       </div>
 
       {isDraggable && (
@@ -574,7 +584,7 @@ export default function CertificateManager() {
   );
 
   return (
-    <div className="space-y-10">
+    <div className="flex flex-col gap-6">
       {/* ── Page Header ── */}
       <AdminPageHeader
         title="Certificates & Licenses"
@@ -583,16 +593,16 @@ export default function CertificateManager() {
       />
 
       {/* ── Kelola Kategori ── */}
-      <AdminCard title="Manage Categories" icon={Award}>
-        <p className="text-slate-400 text-sm mt-[-15px] mb-10">
-          Add or delete a certificate category. Deleting a category will remove
-          all certificates within it.
-        </p>
+      <AdminCard
+        title="Manage Categories"
+        description="Tambah, ubah, atau hapus kategori sertifikat beserta ikon dan deskripsinya."
+        icon={Award}
+      >
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 mb-4">
           <div>
-            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
+            <AdminFieldLabel required>
               {catEditId ? "Edit Category Name (EN)" : "New Category Name (EN)"}
-            </label>
+            </AdminFieldLabel>
             <AdminInput
               placeholder="Certificate of Appreciation..."
               value={catForm.name}
@@ -600,16 +610,14 @@ export default function CertificateManager() {
             />
           </div>
           <div className="relative">
-            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-              Icon
-            </label>
+            <AdminFieldLabel>Icon</AdminFieldLabel>
             <button
               type="button"
               onClick={() => setIsIconDropdownOpen(!isIconDropdownOpen)}
-              className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-3.5 text-left flex items-center justify-between hover:border-blue-500/50 transition-all"
+              className="w-full h-9 bg-field-bg border border-border rounded-xl px-3 text-xs sm:text-sm text-left flex items-center justify-between hover:border-primary/50 transition-all cursor-pointer"
             >
               <span
-                className={`flex items-center gap-2 ${catForm.icon ? "text-slate-200" : "text-slate-500"}`}
+                className={`flex items-center gap-2 ${catForm.icon ? "text-foreground" : "text-muted-foreground"}`}
               >
                 {catForm.icon ? (
                   <>
@@ -633,7 +641,7 @@ export default function CertificateManager() {
                   initial={{ opacity: 0, y: -10 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -10 }}
-                  className="absolute z-20 mt-2 w-full bg-[#050a18] border border-blue-500/50 rounded-2xl py-2 shadow-2xl overflow-hidden"
+                  className="absolute z-20 mt-2 w-full bg-popover border border-border rounded-2xl py-2 shadow-2xl overflow-hidden"
                 >
                   <div className="grid grid-cols-1 gap-0.5 max-h-60 overflow-y-auto custom-scrollbar">
                     {CATEGORY_ICON_OPTIONS.map((item) => {
@@ -651,8 +659,8 @@ export default function CertificateManager() {
                           }}
                           className={`w-full text-left px-5 py-2.5 transition-all flex items-center gap-3 ${
                             isSelected
-                              ? "bg-blue-500/20 text-blue-400 font-bold"
-                              : "text-slate-300 hover:bg-white/5"
+                              ? "bg-primary/15 text-primary font-bold"
+                              : "text-foreground hover:bg-muted/60"
                           }`}
                         >
                           <Icon size={16} />
@@ -666,9 +674,7 @@ export default function CertificateManager() {
             </AnimatePresence>
           </div>
           <div className="col-span-full">
-            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-              Description (EN)
-            </label>
+            <AdminFieldLabel>Description (EN)</AdminFieldLabel>
             <AdminInput
               placeholder="Awards and recognitions for..."
               value={catForm.description}
@@ -679,17 +685,7 @@ export default function CertificateManager() {
           </div>
         </div>
 
-        <div className="flex gap-3 mb-8">
-          <AdminBtn onClick={handleSaveCategory} disabled={isAddingCat}>
-            {isAddingCat ? (
-              <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-            ) : catEditId ? (
-              <Check size={16} />
-            ) : (
-              <Plus size={16} />
-            )}
-            {catEditId ? "Save Changes" : "Add Category"}
-          </AdminBtn>
+        <div className="flex justify-end gap-3 mb-8 pt-2">
           {catEditId && (
             <AdminBtn
               variant="secondary"
@@ -698,9 +694,17 @@ export default function CertificateManager() {
                 setCatForm(EMPTY_CAT);
               }}
             >
-              <X size={16} /> Cancel
+              <X size={16} /> Batal
             </AdminBtn>
           )}
+          <AdminBtn onClick={handleSaveCategory} disabled={isAddingCat}>
+            {isAddingCat ? (
+              <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+            ) : (
+              <Save size={16} />
+            )}
+            Simpan Kategori
+          </AdminBtn>
         </div>
 
         {/* List kategori */}
@@ -710,59 +714,65 @@ export default function CertificateManager() {
               key={cat.id}
               className={`flex items-center justify-between p-4 rounded-2xl border transition-all ${
                 catEditId === cat.id
-                  ? "bg-blue-500/10 border-blue-500/30"
-                  : "bg-white/5 border-white/5 hover:border-white/15"
+                  ? "bg-primary/10 border-primary/35"
+                  : "bg-muted/30 border-border hover:border-primary/30"
               }`}
             >
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
                   {renderCategoryIcon(cat.icon, 18)}
                 </div>
                 <div>
-                  <p className="text-white text-sm font-bold leading-tight">
+                  <p className="text-foreground text-sm font-bold leading-tight">
                     {cat.name}
                   </p>
-                  <p className="text-slate-500 text-[10px] font-mono uppercase tracking-widest mt-0.5">
+                  <p className="text-muted-foreground text-[10px] font-mono uppercase tracking-widest mt-0.5">
                     {items.filter((i) => i.category_id === cat.id).length}{" "}
                     certificates
                   </p>
                 </div>
               </div>
               <div className="flex gap-2 shrink-0">
-                <button
-                  onClick={() => handleEditCategory(cat)}
-                  className="p-2 rounded-xl bg-white/5 text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 transition-all"
-                  title="Edit category"
-                >
-                  <Edit2 size={14} />
-                </button>
-                <button
-                  onClick={() => handleDeleteCategory(cat.id)}
-                  className="p-2 rounded-xl bg-red-500/5 text-red-900 hover:text-red-400 hover:bg-red-500/15 transition-all"
-                  title="Delete category"
-                >
-                  <Trash2 size={14} />
-                </button>
+                <Tooltip label="Edit category" side="top">
+                  <button
+                    onClick={() => handleEditCategory(cat)}
+                    className="p-2 rounded-xl bg-muted/60 text-muted-foreground hover:text-primary hover:bg-primary/10 transition-all"
+                    aria-label="Edit category"
+                  >
+                    <Edit2 size={14} />
+                  </button>
+                </Tooltip>
+                <Tooltip label="Delete category" side="top">
+                  <button
+                    onClick={() => handleDeleteCategory(cat.id)}
+                    className="p-2 rounded-xl bg-red-500/5 text-red-900 hover:text-red-400 hover:bg-red-500/15 transition-all"
+                    aria-label="Delete category"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </Tooltip>
               </div>
             </div>
           ))}
         </div>
       </AdminCard>
       {/* Modern Category Dropdown */}
-      <AdminCard title="Add / Edit Certificate" icon={Plus}>
+      <AdminCard
+        title="Add / Edit Certificate"
+        description="Tambahkan atau perbarui data sertifikat, penerbit, tanggal terbit, dan gambar."
+        icon={Plus}
+      >
         <div className="space-y-6">
           <div className="relative">
-            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-              Certificate Category
-            </label>
+            <AdminFieldLabel required>Certificate Category</AdminFieldLabel>
             <button
               type="button"
               onClick={() => setIsCatDropdownOpen(!isCatDropdownOpen)}
-              className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-3.5 text-left flex items-center justify-between hover:border-blue-500/50 transition-all"
+              className="w-full h-9 bg-field-bg border border-border rounded-xl px-3 text-xs sm:text-sm text-left flex items-center justify-between hover:border-primary/50 transition-all cursor-pointer"
             >
               <span
                 className={
-                  form.category_id ? "text-slate-200 flex items-center gap-2" : "text-slate-500"
+                  form.category_id ? "text-foreground flex items-center gap-2" : "text-muted-foreground"
                 }
               >
                 {form.category_id ? (
@@ -791,7 +801,7 @@ export default function CertificateManager() {
                   initial={{ opacity: 1, y: -10 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -10 }}
-                  className="absolute z-10 mt-2 w-full bg-[#050a18] border border-blue-500/50 rounded-2xl py-2 max-h-60 overflow-y-auto custom-scrollbar"
+                  className="absolute z-10 mt-2 w-full bg-popover border border-border rounded-2xl py-2 max-h-60 overflow-y-auto custom-scrollbar shadow-xl"
                 >
                   {categoryOptions.map((opt) => (
                     <button
@@ -800,7 +810,7 @@ export default function CertificateManager() {
                         setForm({ ...form, category_id: opt.value });
                         setIsCatDropdownOpen(false);
                       }}
-                      className="w-full text-left px-5 py-2.5 text-slate-300 hover:bg-blue-500/10 transition-all flex items-center gap-2.5"
+                      className="w-full text-left px-5 py-2.5 text-foreground hover:bg-primary/10 transition-all flex items-center gap-2.5"
                     >
                       {renderCategoryIcon(opt.icon, 16)}
                       <span className="text-xs font-medium">{opt.label}</span>
@@ -814,11 +824,7 @@ export default function CertificateManager() {
           {/* ── Baris 2: Judul EN & ID ── */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
             <div>
-              <div className="min-h-[32px] flex items-end mb-2 px-2">
-                <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400">
-                  Certificate Title (EN)
-                </label>
-              </div>
+              <AdminFieldLabel required>Certificate Title (EN)</AdminFieldLabel>
               <AdminInput
                 placeholder="Google AI Professional Certificate..."
                 value={form.title}
@@ -826,14 +832,12 @@ export default function CertificateManager() {
               />
             </div>
             <div>
-              <div className="min-h-[32px] flex items-end mb-2 px-2">
-                <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 leading-tight">
-                  Certificate Title (ID){" "}
-                  <span className="text-slate-500 normal-case tracking-normal font-medium text-[9px]">
-                    — Leave blank for auto-translate
-                  </span>
-                </label>
-              </div>
+              <AdminFieldLabel>
+                Certificate Title (ID){" "}
+                <span className="text-muted-foreground font-normal text-[11px]">
+                  — Leave blank for auto-translate
+                </span>
+              </AdminFieldLabel>
               <AdminInput
                 placeholder="Sertifikat Profesional Google AI..."
                 value={form.title_id}
@@ -844,9 +848,7 @@ export default function CertificateManager() {
 
           {/* ── Baris 3: Issuing Organization (full width) ── */}
           <div>
-            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-              Issuing Organization
-            </label>
+            <AdminFieldLabel required>Issuing Organization</AdminFieldLabel>
             <AdminInput
               placeholder="Google, Dicoding, Coursera, DQLab..."
               value={form.issuer}
@@ -858,27 +860,25 @@ export default function CertificateManager() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
             {/* ISSUE DATE */}
             <div>
-              <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-                Issue Date
-              </label>
+              <AdminFieldLabel required>Issue Date</AdminFieldLabel>
               <div className="grid grid-cols-2 gap-3">
                 {/* Month Dropdown */}
                 <div className="relative">
                   <button
                     type="button"
                     onClick={() => setIsIssueMonthOpen(!isIssueMonthOpen)}
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3.5 text-left flex items-center justify-between hover:border-blue-500/50 transition-all"
+                    className="w-full h-9 bg-field-bg border border-border rounded-xl px-3 text-xs sm:text-sm text-left flex items-center justify-between hover:border-primary/50 transition-all cursor-pointer"
                   >
                     <span
                       className={
-                        form.issue_month ? "text-slate-200" : "text-slate-500"
+                        form.issue_month ? "text-foreground" : "text-muted-foreground"
                       }
                     >
                       {form.issue_month || "Month"}
                     </span>
                     <ChevronDown
                       size={16}
-                      className={`text-slate-400 transition-transform ${isIssueMonthOpen ? "rotate-180" : ""}`}
+                      className={`text-muted-foreground transition-transform ${isIssueMonthOpen ? "rotate-180" : ""}`}
                     />
                   </button>
                   <AnimatePresence>
@@ -887,7 +887,7 @@ export default function CertificateManager() {
                         initial={{ opacity: 0, y: -10 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -10 }}
-                        className="absolute z-20 mt-2 w-full bg-[#050a18] border border-blue-500/50 rounded-2xl py-2 max-h-60 overflow-y-auto"
+                        className="absolute z-20 mt-2 w-full bg-popover border border-border rounded-2xl py-2 max-h-60 overflow-y-auto shadow-xl"
                       >
                         {months.map((m) => (
                           <button
@@ -896,7 +896,7 @@ export default function CertificateManager() {
                               setForm({ ...form, issue_month: m });
                               setIsIssueMonthOpen(false);
                             }}
-                            className="w-full text-left px-5 py-2 text-slate-300 hover:bg-blue-500/10 transition-all"
+                            className="w-full text-left px-5 py-2 text-foreground hover:bg-primary/10 transition-all"
                           >
                             {m}
                           </button>
@@ -911,18 +911,18 @@ export default function CertificateManager() {
                   <button
                     type="button"
                     onClick={() => setIsIssueYearOpen(!isIssueYearOpen)}
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3.5 text-left flex items-center justify-between hover:border-blue-500/50 transition-all"
+                    className="w-full h-9 bg-field-bg border border-border rounded-xl px-3 text-xs sm:text-sm text-left flex items-center justify-between hover:border-primary/50 transition-all cursor-pointer"
                   >
                     <span
                       className={
-                        form.issue_year ? "text-slate-200" : "text-slate-500"
+                        form.issue_year ? "text-foreground" : "text-muted-foreground"
                       }
                     >
                       {form.issue_year || "Year"}
                     </span>
                     <ChevronDown
                       size={16}
-                      className={`text-slate-400 transition-transform ${isIssueYearOpen ? "rotate-180" : ""}`}
+                      className={`text-muted-foreground transition-transform ${isIssueYearOpen ? "rotate-180" : ""}`}
                     />
                   </button>
                   <AnimatePresence>
@@ -931,7 +931,7 @@ export default function CertificateManager() {
                         initial={{ opacity: 0, y: -10 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -10 }}
-                        className="absolute z-20 mt-2 w-full bg-[#050a18] border border-blue-500/50 rounded-2xl py-2 max-h-60 overflow-y-auto shadow-2xl"
+                        className="absolute z-20 mt-2 w-full bg-popover border border-border rounded-2xl py-2 max-h-60 overflow-y-auto shadow-2xl"
                       >
                         {years.map((y) => (
                           <button
@@ -940,7 +940,7 @@ export default function CertificateManager() {
                               setForm({ ...form, issue_year: y });
                               setIsIssueYearOpen(false);
                             }}
-                            className="w-full text-left px-5 py-2 text-slate-300 hover:bg-blue-500/10 transition-all"
+                            className="w-full text-left px-5 py-2 text-foreground hover:bg-primary/10 transition-all"
                           >
                             {y}
                           </button>
@@ -954,31 +954,30 @@ export default function CertificateManager() {
 
             {/* EXPIRATION DATE */}
             <div>
-              <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
+              <AdminFieldLabel>
                 Expiration Date{" "}
-                <span className="text-slate-500 normal-case tracking-normal font-medium text-[9px]">
-                  {" "}
+                <span className="text-muted-foreground font-normal text-[11px]">
                   — Leave blank if none
                 </span>
-              </label>
+              </AdminFieldLabel>
               <div className="grid grid-cols-2 gap-3">
                 {/* Expiry Month */}
                 <div className="relative">
                   <button
                     type="button"
                     onClick={() => setIsExpiryMonthOpen(!isExpiryMonthOpen)}
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3.5 text-left flex items-center justify-between hover:border-blue-500/50 transition-all"
+                    className="w-full h-9 bg-field-bg border border-border rounded-xl px-3 text-xs sm:text-sm text-left flex items-center justify-between hover:border-primary/50 transition-all cursor-pointer"
                   >
                     <span
                       className={
-                        form.expiry_month ? "text-slate-200" : "text-slate-500"
+                        form.expiry_month ? "text-foreground" : "text-muted-foreground"
                       }
                     >
                       {form.expiry_month || "Month"}
                     </span>
                     <ChevronDown
                       size={16}
-                      className={`text-slate-400 transition-transform ${isExpiryMonthOpen ? "rotate-180" : ""}`}
+                      className={`text-muted-foreground transition-transform ${isExpiryMonthOpen ? "rotate-180" : ""}`}
                     />
                   </button>
                   <AnimatePresence>
@@ -987,14 +986,14 @@ export default function CertificateManager() {
                         initial={{ opacity: 0, y: -10 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -10 }}
-                        className="absolute z-20 mt-2 w-full bg-[#050a18] border border-blue-500/50 rounded-2xl py-2 max-h-60 overflow-y-auto"
+                        className="absolute z-20 mt-2 w-full bg-popover border border-border rounded-2xl py-2 max-h-60 overflow-y-auto shadow-xl"
                       >
                         <button
                           onClick={() => {
                             setForm({ ...form, expiry_month: "" });
                             setIsExpiryMonthOpen(false);
                           }}
-                          className="w-full text-left px-5 py-2 text-slate-500 hover:bg-white/5 italic"
+                          className="w-full text-left px-5 py-2 text-muted-foreground hover:bg-muted/60 italic"
                         >
                           None
                         </button>
@@ -1005,7 +1004,7 @@ export default function CertificateManager() {
                               setForm({ ...form, expiry_month: m });
                               setIsExpiryMonthOpen(false);
                             }}
-                            className="w-full text-left px-5 py-2 text-slate-300 hover:bg-blue-500/10 transition-all"
+                            className="w-full text-left px-5 py-2 text-foreground hover:bg-primary/10 transition-all"
                           >
                             {m}
                           </button>
@@ -1020,18 +1019,18 @@ export default function CertificateManager() {
                   <button
                     type="button"
                     onClick={() => setIsExpiryYearOpen(!isExpiryYearOpen)}
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-3.5 text-left flex items-center justify-between hover:border-blue-500/50 transition-all"
+                    className="w-full h-9 bg-field-bg border border-border rounded-xl px-3 text-xs sm:text-sm text-left flex items-center justify-between hover:border-primary/50 transition-all cursor-pointer"
                   >
                     <span
                       className={
-                        form.expiry_year ? "text-slate-200" : "text-slate-500"
+                        form.expiry_year ? "text-foreground" : "text-muted-foreground"
                       }
                     >
                       {form.expiry_year || "Year"}
                     </span>
                     <ChevronDown
                       size={16}
-                      className={`text-slate-400 transition-transform ${isExpiryYearOpen ? "rotate-180" : ""}`}
+                      className={`text-muted-foreground transition-transform ${isExpiryYearOpen ? "rotate-180" : ""}`}
                     />
                   </button>
                   <AnimatePresence>
@@ -1040,14 +1039,14 @@ export default function CertificateManager() {
                         initial={{ opacity: 0, y: -10 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -10 }}
-                        className="absolute z-20 mt-2 w-full bg-[#050a18] border border-blue-500/50 rounded-2xl py-2 max-h-60 overflow-y-auto"
+                        className="absolute z-20 mt-2 w-full bg-popover border border-border rounded-2xl py-2 max-h-60 overflow-y-auto shadow-xl"
                       >
                         <button
                           onClick={() => {
                             setForm({ ...form, expiry_year: "" });
                             setIsExpiryYearOpen(false);
                           }}
-                          className="w-full text-left px-5 py-2 text-slate-500 hover:bg-white/5 italic"
+                          className="w-full text-left px-5 py-2 text-muted-foreground hover:bg-muted/60 italic"
                         >
                           None
                         </button>
@@ -1058,7 +1057,7 @@ export default function CertificateManager() {
                               setForm({ ...form, expiry_year: y });
                               setIsExpiryYearOpen(false);
                             }}
-                            className="w-full text-left px-5 py-2 text-slate-300 hover:bg-blue-500/10 transition-all"
+                            className="w-full text-left px-5 py-2 text-foreground hover:bg-primary/10 transition-all"
                           >
                             {y}
                           </button>
@@ -1074,9 +1073,7 @@ export default function CertificateManager() {
           {/* ── Baris 5: Credential ID & Credential URL ── */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
             <div>
-              <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-                Credential ID
-              </label>
+              <AdminFieldLabel>Credential ID</AdminFieldLabel>
               <AdminInput
                 placeholder="ABCD-1234-EFGH-5678"
                 value={form.credential_id}
@@ -1086,9 +1083,7 @@ export default function CertificateManager() {
               />
             </div>
             <div>
-              <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-                Credential URL
-              </label>
+              <AdminFieldLabel>Credential URL</AdminFieldLabel>
               <AdminInput
                 placeholder="https://www.credly.com/badges/..."
                 value={form.link}
@@ -1099,9 +1094,7 @@ export default function CertificateManager() {
 
           {/* ── Baris 6: Upload Gambar ── */}
           <div>
-            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-              Certificate Image
-            </label>
+            <AdminFieldLabel>Certificate Image</AdminFieldLabel>
             <ImageUpload
               value={form.image_url}
               onChange={(url) => setForm({ ...form, image_url: url })}
@@ -1112,29 +1105,27 @@ export default function CertificateManager() {
         </div>
 
         {/* Tombol Simpan & Batal */}
-        <div className="flex gap-4 mt-6">
+        <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-border/70">
+          {editId && (
+            <AdminBtn variant="secondary" onClick={resetForm}>
+              <X size={18} /> Batal
+            </AdminBtn>
+          )}
           <AdminBtn onClick={handleSave} disabled={isSubmitting}>
             {isSubmitting ? (
               <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-            ) : editId ? (
-              <Check size={18} />
             ) : (
-              <Plus size={18} />
+              <Save size={16} />
             )}
-            {editId ? "Save Changes" : "Add Certificate"}
+            Simpan Sertifikat
           </AdminBtn>
-          {editId && (
-            <AdminBtn variant="secondary" onClick={resetForm}>
-              <X size={18} /> Cancel
-            </AdminBtn>
-          )}
         </div>
       </AdminCard>
 
       {/* ── Filter & Reorder Controls ── */}
-      <div className="relative z-40 flex items-center justify-between bg-slate-900/40 p-4 rounded-3xl border border-white/5 backdrop-blur-md">
+      <div className="relative z-40 flex items-center justify-between bg-card px-5 py-3 rounded-2xl border border-border/80 shadow-xs">
         <div className="flex items-center gap-4">
-          <span className="text-[10px] font-black uppercase tracking-widest text-slate-500 px-2">
+          <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground px-2">
             Certificates ({filteredItems.length})
           </span>
         </div>
@@ -1155,15 +1146,15 @@ export default function CertificateManager() {
             <button
               type="button"
               onClick={() => setIsFilterDropdownOpen(!isFilterDropdownOpen)}
-              className={`p-2.5 rounded-xl border transition-all ${
+              className={`p-2.5 rounded-xl border transition-all cursor-pointer ${
                 filterCategory !== "all"
-                  ? "bg-blue-500/20 border-blue-500/50 text-blue-400"
-                  : "bg-white/5 border-white/10 text-slate-400 hover:text-white"
+                  ? "bg-primary/15 border-primary/50 text-primary"
+                  : "bg-muted/50 border-border text-muted-foreground hover:text-foreground"
               }`}
             >
               <ListFilter size={20} />
               {filterCategory !== "all" && (
-                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-blue-500 rounded-full border-2 border-[#050a18]"></span>
+                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-primary rounded-full border-2 border-background"></span>
               )}
             </button>
 
@@ -1173,7 +1164,7 @@ export default function CertificateManager() {
                   initial={{ opacity: 0, y: -10 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -10 }}
-                  className="absolute right-0 z-20 mt-2 w-64 bg-[#050a18] border border-blue-500/50 rounded-2xl py-2 shadow-2xl overflow-hidden"
+                  className="absolute right-0 z-20 mt-2 w-64 bg-popover border border-border rounded-2xl py-2 shadow-2xl overflow-hidden"
                 >
                   {/* Opsi All Categories */}
                   <button
@@ -1183,8 +1174,8 @@ export default function CertificateManager() {
                     }}
                     className={`w-full text-left px-5 py-3 transition-all flex items-center justify-between ${
                       filterCategory === "all"
-                        ? "bg-blue-500/20 text-blue-400"
-                        : "text-slate-300 hover:bg-white/5"
+                        ? "bg-primary/15 text-primary"
+                        : "text-foreground hover:bg-muted/60"
                     }`}
                   >
                     <span className="text-xs font-bold uppercase tracking-wider">
@@ -1192,7 +1183,7 @@ export default function CertificateManager() {
                     </span>
                     {filterCategory === "all" && <Check size={14} />}
                   </button>
-                  <div className="h-[1px] bg-white/5 my-1" />{" "}
+                  <div className="h-[1px] bg-border my-1" />{" "}
                   {/* Garis pemisah halus */}
                   {/* List Kategori dari DB */}
                   <div className="max-h-64 overflow-y-auto custom-scrollbar">
@@ -1205,8 +1196,8 @@ export default function CertificateManager() {
                         }}
                         className={`w-full text-left px-5 py-3 transition-all flex items-center gap-3 ${
                           filterCategory === cat.id
-                            ? "bg-blue-500/20 text-blue-400 font-bold"
-                            : "text-slate-300 hover:bg-white/10"
+                            ? "bg-primary/15 text-primary font-bold"
+                            : "text-foreground hover:bg-muted/60"
                         }`}
                       >
                         <div className="w-6 h-6 flex items-center justify-center">
@@ -1260,7 +1251,7 @@ export default function CertificateManager() {
             <button
               type="button"
               onClick={() => setIsReordering(true)}
-              className="p-2.5 rounded-xl bg-white/5 border border-white/10 text-slate-400 hover:text-white transition-all"
+              className="p-2.5 rounded-xl bg-muted/50 border border-border text-muted-foreground hover:text-foreground transition-all cursor-pointer"
             >
               <GripVertical size={20} />
             </button>

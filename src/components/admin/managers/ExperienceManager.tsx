@@ -7,6 +7,7 @@ import { translateArrayToIndonesian } from "@/src/lib/translate";
 import { toast } from "sonner";
 import { experienceApi } from "@/src/lib/api/experience";
 import { useExperience } from "@/src/hooks/useExperience";
+import { cn } from "@/src/lib/utils";
 import {
   DndContext,
   closestCenter,
@@ -38,9 +39,11 @@ import {
   GripVertical,
   Briefcase,
   Building2,
+  Save,
 } from "lucide-react";
 import {
   AdminCard,
+  AdminFieldLabel,
   AdminInput,
   AdminBtn,
   AdminTextArea,
@@ -51,6 +54,7 @@ import {
   AdminPageHeader,
 } from "../AdminSharedUI";
 import AdminSortDropdown, { SortOption } from "../AdminSortDropdown";
+import { Tooltip } from "@/src/components/ui/Tooltip";
 
 function SortableExperienceCard({
   item,
@@ -83,85 +87,101 @@ function SortableExperienceCard({
     <div
       ref={setNodeRef}
       style={style}
-      className={`p-6 sm:p-8 bg-slate-900/40 border rounded-3xl relative group overflow-hidden transition-all duration-200 ${isDragging ? "border-blue-500 shadow-[0_0_30px_rgba(59,130,246,0.4)]" : "border-white/5"}`}
+      className={`p-5 bg-card border rounded-2xl relative group overflow-hidden transition-all duration-200 shadow-xs ${isDragging ? "border-primary shadow-[0_0_24px_rgba(59,130,246,0.2)]" : "border-border/80 hover:border-primary/40"}`}
     >
       {isDraggable && (
-        <div
-          {...attributes}
-          {...listeners}
-          className="absolute top-4 left-4 p-2 rounded-xl bg-white/5 cursor-grab active:cursor-grabbing text-slate-500 hover:text-blue-400 hover:bg-blue-500/10 transition-all"
-          title="Drag to reorder"
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-            <circle cx="5" cy="4" r="1.5" />
-            <circle cx="11" cy="4" r="1.5" />
-            <circle cx="5" cy="8" r="1.5" />
-            <circle cx="11" cy="8" r="1.5" />
-            <circle cx="5" cy="12" r="1.5" />
-            <circle cx="11" cy="12" r="1.5" />
-          </svg>
-        </div>
+        <Tooltip label="Drag to reorder" side="top">
+          <div
+            {...attributes}
+            {...listeners}
+            className="absolute top-4 left-4 size-8 rounded-lg bg-muted/60 border border-border cursor-grab active:cursor-grabbing text-muted-foreground hover:text-primary hover:bg-primary/10 transition-all flex items-center justify-center"
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+              <circle cx="5" cy="4" r="1.5" />
+              <circle cx="11" cy="4" r="1.5" />
+              <circle cx="5" cy="8" r="1.5" />
+              <circle cx="11" cy="8" r="1.5" />
+              <circle cx="5" cy="12" r="1.5" />
+              <circle cx="11" cy="12" r="1.5" />
+            </svg>
+          </div>
+        </Tooltip>
       )}
 
-      <div className="absolute top-0 right-0 p-8 flex gap-2">
-        <AdminBtn variant="secondary" onClick={() => onEdit(item)}>
-          <Edit2 size={14} />
-        </AdminBtn>
-        <AdminBtn variant="danger" onClick={() => onDelete(item.id!)}>
-          <Trash2 size={14} />
-        </AdminBtn>
-      </div>
-
-      <div className="flex items-center gap-4 mb-4 pl-8">
-        <div
-          className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 border ${item.type === "work" ? "bg-blue-500/10 border-blue-500/20 text-blue-500" : "bg-emerald-500/10 border-emerald-500/20 text-emerald-500"}`}
-        >
-          {item.type === "work" ? (
-            <Briefcase size={24} />
-          ) : (
-            <Building2 size={24} />
-          )}
-        </div>
-        <div>
-          <h3 className="text-xl font-black text-white tracking-tighter uppercase leading-none mb-1">
-            {item.role}
-          </h3>
-          <p className="text-slate-400 text-sm font-bold tracking-tight uppercase">
-            {item.company}
-          </p>
-        </div>
-      </div>
-
-      <div className="space-y-2 pl-8">
-        <div className="flex items-center gap-2">
-          <span
-            className={`px-3 py-1 rounded-full text-[9px] font-mono font-black uppercase tracking-widest ${item.type === "work" ? "bg-blue-600/20 text-blue-400" : "bg-emerald-600/20 text-emerald-400"}`}
+      <div className="flex items-start justify-between gap-4">
+        <div className={cn("flex items-start gap-3.5 min-w-0 flex-1", isDraggable && "pl-10")}>
+          <div
+            className={`size-11 rounded-xl flex items-center justify-center shrink-0 border ${item.type === "work" ? "bg-primary/10 border-primary/20 text-primary" : "bg-emerald-500/10 border-emerald-500/20 text-emerald-500"}`}
           >
-            {item.type === "work" ? "Professional" : "Organizational"}
-          </span>
-          <span className="text-[10px] font-mono font-bold text-slate-500">
-            {item.start_date} — {item.end_date}
-          </span>
-        </div>
-        {Array.isArray(item.details) && item.details.length > 0 && (
-          <ul className="space-y-1 mt-2">
-            {item.details.slice(0, 2).map((point: string, i: number) => (
-              <li
-                key={i}
-                className="text-slate-400 text-xs flex items-start gap-2"
-              >
-                <span className="text-blue-500 mt-0.5">•</span>
-                <span className="line-clamp-1">{point}</span>
-              </li>
-            ))}
-            {item.details.length > 2 && (
-              <li className="text-slate-600 text-xs">
-                +{item.details.length - 2} more...
-              </li>
+            {item.type === "work" ? (
+              <Briefcase size={20} />
+            ) : (
+              <Building2 size={20} />
             )}
-          </ul>
-        )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-sm sm:text-base font-bold text-foreground tracking-tight leading-snug">
+                {item.role}
+              </h3>
+              <span
+                className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${item.type === "work" ? "bg-primary/10 text-primary border-primary/20" : "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"}`}
+              >
+                {item.type === "work" ? "Professional" : "Organizational"}
+              </span>
+            </div>
+            <p className="text-xs font-medium text-muted-foreground mt-0.5">
+              {item.company}
+              <span className="mx-1.5 opacity-50">•</span>
+              <span className="font-mono text-[11px]">
+                {item.start_date} — {item.end_date}
+              </span>
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <Tooltip label="Edit Pengalaman" side="top">
+            <button
+              type="button"
+              onClick={() => onEdit(item)}
+              aria-label="Edit Pengalaman"
+              className="size-8 rounded-xl bg-muted/50 hover:bg-primary/15 text-muted-foreground hover:text-primary border border-border transition-all flex items-center justify-center cursor-pointer"
+            >
+              <Edit2 size={14} />
+            </button>
+          </Tooltip>
+          <Tooltip label="Hapus Pengalaman" side="top">
+            <button
+              type="button"
+              onClick={() => onDelete(item.id!)}
+              aria-label="Hapus Pengalaman"
+              className="size-8 rounded-xl bg-muted/50 hover:bg-destructive/15 text-muted-foreground hover:text-destructive border border-border transition-all flex items-center justify-center cursor-pointer"
+            >
+              <Trash2 size={14} />
+            </button>
+          </Tooltip>
+        </div>
       </div>
+
+      {Array.isArray(item.details) && item.details.length > 0 && (
+        <ul className={cn("space-y-1.5 mt-3.5 pt-3 border-t border-border/60", isDraggable ? "pl-10" : "pl-[58px]")}>
+          {item.details.slice(0, 2).map((point: string, i: number) => (
+            <li
+              key={i}
+              className="text-muted-foreground text-xs flex items-start gap-2 leading-relaxed"
+            >
+              <span className="text-primary mt-0.5 shrink-0">•</span>
+              <span className="line-clamp-1">{point}</span>
+            </li>
+          ))}
+          {item.details.length > 2 && (
+            <li className="text-muted-foreground/70 text-[11px] pl-3.5">
+              +{item.details.length - 2} poin lainnya
+            </li>
+          )}
+        </ul>
+      )}
     </div>
   );
 }
@@ -350,7 +370,7 @@ export default function ExperienceManager() {
   };
 
   return (
-    <div className="space-y-10">
+    <div className="flex flex-col gap-6">
       {/* ── Page Header ── */}
       <AdminPageHeader
         title="Career & Experience"
@@ -358,32 +378,30 @@ export default function ExperienceManager() {
         icon={Briefcase}
       />
 
-      <AdminCard title={editId ? "Edit Operational Role" : "Add Operational Role"} icon={Briefcase}>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
-          <div className="col-span-full md:col-span-1">
-            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-              Company / Organization
-            </label>
+      <AdminCard
+        title={editId ? "Edit Operational Role" : "Add Operational Role"}
+        description="Kelola riwayat pengalaman kerja, organisasi, durasi, dan poin pencapaian."
+        icon={Briefcase}
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2">
+          <div>
+            <AdminFieldLabel required>Company / Organization</AdminFieldLabel>
             <AdminInput
               placeholder="Entity name..."
               value={form.company}
               onChange={(e) => setForm({ ...form, company: e.target.value })}
             />
           </div>
-          <div className="col-span-full md:col-span-1">
-            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-              Role / Position
-            </label>
+          <div>
+            <AdminFieldLabel required>Role / Position</AdminFieldLabel>
             <AdminInput
               placeholder="System Architect..."
               value={form.role}
               onChange={(e) => setForm({ ...form, role: e.target.value })}
             />
           </div>
-          <div className="col-span-full md:col-span-1">
-            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-              Type
-            </label>
+          <div>
+            <AdminFieldLabel required>Type</AdminFieldLabel>
             <AdminSelect
               value={form.type}
               onChange={(e) =>
@@ -394,38 +412,31 @@ export default function ExperienceManager() {
               <option value="org">Organizational Record</option>
             </AdminSelect>
           </div>
-          <div className="col-span-full md:col-span-1">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-                  Start
-                </label>
-                <AdminInput
-                  placeholder="Jan 2023"
-                  value={form.start_date}
-                  onChange={(e) =>
-                    setForm({ ...form, start_date: e.target.value })
-                  }
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-                  End
-                </label>
-                <AdminInput
-                  placeholder="Present"
-                  value={form.end_date}
-                  onChange={(e) =>
-                    setForm({ ...form, end_date: e.target.value })
-                  }
-                />
-              </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <AdminFieldLabel required>Start</AdminFieldLabel>
+              <AdminInput
+                placeholder="Jan 2023"
+                value={form.start_date}
+                onChange={(e) =>
+                  setForm({ ...form, start_date: e.target.value })
+                }
+              />
+            </div>
+            <div>
+              <AdminFieldLabel>End</AdminFieldLabel>
+              <AdminInput
+                placeholder="Present"
+                value={form.end_date}
+                onChange={(e) =>
+                  setForm({ ...form, end_date: e.target.value })
+                }
+              />
             </div>
           </div>
-          <div className="col-span-full md:col-span-1">
-            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-              Location
-            </label>
+
+          <div className="col-span-full">
+            <AdminFieldLabel>Location</AdminFieldLabel>
             <AdminInput
               placeholder="Bogor City, ID"
               value={form.location}
@@ -433,21 +444,8 @@ export default function ExperienceManager() {
             />
           </div>
 
-          <div className="col-span-full md:col-span-1">
-            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-              Logo
-            </label>
-            <ImageUpload
-              value={form.logo_url}
-              onChange={(url) => setForm({ ...form, logo_url: url })}
-              label="Upload Logo"
-            />
-          </div>
-
-          <div className="col-span-full">
-            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 mb-2 block px-2">
-              Detail Points (satu baris = satu poin)
-            </label>
+          <div>
+            <AdminFieldLabel>Detail Points (Satu Baris = Satu Poin)</AdminFieldLabel>
             <textarea
               placeholder={
                 "Managed tax calculations\nProcessed invoices\nFiled reports"
@@ -462,18 +460,22 @@ export default function ExperienceManager() {
                     .filter((s) => s !== ""),
                 })
               }
-              rows={6}
-              className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-3.5 text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-blue-500/50 focus:ring-4 focus:ring-blue-500/10 transition-all duration-300 resize-none"
+              rows={5}
+              className="w-full h-32 bg-field-bg border border-border rounded-2xl px-4 py-3 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/15 transition-all resize-none"
+            />
+          </div>
+
+          <div>
+            <AdminFieldLabel>Logo</AdminFieldLabel>
+            <ImageUpload
+              value={form.logo_url}
+              onChange={(url) => setForm({ ...form, logo_url: url })}
+              label="Upload Logo"
             />
           </div>
         </div>
-        <div className="flex gap-4 mt-4">
-          <AdminBtn onClick={handleSave} disabled={isSubmitting}>
-            {isSubmitting ? (
-              <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-            ) : null}
-            {editId ? "Commit Changes" : "Initialize Timeline"}
-          </AdminBtn>
+
+        <div className="flex justify-end gap-3 mt-4 pt-4 border-t border-border">
           {editId && (
             <AdminBtn
               variant="secondary"
@@ -495,14 +497,22 @@ export default function ExperienceManager() {
                 });
               }}
             >
-              Cancel
+              Batal
             </AdminBtn>
           )}
+          <AdminBtn onClick={handleSave} disabled={isSubmitting}>
+            {isSubmitting ? (
+              <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+            ) : (
+              <Save size={16} />
+            )}
+            Simpan Pengalaman
+          </AdminBtn>
         </div>
       </AdminCard>
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h3 className="text-white font-black uppercase tracking-widest text-sm">
+        <h3 className="text-foreground font-black uppercase tracking-widest text-sm">
           {items.length} Experiences
         </h3>
         <div className="flex flex-wrap items-center gap-3">

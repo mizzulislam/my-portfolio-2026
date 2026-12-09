@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Briefcase, Calendar, CheckCircle2, Users } from "lucide-react";
+import { Briefcase, Calendar, CheckCircle2, Users, FileSpreadsheet, MapPin } from "lucide-react";
 import { SectionHeader, ExperienceRoadmap } from "../ui";
-import { supabase } from "../../lib/supabase";
-import { Translation } from "../../types";
-import { getSafeImageUrl } from "../../lib/imageHelper";
+import type { Translation, WorkItem } from "../../types";
+import { Tabs, TabsList, TabsTrigger } from "../ui/tabs";
+import { Badge } from "../ui/badge";
+import { GuitarStringDivider } from "../ui/creative-ledger/GuitarStringDivider";
+import { cn } from "../../lib/utils";
 
 interface ExperienceProps {
   isDark: boolean;
@@ -12,54 +13,7 @@ interface ExperienceProps {
   activeTab: "work" | "org";
   setActiveTab: (tab: "work" | "org") => void;
   lang: string;
-}
-
-function formatPeriod(
-  startDate: string,
-  endDate: string,
-  lang: string,
-): string {
-  const monthsEN = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-  ];
-  const monthsID = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "Mei",
-    "Jun",
-    "Jul",
-    "Agu",
-    "Sep",
-    "Okt",
-    "Nov",
-    "Des",
-  ];
-
-  const translateMonth = (text: string) => {
-    if (lang !== "id") return text;
-    monthsEN.forEach((m, i) => {
-      text = text.replace(m, monthsID[i]);
-    });
-    text = text.replace(/\bNow\b/gi, "Sekarang");
-    text = text.replace(/\bPresent\b/gi, "Sekarang");
-    text = text.replace(/\bCurrent\b/gi, "Sekarang");
-    return text;
-  };
-
-  return `${translateMonth(startDate)} - ${translateMonth(endDate)}`;
+  data: { work: WorkItem[]; org: WorkItem[]; loading: boolean };
 }
 
 export function Experience({
@@ -68,57 +22,12 @@ export function Experience({
   activeTab,
   setActiveTab,
   lang,
+  data,
 }: ExperienceProps) {
-  const [workFromDB, setWorkFromDB] = useState<any[]>([]);
-  const [orgFromDB, setOrgFromDB] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchExperience = async () => {
-      const { data } = await supabase
-        .from("experience")
-        .select("*")
-        .order("order", { ascending: true });
-
-      if (data && data.length > 0) {
-        setWorkFromDB(data.filter((d: any) => d.type === "work"));
-        setOrgFromDB(data.filter((d: any) => d.type === "org"));
-      }
-      setLoading(false);
-    };
-    fetchExperience();
-  }, []);
-
-  // Format data Supabase ke format yang dipakai komponen
-  const formatItem = (item: any) => ({
-    id: item.id,
-    title: lang === "id" && item.role_id ? item.role_id : item.role,
-    company: lang === "id" && item.company_id ? item.company_id : item.company,
-    period: formatPeriod(item.start_date, item.end_date, lang),
-    location:
-      lang === "id"
-        ? (item.location || "")
-            .replace(/(\w+)\s+City/gi, "Kota $1")
-            .replace(/(\w+)\s+Regency/gi, "Kabupaten $1")
-            .replace(/City\s+(\w+)/gi, "Kota $1")
-        : item.location || "",
-    logo: getSafeImageUrl(item.logo_url) || "",
-    details:
-      lang === "id" && item.details_id && item.details_id.length > 0
-        ? item.details_id.filter((d: string) => d.trim() !== "")
-        : Array.isArray(item.details)
-          ? item.details.filter((d: string) => d.trim() !== "")
-          : [],
-  });
-
-  // Pakai data Supabase kalau ada, fallback ke constants
-  const workData =
-    workFromDB.length > 0 ? workFromDB.map(formatItem) : t.workData;
-  const orgData = orgFromDB.length > 0 ? orgFromDB.map(formatItem) : t.orgData;
-  const activeData = activeTab === "work" ? workData : orgData;
+  const activeData = data[activeTab];
 
   return (
-    <section id="experience" className={`pt-20 pb-4 px-6 overflow-hidden transition-colors ${isDark ? "bg-transparent" : "bg-white"}`}>
+    <section id="experience" className="pt-20 pb-8 px-6 overflow-hidden bg-background transition-colors">
       <div className="max-w-5xl mx-auto text-center">
         <SectionHeader
           title={t.expHeader}
@@ -126,125 +35,135 @@ export function Experience({
           icon={Briefcase}
           isDark={isDark}
         />
-        <div
-          className={`p-1.5 rounded-2xl border flex md:inline-flex mb-8 overflow-x-auto no-scrollbar max-w-full mx-auto ${isDark ? "bg-slate-900 border-white/5" : "bg-slate-200 border-slate-300"}`}
-        >
-          {["work", "org"].map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab as "work" | "org")}
-              className={`flex-1 md:flex-none px-5 sm:px-6 py-2.5 sm:py-3 rounded-xl font-bold text-xs uppercase tracking-wider transition-all whitespace-nowrap min-h-[44px] flex items-center justify-center ${activeTab === tab ? "bg-blue-600 text-white shadow-lg" : isDark ? "text-slate-400 hover:text-white" : "text-slate-600 hover:text-slate-900"}`}
-            >
-              {(t.expTabs as any)[tab]}
-            </button>
-          ))}
-        </div>
 
-        {loading ? (
+        <Tabs
+          value={activeTab}
+          onValueChange={(val) => setActiveTab(val as "work" | "org")}
+          className="mb-8 flex justify-center"
+        >
+          <TabsList className="max-w-full overflow-x-auto no-scrollbar">
+            {(["work", "org"] as const).map((tab) => (
+              <TabsTrigger
+                key={tab}
+                value={tab}
+                className="uppercase tracking-wider text-xs px-5 py-2.5"
+              >
+                {(t.expTabs as any)[tab]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+
+        {data.loading ? (
           <div className="flex justify-center py-20">
-            <div className="w-10 h-10 border-4 border-blue-500/20 border-t-blue-500 rounded-full animate-spin" />
+            <div className="w-10 h-10 border-4 border-primary/20 border-t-primary rounded-full animate-spin" />
           </div>
         ) : (
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab + lang + isDark}
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              transition={{ duration: 0.3 }}
-              className="w-full space-y-4 sm:space-y-6 text-left"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              transition={{ duration: 0.25 }}
+              className="w-full space-y-5 text-left"
             >
-              {activeData.map((item: any, idx: number) => (
+              {activeData.map((item, idx) => (
                 <motion.div
-                  key={idx}
-                  whileHover={{
-                    scale: 1.02,
-                    boxShadow: isDark
-                      ? "0 0 30px rgba(59, 130, 246, 0.15)"
-                      : "0 15px 40px rgba(0,0,0,0.1)",
-                  }}
-                  className={`group p-5 sm:p-6 md:p-8 rounded-[2rem] sm:rounded-3xl border transition-all shadow-xl ${isDark ? "bg-slate-900/50 border-white/5 hover:border-blue-500/30" : "bg-white border-slate-200 hover:border-blue-500/30"}`}
+                  key={item.id || idx}
+                  initial={{ opacity: 0, y: 14 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.2 }}
+                  transition={{ delay: idx * 0.05, duration: 0.35 }}
+                  className="group rounded-3xl border border-border/80 bg-card/95 backdrop-blur-sm overflow-hidden shadow-sm hover:shadow-lg hover:border-primary/40 transition-all"
                 >
-                  <div className="flex flex-col md:flex-row justify-between items-start gap-4 mb-8">
-                    <div className="flex items-start gap-4 w-full md:w-auto flex-1">
-                      <div
-                        className={`w-12 h-12 md:w-14 md:h-14 rounded-2xl flex items-center justify-center shrink-0 border transition-all overflow-hidden ${isDark ? "bg-white border-white/10" : "bg-white border-slate-200 shadow-sm"}`}
-                      >
-                        {item.logo ? (
-                          <img
-                            src={item.logo}
-                            alt={item.company}
-                            className="w-full h-full object-contain p-1.5 md:p-2"
-                            loading="lazy"
-                            referrerPolicy="no-referrer"
-                          />
-                        ) : (
-                          <div
-                            className={`w-full h-full flex items-center justify-center ${isDark ? "text-blue-500" : "text-blue-600"}`}
-                          >
-                            {activeTab === "work" ? (
-                              <Briefcase size={20} />
-                            ) : (
-                              <Users size={20} />
-                            )}
-                          </div>
+                  {/* Ledger Header Bar */}
+                  <div className="px-6 sm:px-8 py-2.5 border-b border-border/70 bg-muted/35 flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <span className="inline-flex items-center gap-1.5 text-primary tabular-nums">
+                      <FileSpreadsheet className="size-3.5" />
+                      <span>
+                        {activeTab === "work" ? "EXP" : "ORG"}-
+                        {String(idx + 1).padStart(2, "0")}
+                      </span>
+                    </span>
+                    <span className="tabular-nums">
+                      {activeTab === "work" ? "PROFESSIONAL" : "LEADERSHIP"}
+                    </span>
+                  </div>
+
+                  <div className="p-5 sm:p-6 md:p-8">
+                    <div className="flex flex-col md:flex-row justify-between items-start gap-4 mb-6">
+                      <div className="flex items-start gap-4 w-full md:w-auto flex-1">
+                        <div className="size-12 md:size-14 rounded-2xl flex items-center justify-center shrink-0 border border-border bg-white overflow-hidden shadow-2xs">
+                          {item.logo ? (
+                            <img
+                              src={item.logo}
+                              alt={item.company}
+                              className="w-full h-full object-contain p-1.5 md:p-2"
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-primary">
+                              {activeTab === "work" ? (
+                                <Briefcase size={20} />
+                              ) : (
+                                <Users size={20} />
+                              )}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex flex-col flex-1">
+                          <h3 className="font-display text-lg md:text-xl font-bold text-foreground group-hover:text-primary transition-colors mb-1">
+                            {item.title}
+                          </h3>
+                          <p className="text-xs md:text-sm font-semibold text-muted-foreground capitalize">
+                            {item.company}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-start w-full md:w-auto gap-2 md:gap-1.5 shrink-0">
+                        <Badge variant="info" className="tabular-nums">
+                          {item.period}
+                        </Badge>
+                        {item.location && (
+                          <p className="text-[11px] font-medium text-muted-foreground inline-flex items-center gap-1">
+                            <MapPin className="size-3 text-primary/70" />
+                            <span>{item.location}</span>
+                          </p>
                         )}
                       </div>
-                      <div className="flex flex-col flex-1">
-                        <h3
-                          className={`text-lg md:text-xl font-bold transition-colors mb-1 ${isDark ? "text-white group-hover:text-transparent group-hover:bg-clip-text group-hover:bg-gradient-to-r group-hover:from-blue-400 group-hover:to-cyan-300" : "text-slate-900 group-hover:text-blue-600"}`}
-                        >
-                          {item.title}
-                        </h3>
-                        <p
-                          className={`text-[11px] md:text-sm font-semibold capitalize ${isDark ? "text-slate-300" : "text-slate-600"}`}
-                        >
-                          {item.company}
-                        </p>
-                      </div>
                     </div>
-                    <div className="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-start w-full md:w-auto gap-2 md:gap-1.5 shrink-0">
-                      <span
-                        className={`inline-block px-3 py-1 border rounded-full text-[10px] font-mono font-bold uppercase tracking-wider whitespace-nowrap ${isDark ? "bg-white/5 border-white/10 text-blue-400" : "bg-blue-50 border-blue-100 text-blue-600"}`}
-                      >
-                        {item.period}
-                      </span>
-                      {item.location && (
-                        <p
-                          className={`text-[10px] font-bold uppercase tracking-tighter md:pr-3 ${isDark ? "text-slate-500" : "text-slate-400"}`}
+
+                    <ul className="space-y-2.5 divide-y divide-border/40">
+                      {item.details.map((point: string, i: number) => (
+                        <li
+                          key={i}
+                          className={cn(
+                            "flex items-start gap-3 text-xs sm:text-sm leading-relaxed text-muted-foreground",
+                            i > 0 && "pt-2.5",
+                          )}
                         >
-                          {item.location}
-                        </p>
-                      )}
-                    </div>
+                          <CheckCircle2
+                            size={15}
+                            className="text-primary shrink-0 mt-0.5"
+                          />
+                          <span>{point}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                  <ul className="space-y-2 sm:space-y-3 mt-4 sm:mt-6">
-                    {item.details.map((point: string, i: number) => (
-                      <li
-                        key={i}
-                        className={`flex items-start gap-3 text-xs sm:text-sm leading-relaxed ${isDark ? "text-slate-400" : "text-slate-600"}`}
-                      >
-                        <CheckCircle2
-                          size={14}
-                          className="text-blue-500 shrink-0 mt-0.5 sm:mt-1"
-                        />
-                        <span>{point}</span>
-                      </li>
-                    ))}
-                  </ul>
                 </motion.div>
               ))}
             </motion.div>
           </AnimatePresence>
         )}
 
-        <div
-          className={`w-full mt-10 border-t pt-10 ${isDark ? "border-white/5" : "border-slate-200"}`}
-        >
-          <h4
-            className={`font-bold text-center mb-4 flex items-center justify-center gap-2 ${isDark ? "text-white" : "text-slate-900"}`}
-          >
-            <Calendar size={18} className="text-blue-500" /> {t.timelineHeader}
+        <GuitarStringDivider className="my-10" />
+
+        <div className="w-full pt-2">
+          <h4 className="font-display font-bold text-center mb-4 flex items-center justify-center gap-2 text-foreground">
+            <Calendar size={18} className="text-primary" /> {t.timelineHeader}
           </h4>
           <ExperienceRoadmap labels={t} isDark={isDark} />
         </div>

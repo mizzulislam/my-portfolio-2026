@@ -26,7 +26,7 @@ export default function MessageDetail({
       {/* Tombol Kembali - Menggunakan onBack dari Props */}
       <button
         onClick={onBack}
-        className="flex items-center gap-2 text-slate-400 hover:text-white transition-all group text-[11px] font-black uppercase tracking-widest bg-white/5 hover:bg-white/10 px-4 py-2.5 rounded-full border border-white/10 w-fit"
+        className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-all group text-[11px] font-bold uppercase tracking-widest bg-card hover:bg-muted/60 px-4 py-2.5 rounded-full border border-border w-fit cursor-pointer"
       >
         <ChevronLeft
           size={16}
@@ -35,26 +35,26 @@ export default function MessageDetail({
         Back to Inbox
       </button>
 
-      <div className="bg-slate-900/60 backdrop-blur-2xl border border-white/10 rounded-3xl p-6 sm:p-8 md:p-10 shadow-2xl relative overflow-hidden">
+      <div className="bg-card border border-border rounded-3xl p-6 sm:p-8 md:p-10 shadow-sm relative overflow-hidden">
         {/* Dekorasi Visual */}
-        <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/10 rounded-full blur-[80px] pointer-events-none" />
+        <div className="absolute top-0 right-0 w-64 h-64 bg-primary/10 rounded-full blur-[80px] pointer-events-none" />
 
         {/* Header Pesan */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-white/5 pb-8 mb-8 gap-6 relative z-10">
+        <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-border pb-8 mb-8 gap-6 relative z-10">
           <div className="flex items-center gap-5">
             {/* Avatar Inisial */}
-            <div className="w-14 h-14 rounded-3xl bg-gradient-to-br from-blue-500/20 to-purple-500/20 border border-white/10 flex items-center justify-center text-white font-black text-2xl shadow-inner">
+            <div className="w-14 h-14 rounded-3xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary font-black text-2xl">
               {selectedMessage.name.charAt(0).toUpperCase()}
             </div>
             <div>
-              <h2 className="text-2xl font-black text-white tracking-tight mb-1">
+              <h2 className="text-2xl font-black text-foreground tracking-tight mb-1">
                 {selectedMessage.name}
               </h2>
               <div className="flex items-center gap-2 text-sm">
-                <Mail size={14} className="text-blue-400" />
+                <Mail size={14} className="text-primary" />
                 <a
                   href={`mailto:${selectedMessage.email}`}
-                  className="text-blue-400 hover:text-blue-300 transition-colors font-medium"
+                  className="text-primary hover:underline transition-colors font-medium"
                 >
                   {selectedMessage.email}
                 </a>
@@ -64,7 +64,7 @@ export default function MessageDetail({
 
           {/* Waktu Pesan */}
           <div className="flex shrink-0 items-center md:justify-end">
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-white/5 border border-white/10 text-slate-400 text-xs font-mono">
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-muted/50 border border-border text-muted-foreground text-xs font-mono">
               <Calendar size={14} />
               {new Date(selectedMessage.created_at).toLocaleString("id-ID", {
                 month: "long",
@@ -83,16 +83,16 @@ export default function MessageDetail({
             <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-4 ml-2">
               Subject
             </p>
-            <div className="bg-black/20 p-6 rounded-[2rem] border border-white/5 text-slate-100 leading-relaxed min-h-[72px] whitespace-pre-wrap text-[15px] shadow-inner font-semibold">
+            <div className="bg-muted/40 p-6 rounded-2xl border border-border text-foreground leading-relaxed min-h-[72px] whitespace-pre-wrap text-[15px] font-semibold">
               {selectedMessage.subject || "-"}
             </div>
           </div>
 
           <div>
-            <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-4 ml-2">
+            <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest mb-4 ml-2">
               Message Content
             </p>
-            <div className="bg-black/20 p-8 rounded-[2rem] border border-white/5 text-slate-300 leading-relaxed min-h-[160px] whitespace-pre-wrap text-[15px] shadow-inner font-medium">
+            <div className="bg-muted/40 p-8 rounded-2xl border border-border text-foreground/90 leading-relaxed min-h-[160px] whitespace-pre-wrap text-[15px] font-medium">
               {selectedMessage.message}
             </div>
           </div>

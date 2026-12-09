@@ -1,147 +1,432 @@
-import React, { useState, useEffect } from "react";
-import { motion } from "motion/react";
-import {
-  Zap,
-  ExternalLink,
-  Linkedin,
-  Instagram,
-  Youtube,
-  Github,
-  Mail,
-} from "lucide-react";
-import { InteractiveGrid, TextReveal } from "../ui";
-import { AIRobot } from "../Visuals";
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import { motion, AnimatePresence } from "motion/react";
+import { ArrowDown } from "lucide-react";
+import { useLenis } from "lenis/react";
+import { InteractiveGrid } from "../ui";
+import { AssetImage } from "../ui/creative-ledger/AssetImage";
 import { SectionProps } from "../../types";
-import { siteSettingsApi } from "../../lib/api/siteSettings";
-import { SiteSettings, DEFAULT_SITE_SETTINGS } from "../../types/siteSettings";
+import { cn } from "../../lib/utils";
+import { useSiteSettings } from "../../hooks/useSiteSettings";
+import { DEFAULT_LANDING_CONTENT, Bilingual } from "../../types/siteSettings";
 
 interface HeroProps extends SectionProps {
   lang?: "en" | "id";
+  mode?: "analyst" | "creator";
+  setMode?: (mode: "analyst" | "creator") => void;
 }
 
-export function Hero({ isDark, t, lang = "en" }: HeroProps) {
-  const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+const pick = (value: Bilingual, fallback: Bilingual, lang: "en" | "id") =>
+  value[lang]?.trim() || fallback[lang];
 
+export function Hero({
+  isDark,
+  lang = "id",
+  mode = "analyst",
+  setMode,
+}: HeroProps) {
+  const { landing_content } = useSiteSettings();
+  const hero = landing_content.hero;
+  const d = DEFAULT_LANDING_CONTENT.hero;
+  const introText = pick(hero.intro, d.intro, lang);
+  const presentsText = pick(hero.presents, d.presents, lang);
+  const modeFatLabel = pick(hero.mode_fat_label, d.mode_fat_label, lang);
+  const modeSeniLabel = pick(hero.mode_seni_label, d.mode_seni_label, lang);
+  const scrollHint = pick(hero.scroll_hint, d.scroll_hint, lang);
+  const backdropUrl = hero.backdrop_url?.trim() || d.backdrop_url;
+  const words = introText.split(/\s+/).filter(Boolean);
+
+  const portfolioWord = pick(hero.title, d.title, lang).toUpperCase();
+  const portfolioLetters = portfolioWord.split("");
+  // Steps:
+  // 0..(words-1): Greeting words fade in one by one
+  // shrinkStep: Greeting shrinks directly into its final Row 1 slot
+  // 6..(5 + letters.length): "PORTOFOLIO" fades in letter by letter
+  // 6 + letters.length: "|" divider fades in
+  // 7 + letters.length: "Mode FAT" slides in from right to left
+  // 8 + letters.length: "Mode Seni" slides in from left to right
+  // 9 + letters.length (maxStep): Floating Scroll Down button appears
+  const shrinkStep = Math.max(1, words.length);
+  const dividerStep = shrinkStep + portfolioLetters.length + 1;
+  const modeFatStep = shrinkStep + portfolioLetters.length + 2;
+  const modeSeniStep = shrinkStep + portfolioLetters.length + 3;
+  const maxStep = shrinkStep + portfolioLetters.length + 4;
+
+  const [step, setStep] = useState<number>(() => {
+    if (typeof window !== "undefined") {
+      if (
+        window.scrollY > 40 ||
+        (window.location.hash && window.location.hash !== "#hero")
+      ) {
+        return maxStep;
+      }
+    }
+    return 0;
+  });
+  const [kickerIndex, setKickerIndex] = useState<0 | 1>(0);
+  const scrollAccumRef = useRef<number>(0);
+  const lastStepTimeRef = useRef<number>(0);
+  const touchStartYRef = useRef<number | null>(null);
+  const lenis = useLenis();
+
+  // Safety check in case browser restores scroll position asynchronously after mount
   useEffect(() => {
-    siteSettingsApi.get().then(setSettings);
-  }, []);
+    const syncRestoredScroll = () => {
+      if (window.scrollY > 40 && step < maxStep) {
+        setStep(maxStep);
+      }
+    };
+    const timer = window.setTimeout(syncRestoredScroll, 80);
+    window.addEventListener("scroll", syncRestoredScroll, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("scroll", syncRestoredScroll);
+    };
+  }, [step, maxStep]);
 
-  const displayName = settings.full_name || "MUHAMMAD IZZUL ISLAM";
-  const displayBadge = settings.availability_badge_text || t.badge;
-  const displayDesc = lang === "id"
-    ? settings.bio_id || t.heroDesc
-    : settings.bio_en || t.heroDesc;
+  const advanceStep = useCallback(
+    (delta = 999) => {
+      const now = Date.now();
+      const isBeforePortfolio = step === shrinkStep;
+      const isAfterPortfolio = step === dividerStep - 1;
+      const isLetterPhase = step > shrinkStep && step < dividerStep - 1;
+
+      const threshold =
+        isBeforePortfolio || isAfterPortfolio
+          ? 560
+          : isLetterPhase
+            ? 65
+            : 380;
+      const cooldown = isLetterPhase ? 75 : 240;
+
+      scrollAccumRef.current += delta;
+      if (scrollAccumRef.current < threshold) return;
+      if (now - lastStepTimeRef.current < cooldown) return;
+
+      scrollAccumRef.current = 0;
+      lastStepTimeRef.current = now;
+      setStep((prev) => (prev < maxStep ? prev + 1 : prev));
+    },
+    [step, shrinkStep, dividerStep, maxStep],
+  );
+
+  // Alternate Row 1 text every 3.5s once greeting has shrunk
+  useEffect(() => {
+    if (step < shrinkStep) return;
+    const timer = window.setInterval(() => {
+      setKickerIndex((prev) => (prev === 0 ? 1 : 0));
+    }, 3500);
+    return () => window.clearInterval(timer);
+  }, [step, shrinkStep]);
+
+  // Lock page scroll completely while Hero sequence hasn't reached maxStep
+  // Prevents trackpad sub-pixel inertia (0 < deltaY <= 2) from leaking to Lenis/native scroll
+  useEffect(() => {
+    if (step >= maxStep) {
+      document.documentElement.style.overflow = "";
+      document.body.style.overflow = "";
+      return;
+    }
+
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.deltaY > 0) {
+        advanceStep(e.deltaY);
+      }
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches[0]) {
+        touchStartYRef.current = e.touches[0].clientY;
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (touchStartYRef.current === null || !e.touches[0]) return;
+      const diff = touchStartYRef.current - e.touches[0].clientY;
+      if (diff > 2) {
+        touchStartYRef.current = e.touches[0].clientY;
+        advanceStep(diff * 2.2);
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "ArrowDown" || e.key === "PageDown" || e.key === " ") {
+        e.preventDefault();
+        advanceStep(999);
+      }
+    };
+
+    const handleHashChange = () => {
+      setStep(maxStep);
+    };
+
+    window.addEventListener("wheel", handleWheel, {
+      passive: false,
+      capture: true,
+    });
+    window.addEventListener("touchstart", handleTouchStart, { passive: true });
+    window.addEventListener("touchmove", handleTouchMove, {
+      passive: false,
+      capture: true,
+    });
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("hashchange", handleHashChange);
+
+    return () => {
+      document.documentElement.style.overflow = "";
+      document.body.style.overflow = "";
+      window.removeEventListener("wheel", handleWheel, { capture: true });
+      window.removeEventListener("touchstart", handleTouchStart);
+      window.removeEventListener("touchmove", handleTouchMove, {
+        capture: true,
+      });
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("hashchange", handleHashChange);
+    };
+  }, [step, maxStep, advanceStep]);
+
+  const visibleWordCount = Math.min(step + 1, words.length);
+  const isShrunk = step >= shrinkStep;
+  const visibleLetterCount = Math.max(0, step - shrinkStep);
+  const showPortfolio = visibleLetterCount > 0;
+  const showDivider = step >= dividerStep;
+  const showModeFat = step >= modeFatStep;
+  const showModeSeni = step >= modeSeniStep;
+  const showScrollBtn = step >= maxStep;
 
   return (
     <section
       id="hero"
-      className="pt-24 sm:pt-32 pb-12 sm:pb-20 px-6 sm:px-10 md:px-20 min-h-[90vh] flex items-center justify-center overflow-hidden relative"
+      onClick={() => {
+        if (step < maxStep) advanceStep(999);
+      }}
+      className="sticky top-0 z-0 h-screen min-h-[640px] flex flex-col justify-between items-center overflow-hidden bg-background pt-20 pb-12 px-4 sm:px-6 select-none"
     >
+      {/* Interactive Cursor Grid */}
       <InteractiveGrid isDark={isDark} />
-      <div className="max-w-7xl mx-auto flex flex-col lg:flex-row items-center justify-between gap-10 lg:gap-12 w-full">
-        <motion.div
-          initial={{ opacity: 0, x: -50 }}
-          whileInView={{ opacity: 1, x: 0 }}
-          viewport={{ once: false }}
-          className="flex-1 text-center lg:text-left z-10 w-full"
-        >
-          <div
-            className={`inline-flex items-center gap-2 border px-4 py-1.5 rounded-full text-[10px] sm:text-xs font-bold mb-6 tracking-widest uppercase shadow-xl ${isDark ? "bg-blue-500/10 border-blue-500/20 text-blue-400" : "bg-blue-50 border-blue-100 text-blue-600"}`}
+
+      {/* Frozen Full-Bleed Backdrop (anchored bottom so any crop happens at the top) */}
+      <div className="pointer-events-none absolute inset-0 z-[2] overflow-hidden">
+        <AssetImage
+          src={backdropUrl}
+          alt=""
+          className="w-full h-full object-cover object-bottom opacity-75 dark:opacity-55"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-background/55 via-background/25 to-background/80" />
+      </div>
+
+      {/* Top Spacer */}
+      <div className="h-1" />
+
+      {/* Center Stage with pre-allocated slots & equal vertical spacing */}
+      <div className="max-w-7xl mx-auto text-center relative z-10 flex flex-col items-center justify-center gap-6 sm:gap-8 w-full -mt-6 sm:-mt-10">
+        {/* Row 1: Greeting -> continuously shrinks directly into its final slot */}
+        <div className="h-12 sm:h-16 flex items-center justify-center w-full">
+          <motion.div
+            animate={{
+              y: isShrunk ? 0 : 108,
+              scale: isShrunk ? 0.34 : 1,
+            }}
+            transition={{ duration: 1.85, ease: [0.42, 0, 0.2, 1] }}
+            style={{ transformOrigin: "center center" }}
+            className="flex items-center justify-center w-full"
           >
-            <Zap size={14} /> {displayBadge}
-          </div>
+            {!isShrunk ? (
+              <p className="font-display font-light leading-none whitespace-nowrap text-[clamp(1.35rem,4.4vw,4.25rem)] tracking-tight text-foreground">
+                {words.map((word, idx) => {
+                  const isVisible = idx < visibleWordCount;
+                  return (
+                    <motion.span
+                      key={`${lang}-word-${idx}`}
+                      initial={{
+                        opacity: idx === 0 ? 1 : 0,
+                        y: idx === 0 ? 0 : 12,
+                      }}
+                      animate={{
+                        opacity: isVisible ? 1 : 0,
+                        y: isVisible ? 0 : 12,
+                      }}
+                      transition={{ duration: 0.7, ease: "easeOut" }}
+                      className="inline-block font-light"
+                    >
+                      {word}
+                      {idx < words.length - 1 ? "\u00A0" : ""}
+                    </motion.span>
+                  );
+                })}
+              </p>
+            ) : (
+              <AnimatePresence mode="wait">
+                {kickerIndex === 1 ? (
+                  <motion.p
+                    key="kicker-presents"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.65, ease: "easeOut" }}
+                    className="font-display font-light leading-none whitespace-nowrap text-[clamp(1.35rem,4.4vw,4.25rem)] tracking-tight text-muted-foreground"
+                  >
+                    {presentsText}
+                  </motion.p>
+                ) : (
+                  <motion.p
+                    key="kicker-greeting-static"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.65, ease: "easeOut" }}
+                    className="font-display font-light leading-none whitespace-nowrap text-[clamp(1.35rem,4.4vw,4.25rem)] tracking-tight text-muted-foreground"
+                  >
+                    {introText}
+                  </motion.p>
+                )}
+              </AnimatePresence>
+            )}
+          </motion.div>
+        </div>
+
+        {/* Row 2: Giant "PORTOFOLIO" (scroll-triggered letter-by-letter blur + fade-in) */}
+        <div className="h-24 sm:h-32 md:h-40 flex items-center justify-center w-full">
           <h1
-            className={`text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-extrabold leading-[1.1] mb-6 tracking-tight ${isDark ? "text-white drop-shadow-2xl" : "text-slate-900"}`}
+            aria-label={portfolioWord}
+            className={cn(
+              "font-display text-6xl sm:text-8xl md:text-[7.5rem] lg:text-[9.25rem] font-extrabold tracking-tight leading-none text-foreground uppercase",
+              !showPortfolio && "opacity-0",
+            )}
           >
-            <TextReveal delay={0.2} className="uppercase block justify-center lg:justify-start">
-              {displayName}
-            </TextReveal>
+            {portfolioLetters.map((letter, idx) => {
+              const isVisible = idx < visibleLetterCount;
+              return (
+                <motion.span
+                  key={`${lang}-letter-${idx}`}
+                  initial={{ opacity: 0, y: 16, filter: "blur(12px)" }}
+                  animate={{
+                    opacity: isVisible ? 1 : 0,
+                    y: isVisible ? 0 : 16,
+                    filter: isVisible ? "blur(0px)" : "blur(12px)",
+                  }}
+                  transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
+                  className="inline-block"
+                >
+                  {letter}
+                </motion.span>
+              );
+            })}
           </h1>
-          <p
-            className={`text-sm sm:text-base md:text-lg lg:text-xl mb-8 font-light leading-relaxed max-w-2xl mx-auto lg:mx-0 ${isDark ? "text-slate-400" : "text-slate-600"}`}
-          >
-            {displayDesc}
-          </p>
-          <div className="flex flex-col sm:flex-row gap-4 w-full justify-center lg:justify-start items-center">
-            <div className="flex gap-4 w-full sm:w-auto">
-              {/*
-                PERBAIKAN: href="#" diganti dengan path ke file CV.
-                Letakkan file CV Anda di folder public/ dengan nama
-                "CV-Muhammad-Izzul-Islam.pdf" agar link ini berfungsi.
-                download="..." = nama file saat user menyimpannya.
-              */}
-              <a
-                href={settings.resume_url || "/CV-Muhammad-Izzul-Islam.pdf"}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={`Lihat CV ${displayName} dalam format PDF`}
-                className={`font-bold px-4 sm:px-8 py-3.5 sm:py-4 rounded-xl flex items-center justify-center gap-2 transition-colors group shadow-xl text-xs sm:text-base flex-1 sm:flex-none ${isDark ? "bg-white text-black hover:bg-slate-200" : "bg-slate-900 text-white hover:bg-black"}`}
-              >
-                {t.downloadBtn}{" "}
-                <ExternalLink
-                  size={18}
-                  className="group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform"
-                />
-              </a>
+        </div>
 
-              {/* Hire Me Button - Mobile Only */}
-              <a
-                href="#contact"
-                className={`font-bold px-4 sm:px-8 py-3.5 sm:py-4 rounded-xl flex items-center justify-center gap-2 transition-colors group shadow-xl text-xs sm:text-base flex-1 sm:flex-none bg-blue-600 hover:bg-blue-700 text-white md:hidden`}
-              >
-                <Mail size={18} />
-                <span>{t.contactBtn}</span>
-              </a>
+        {/* Row 3: "|" divider -> "Mode FAT" (right-to-left) -> "Mode Seni" (left-to-right) */}
+        <div className="h-12 sm:h-16 flex items-center justify-center w-full">
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-4 font-display font-light text-[clamp(0.85rem,1.5vw,1.45rem)] tracking-tight w-full max-w-md">
+            <div className="flex justify-end">
+              {showModeFat && (
+                <motion.button
+                  type="button"
+                  initial={{ opacity: 0, x: 26 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMode?.("analyst");
+                  }}
+                  className={cn(
+                    "bg-transparent border-0 p-0 transition-colors cursor-pointer whitespace-nowrap",
+                    mode === "analyst"
+                      ? "text-foreground font-bold"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {modeFatLabel}
+                </motion.button>
+              )}
             </div>
 
-            <div className="flex gap-3 sm:gap-4 w-full justify-between sm:justify-start sm:w-auto max-sm:px-2">
-              <a
-                href={settings.linkedin_url || "https://linkedin.com/in/mizzulislam"}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={`Kunjungi profil LinkedIn ${displayName}`}
-                className={`w-14 h-14 sm:w-14 sm:h-14 rounded-xl border flex items-center justify-center transition-colors shadow-sm ${isDark ? "border-white/10 hover:bg-white/5" : "border-slate-200 hover:bg-slate-100"}`}
-              >
-                <Linkedin size={22} className="text-blue-500" />
-              </a>
-              <a
-                href={settings.instagram_url || "https://www.instagram.com/m.izulislm/"}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={`Kunjungi profil Instagram ${displayName}`}
-                className={`w-14 h-14 sm:w-14 sm:h-14 rounded-xl border flex items-center justify-center transition-colors shadow-sm ${isDark ? "border-white/10 hover:bg-white/5" : "border-slate-200 hover:bg-slate-100"}`}
-              >
-                <Instagram size={22} className="text-blue-500" />
-              </a>
-              <a
-                href="https://www.youtube.com/@izzulzul8749"
-                target="_blank"
-                rel="noreferrer"
-                aria-label={`Kunjungi channel YouTube ${displayName}`}
-                className={`w-14 h-14 sm:w-14 sm:h-14 rounded-xl border flex items-center justify-center transition-colors shadow-sm ${isDark ? "border-white/10 hover:bg-white/5" : "border-slate-200 hover:bg-slate-100"}`}
-              >
-                <Youtube size={22} className="text-blue-500" />
-              </a>
-              <a
-                href={settings.github_url || "https://github.com/mizzulislam"}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={`Kunjungi profil GitHub ${displayName}`}
-                className={`w-14 h-14 sm:w-14 sm:h-14 rounded-xl border flex items-center justify-center transition-colors shadow-sm ${isDark ? "border-white/10 hover:bg-white/5" : "border-slate-200 hover:bg-slate-100"}`}
-              >
-                <Github size={22} className="text-blue-500" />
-              </a>
+            <div className="flex justify-center">
+              {showDivider && (
+                <motion.span
+                  initial={{ opacity: 0, scaleY: 0.4 }}
+                  animate={{ opacity: 1, scaleY: 1 }}
+                  transition={{ duration: 0.55, ease: "easeOut" }}
+                  className="text-muted-foreground/60 select-none"
+                >
+                  |
+                </motion.span>
+              )}
+            </div>
+
+            <div className="flex justify-start">
+              {showModeSeni && (
+                <motion.button
+                  type="button"
+                  initial={{ opacity: 0, x: -26 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMode?.("creator");
+                  }}
+                  className={cn(
+                    "bg-transparent border-0 p-0 transition-colors cursor-pointer whitespace-nowrap",
+                    mode === "creator"
+                      ? "text-foreground font-bold"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {modeSeniLabel}
+                </motion.button>
+              )}
             </div>
           </div>
-        </motion.div>
-        <motion.div
-          initial={{ opacity: 0, scale: 0.5 }}
-          whileInView={{ opacity: 1, scale: 1 }}
-          viewport={{ once: false }}
-          className="flex-1 flex justify-center relative w-full overflow-visible transition-transform duration-500"
-        >
-          <AIRobot isDark={isDark} />
-        </motion.div>
+        </div>
+      </div>
+
+      {/* Bottom Slot: Scroll hint before final step, Floating Scroll Down Button at final step */}
+      <div className="relative z-10 h-11 flex items-center justify-center">
+        {!showScrollBtn ? (
+          <motion.span
+            animate={{ opacity: [0.4, 0.85, 0.4] }}
+            transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
+            className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground"
+          >
+            {scrollHint}
+          </motion.span>
+        ) : (
+          <motion.a
+            href="#mode-showcase"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              const targetY = window.innerHeight;
+              if (lenis) {
+                lenis.scrollTo(targetY, {
+                  duration: 1.9,
+                  easing: (t) =>
+                    t < 0.4
+                      ? 0.25 * Math.pow(t / 0.4, 2.5)
+                      : 0.25 + 0.75 * (1 - Math.pow(1 - (t - 0.4) / 0.6, 2.4)),
+                });
+              } else {
+                window.scrollTo({ top: targetY, behavior: "smooth" });
+              }
+            }}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: [0, -5, 0] }}
+            transition={{
+              opacity: { duration: 0.7 },
+              y: { duration: 2.2, repeat: Infinity, ease: "easeInOut" },
+            }}
+            aria-label="Scroll to Section 2"
+            className="inline-flex items-center justify-center size-11 rounded-full border border-border/80 bg-card/90 hover:bg-primary hover:text-primary-foreground hover:border-primary text-foreground backdrop-blur-sm shadow-lg transition-colors"
+          >
+            <ArrowDown className="size-4" />
+          </motion.a>
+        )}
       </div>
     </section>
   );

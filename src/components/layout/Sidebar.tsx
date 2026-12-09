@@ -55,7 +55,17 @@ export function Sidebar({
                 <a
                   key={idx}
                   href={`#${navEnKeys[idx]}`}
-                  onClick={() => setIsMenuOpen(false)}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setIsMenuOpen(false);
+                    const targetId = navEnKeys[idx];
+                    const el = document.getElementById(targetId);
+                    if (el) {
+                      const top = window.scrollY + el.getBoundingClientRect().top;
+                      window.scrollTo({ top, behavior: "smooth" });
+                      window.history.replaceState(null, "", `#${targetId}`);
+                    }
+                  }}
                   className={`text-base font-bold tracking-widest transition-colors ${isDark ? "text-slate-400 hover:text-white" : "text-slate-500 hover:text-slate-900"}`}
                 >
                   {item}

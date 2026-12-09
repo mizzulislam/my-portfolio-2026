@@ -1,10 +1,14 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence, MotionValue, useTransform } from "motion/react";
-import { Cpu, User, Layers, Terminal, Rocket } from "lucide-react";
+import { Cpu, User, Layers, Terminal, Rocket, Scale, Sparkles } from "lucide-react";
 import { SectionHeader, UFOScanner, SkillLogoBox, TechnicalCarousel } from "../ui";
 import { Translation, Skill, SoftSkillDB, HardSkillDB } from "../../types";
 import { supabase } from "../../lib/supabase";
 import { getSafeImageUrl } from "../../lib/imageHelper";
+import { Badge } from "../ui/badge";
+import { GuitarStringDivider } from "../ui/creative-ledger/GuitarStringDivider";
+import { cn } from "../../lib/utils";
+import { Tooltip } from "../ui/Tooltip";
 
 interface SkillsProps {
   isDark: boolean;
@@ -106,7 +110,7 @@ export function Skills({
       onTouchMove={handleGlobalMouseMove}
       onMouseEnter={() => setIsSkillsHovering(true)}
       onMouseLeave={() => setIsSkillsHovering(false)}
-      className={`py-12 sm:py-24 transition-colors relative overflow-hidden ${isDark ? "bg-slate-950/50" : "bg-white"}`}
+      className="py-16 sm:py-24 transition-colors relative overflow-hidden bg-background"
     >
       <AnimatePresence>
         {isTechnicalScannerActive && (
@@ -128,37 +132,87 @@ export function Skills({
           isDark={isDark}
         />
 
+        {/* Balance Sheet Summary Dock: Debit (Analytical & FAT) vs Credit (Creative & Visual) */}
+        <div className="mb-10 rounded-3xl border border-border/80 bg-card/90 backdrop-blur-sm p-4 sm:p-5 shadow-sm text-left">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-3 border-b border-border/60">
+            <div className="flex items-center gap-2.5">
+              <span className="size-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                <Scale className="size-4" />
+              </span>
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Balance Sheet Dock
+                </p>
+                <p className="text-xs sm:text-sm font-bold text-foreground">
+                  Analytical Precision & Creative Craft
+                </p>
+              </div>
+            </div>
+            <Badge variant="success" className="self-start md:self-auto tabular-nums">
+              LEDGER BALANCED
+            </Badge>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3">
+            <div className="rounded-2xl border border-border/70 bg-muted/30 px-4 py-3 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-primary">
+                  DEBIT // Analytical & FAT
+                </p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Accounting, Tax Compliance, Audit & Financial Tools
+                </p>
+              </div>
+              <span className="text-lg font-extrabold text-foreground tabular-nums shrink-0">
+                {String(hardSkills.length + techTools.length).padStart(2, "0")}
+              </span>
+            </div>
+
+            <div className="rounded-2xl border border-border/70 bg-sage-soft/50 px-4 py-3 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-sage flex items-center gap-1">
+                  <Sparkles className="size-3" />
+                  <span>CREDIT // Creative & Polymath</span>
+                </p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Visual Storytelling, Leadership & Interdisciplinary Soft Skills
+                </p>
+              </div>
+              <span className="text-lg font-extrabold text-foreground tabular-nums shrink-0">
+                {String(softSkills.length).padStart(2, "0")}
+              </span>
+            </div>
+          </div>
+        </div>
+
         {loading ? (
           <div className="flex justify-center py-20">
-            <div className="w-10 h-10 border-4 border-blue-500/20 border-t-blue-500 rounded-full animate-spin" />
+            <div className="w-10 h-10 border-4 border-primary/20 border-t-primary rounded-full animate-spin" />
           </div>
         ) : (
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8 text-left items-stretch">
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 text-left items-stretch">
             {/* ── Soft Skills Card ── */}
             <motion.div
-              initial={{ opacity: 0, y: 30 }}
+              initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
-              whileHover={{
-                scale: 1.02,
-                boxShadow: isDark
-                  ? "0 0 30px rgba(59, 130, 246, 0.15)"
-                  : "0 15px 40px rgba(0,0,0,0.1)",
-              }}
-              viewport={{ once: false }}
-              className={`p-8 rounded-[2.5rem] border flex flex-col shadow-xl backdrop-blur-sm h-full ${isDark ? "bg-slate-900/50 border-white/10" : "bg-white border-slate-200"}`}
+              viewport={{ once: true, amount: 0.2 }}
+              className="p-7 rounded-3xl border border-border/80 bg-card/95 flex flex-col shadow-sm hover:shadow-lg hover:border-primary/40 transition-all backdrop-blur-sm h-full"
             >
-              <div className="h-12 flex items-center gap-3 text-indigo-500 mb-6 shrink-0">
-                <User size={24} />
-                <h3
-                  className={`text-xl font-bold ${isDark ? "text-white" : "text-slate-900"}`}
-                >
-                  Soft Skills
-                </h3>
+              <div className="h-10 flex items-center justify-between gap-3 mb-5 shrink-0">
+                <div className="flex items-center gap-2.5 text-primary">
+                  <User size={20} />
+                  <h3 className="font-display text-lg font-bold text-foreground">
+                    Soft Skills
+                  </h3>
+                </div>
+                <Badge variant="secondary" className="tabular-nums">
+                  {String(softSkills.length).padStart(2, "0")}
+                </Badge>
               </div>
               <div className="flex-grow -mt-1">
-                <div className="grid grid-cols-2 gap-y-10 gap-x-6">
+                <div className="grid grid-cols-2 gap-y-8 gap-x-5">
                   {softSkills.map((skill: any, idx: number) => (
-                    <div key={idx} className={idx % 2 === 0 ? "-ml-2.5" : ""}>
+                    <div key={idx} className={idx % 2 === 0 ? "-ml-2" : ""}>
                       <SkillLogoBox skill={skill} isDark={isDark} type="soft" />
                     </div>
                   ))}
@@ -168,42 +222,30 @@ export function Skills({
 
             {/* ── Hard Skills Card ── */}
             <motion.div
-              initial={{ opacity: 0, y: 30 }}
+              initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
-              whileHover={{
-                scale: 1.02,
-                boxShadow: isDark
-                  ? "0 0 30px rgba(59, 130, 246, 0.15)"
-                  : "0 15px 40px rgba(0,0,0,0.1)",
-              }}
-              viewport={{ once: false }}
-              transition={{ delay: 0.1 }}
-              className={`p-8 rounded-[2.5rem] border flex flex-col items-start shadow-xl backdrop-blur-sm h-full ${isDark ? "bg-slate-900/50 border-white/10" : "bg-white border-slate-200"}`}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ delay: 0.06 }}
+              className="p-7 rounded-3xl border border-border/80 bg-card/95 flex flex-col items-start shadow-sm hover:shadow-lg hover:border-primary/40 transition-all backdrop-blur-sm h-full"
             >
-              <div className="h-12 flex items-center gap-3 text-blue-500 mb-6 shrink-0">
-                <Layers size={24} />
-                <h3
-                  className={`text-xl font-bold ${isDark ? "text-white" : "text-slate-900"}`}
-                >
-                  Hard Skills
-                </h3>
+              <div className="h-10 w-full flex items-center justify-between gap-3 mb-5 shrink-0">
+                <div className="flex items-center gap-2.5 text-primary">
+                  <Layers size={20} />
+                  <h3 className="font-display text-lg font-bold text-foreground">
+                    Hard Skills
+                  </h3>
+                </div>
+                <Badge variant="info" className="tabular-nums">
+                  {String(hardSkills.length).padStart(2, "0")}
+                </Badge>
               </div>
               <div className="w-full flex-grow">
-                <div className="flex flex-wrap justify-start items-start gap-3 sm:gap-4">
+                <div className="flex flex-wrap justify-start items-start gap-2.5">
                   {hardSkills.map((skill: any, idx: number) => (
                     <motion.span
                       key={idx}
-                      whileHover={{
-                        scale: 1.05,
-                        backgroundColor: isDark
-                          ? "rgba(59, 130, 246, 0.2)"
-                          : "rgba(59, 130, 246, 0.1)",
-                      }}
-                      className={`px-4 py-2 md:px-3 md:py-1.5 lg:px-5 lg:py-2.5 rounded-full text-[10px] md:text-[0.7rem] lg:text-xs font-bold border transition-colors cursor-default ${
-                        isDark
-                          ? "bg-white/5 border-white/10 text-slate-300 hover:text-blue-400 hover:border-blue-500/50"
-                          : "bg-slate-100 border-slate-200 text-slate-700 hover:text-blue-600 hover:border-blue-400"
-                      }`}
+                      whileHover={{ scale: 1.04 }}
+                      className="px-3.5 py-2 rounded-xl text-xs font-semibold border border-border/80 bg-muted/35 text-foreground hover:text-primary hover:border-primary/40 hover:bg-primary/5 transition-colors cursor-default"
                     >
                       {skill.name}
                     </motion.span>
@@ -214,55 +256,55 @@ export function Skills({
 
             {/* ── Technical Skills Card ── */}
             <motion.div
-              initial={{ opacity: 0, y: 30 }}
+              initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
-              whileHover={{
-                scale: 1.02,
-                boxShadow: isDark
-                  ? "0 0 30px rgba(59, 130, 246, 0.15)"
-                  : "0 15px 40px rgba(0,0,0,0.1)",
-              }}
-              viewport={{ once: false }}
-              transition={{ delay: 0.2 }}
-              className={`p-8 rounded-[2.5rem] border flex flex-col shadow-xl backdrop-blur-sm h-full md:col-span-2 lg:col-span-1 ${isDark ? "bg-slate-900/50 border-white/10" : "bg-white border-slate-200"}`}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ delay: 0.12 }}
+              className="p-7 rounded-3xl border border-border/80 bg-card/95 flex flex-col shadow-sm hover:shadow-lg hover:border-primary/40 transition-all backdrop-blur-sm h-full md:col-span-2 lg:col-span-1"
             >
-              <div className="h-12 flex items-center gap-3 mb-6 shrink-0">
-                <div className="flex items-center gap-3 text-emerald-500">
-                  <Terminal size={24} />
-                  <h3
-                    className={`text-xl font-bold ${isDark ? "text-white" : "text-slate-900"}`}
-                  >
-                    Technical Skills
+              <div className="h-10 flex items-center justify-between gap-3 mb-5 shrink-0">
+                <div className="flex items-center gap-2.5 text-sage">
+                  <Terminal size={20} />
+                  <h3 className="font-display text-lg font-bold text-foreground">
+                    Technical Tools
                   </h3>
                 </div>
-                <motion.button
-                  whileHover={{ scale: 1.1 }}
-                  whileTap={{ scale: 0.9 }}
-                  onClick={() =>
-                    setIsTechnicalScannerActive(!isTechnicalScannerActive)
-                  }
-                  className={`w-10 h-10 rounded-full flex items-center justify-center border transition-all shrink-0 ${
-                    isTechnicalScannerActive
-                      ? "bg-blue-600 border-blue-400 text-white shadow-[0_0_15px_rgba(37,99,235,0.4)]"
-                      : isDark
-                        ? "bg-white/5 border-white/10 text-slate-400"
-                        : "bg-slate-50 border-slate-200 text-slate-500"
-                  }`}
-                  title={
+                <Tooltip
+                  label={
                     isTechnicalScannerActive
                       ? "Deactivate Scanner"
                       : "Activate Scanner"
                   }
+                  side="top"
                 >
-                  <Rocket
-                    size={18}
-                    className={isTechnicalScannerActive ? "animate-pulse" : ""}
-                  />
-                </motion.button>
+                  <motion.button
+                    type="button"
+                    whileHover={{ scale: 1.08 }}
+                    whileTap={{ scale: 0.92 }}
+                    onClick={() =>
+                      setIsTechnicalScannerActive(!isTechnicalScannerActive)
+                    }
+                    className={cn(
+                      "size-9 rounded-xl flex items-center justify-center border transition-all shrink-0 cursor-pointer",
+                      isTechnicalScannerActive
+                        ? "bg-primary border-primary text-primary-foreground shadow-sm"
+                        : "bg-muted/40 border-border text-muted-foreground hover:text-foreground",
+                    )}
+                    aria-label={
+                      isTechnicalScannerActive
+                        ? "Deactivate Scanner"
+                        : "Activate Scanner"
+                    }
+                  >
+                    <Rocket
+                      size={16}
+                      className={isTechnicalScannerActive ? "animate-pulse" : ""}
+                    />
+                  </motion.button>
+                </Tooltip>
               </div>
               <div className="flex-grow overflow-hidden">
                 <div className="max-h-[340px] overflow-y-auto pr-2 custom-scrollbar">
-                  {/* Kita asumsikan TechnicalCarousel berisi grid ikon */}
                   <TechnicalCarousel
                     tools={techTools}
                     isDark={isDark}
@@ -274,6 +316,8 @@ export function Skills({
             </motion.div>
           </div>
         )}
+
+        <GuitarStringDivider className="mt-14" />
       </div>
     </section>
   );
