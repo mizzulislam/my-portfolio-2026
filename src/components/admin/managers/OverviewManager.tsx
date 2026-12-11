@@ -13,6 +13,7 @@ import {
   Sliders,
 } from "lucide-react";
 import { supabase } from "@/src/lib/supabase";
+import { downloadCmsBackup } from "@/src/lib/api/cmsMaintenance";
 import { toast } from "sonner";
 import { auditLogger } from "@/src/lib/auditLogger";
 import { PageHeader } from "@/src/components/shared/page-header";
@@ -74,19 +75,8 @@ export default function OverviewManager({
 
   const fetchOverviewData = async () => {
     setIsLoading(true);
-    const startTime = performance.now();
     try {
-      const [
-        { count: projCount },
-        { count: certCount },
-        { count: catCount },
-        { count: expCount },
-        { count: skillCount },
-        { count: msgCount },
-        { count: unreadCount },
-        { count: photoCount },
-        { data: latestMessages },
-      ] = await Promise.all([
+      const results = await Promise.all([
         supabase.from("projects").select("id", { count: "exact", head: true }),
         supabase.from("certifications").select("id", { count: "exact", head: true }),
         supabase.from("cert_categories").select("id", { count: "exact", head: true }),
@@ -105,8 +95,10 @@ export default function OverviewManager({
           .limit(4),
       ]);
 
-      const latency = Math.round(performance.now() - startTime);
-      window.dispatchEvent(new CustomEvent("cms:db-ping", { detail: latency }));
+      const failure = results.find((result) => result.error);
+      if (failure) throw failure.error;
+      const [projCount, certCount, catCount, expCount, skillCount, msgCount, unreadCount, photoCount] = results.map((result) => result.count);
+      const latestMessages = results[8].data;
 
       setStats({
         projectsCount: projCount || 0,
@@ -131,56 +123,14 @@ export default function OverviewManager({
     fetchOverviewData();
   }, []);
 
-  const handleExportBackup = async () => {
+  const handleExportBackup = async (scope: "content" | "inbox" = "content") => {
     setIsExporting(true);
     try {
-      const [projects, certs, categories, experiences, skills, photos, messages] =
-        await Promise.all([
-          supabase.from("projects").select("*").limit(500),
-          supabase.from("certifications").select("*").limit(500),
-          supabase.from("cert_categories").select("*").limit(100),
-          supabase.from("experience").select("*").limit(200),
-          supabase.from("skills").select("*").limit(200),
-          supabase.from("about_photos").select("*").limit(100),
-          supabase.from("messages").select("*").limit(500),
-        ]);
-
-      const backupData = {
-        exportedAt: new Date().toISOString(),
-        site: "Portfolio Muhamad Izzul Islam",
-        author: userEmail || "Administrator",
-        data: {
-          projects: projects.data || [],
-          certifications: certs.data || [],
-          categories: categories.data || [],
-          experience: experiences.data || [],
-          skills: skills.data || [],
-          aboutPhotos: photos.data || [],
-          messages: messages.data || [],
-        },
-      };
-
-      const blob = new Blob([JSON.stringify(backupData, null, 2)], {
-        type: "application/json",
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `portfolio-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-
-      auditLogger.log(
-        "Export Backup JSON",
-        "system",
-        "Berhasil mengunduh salinan cadangan database portfolio.",
-      );
-
-      toast.success("Cadangan data portfolio (.json) berhasil diunduh!");
-    } catch {
-      toast.error("Gagal mengekspor data backup.");
+      const { tables, rows } = await downloadCmsBackup(userEmail, scope);
+      auditLogger.log("Export Backup JSON", "system", `Ekspor ${scope} dari ${tables} tabel (${rows} baris).`);
+      toast.success(`Cadangan diunduh. ${tables} tabel dan ${rows} baris.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gagal mengekspor data backup.");
     } finally {
       setIsExporting(false);
     }
@@ -245,16 +195,16 @@ export default function OverviewManager({
           sublabel={`${stats.experienceCount} Karir - ${stats.skillsCount} Tools`}
           icon={Briefcase}
           tone="rose"
-          onClick={() => onNavigate("experience")}
+          onClick={() => onNavigate("experience-work")}
         />
       </div>
 
       {/* Main Grid: Quick Actions & Recent Messages */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-1">
+        <Card className="min-w-0 lg:col-span-1">
           <CardHeader className="border-b border-border/70 px-6 py-4">
-            <CardTitle className="text-base">Aksi Cepat</CardTitle>
-            <CardDescription>
+            <CardTitle className="truncate text-base">Aksi Cepat</CardTitle>
+            <CardDescription className="truncate" title="Pintasan pengelolaan konten dan pencadangan data.">
               Pintasan pengelolaan konten dan pencadangan data.
             </CardDescription>
           </CardHeader>
@@ -291,7 +241,7 @@ export default function OverviewManager({
             >
               <span className="inline-flex items-center gap-2">
                 <Sliders className="size-4 text-primary" />
-                Pengaturan Site & Hero
+                Pengaturan Situs
               </span>
               <ChevronRight className="size-4 text-muted-foreground" />
             </Button>
@@ -309,20 +259,20 @@ export default function OverviewManager({
             </Button>
             <Button
               type="button"
-              onClick={handleExportBackup}
+              onClick={() => void handleExportBackup()}
               loading={isExporting}
               className="mt-2"
             >
               <Download className="size-4" />
-              Export Backup JSON
+              Ekspor Konten JSON
             </Button>
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-2 overflow-hidden flex flex-col">
+        <Card className="min-w-0 lg:col-span-2 overflow-hidden flex flex-col">
           <CardHeader className="border-b border-border/70 px-6 py-4">
-            <CardTitle className="text-base">Pesan Masuk Terbaru</CardTitle>
-            <CardDescription>
+            <CardTitle className="truncate text-base">Pesan Masuk Terbaru</CardTitle>
+            <CardDescription className="truncate" title="Ringkasan 4 pesan terakhir dari formulir kontak.">
               Ringkasan 4 pesan terakhir dari formulir kontak.
             </CardDescription>
           </CardHeader>

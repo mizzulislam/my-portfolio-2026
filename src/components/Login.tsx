@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import React from 'react'
+import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { cmsAdminRoleMessage, hasPortfolioAdminAccess } from '../lib/adminAccess'
 import { motion } from 'motion/react'
 import { Lock, Mail, ChevronRight, LayoutDashboard, AlertCircle } from 'lucide-react'
 
@@ -9,25 +11,43 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const navigate = useNavigate()
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
     setError(null)
-    
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    
-    if (error) {
-      if (error.message.toLowerCase().includes('invalid login credentials')) {
-        setError('Email atau password tidak valid. Pastikan akun terdaftar di Supabase Auth.')
-      } else if (error.message.toLowerCase().includes('email not confirmed')) {
-        setError('Email belum dikonfirmasi. Silakan verifikasi email Anda di Supabase Auth.')
-      } else {
-        setError(error.message)
+
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      })
+
+      if (error) {
+        const message = error.message.toLowerCase()
+        if (error.code === 'invalid_credentials' || message.includes('invalid login credentials')) {
+          setError('Email atau kata sandi keliru.')
+        } else if (error.code === 'email_not_confirmed' || message.includes('email not confirmed')) {
+          setError('Konfirmasi email akun Anda sebelum login.')
+        } else {
+          setError('Login gagal. Silakan coba lagi.')
+        }
+        return
       }
+
+      if (!hasPortfolioAdminAccess(data.user)) {
+        setError(cmsAdminRoleMessage)
+        setPassword('')
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
+        return
+      }
+
+      navigate('/admin', { replace: true })
+    } catch {
+      setError('Layanan login belum bisa dihubungi. Silakan coba lagi.')
+    } finally {
       setLoading(false)
-    } else {
-      window.location.href = '/admin'
     }
   }
 
@@ -53,7 +73,8 @@ export default function Login() {
         </div>
 
         {error && (
-          <motion.div 
+          <motion.div
+            role="alert"
             initial={{ opacity: 0, x: -10 }}
             animate={{ opacity: 1, x: 0 }}
             className="mb-6 p-4 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-300 text-xs font-semibold text-center flex items-center justify-center gap-2"
@@ -65,11 +86,13 @@ export default function Login() {
 
         <form onSubmit={handleLogin} className="space-y-6">
           <div className="space-y-2">
-            <label className="text-xs font-semibold uppercase tracking-wider text-blue-400 ml-2">Email Address</label>
+            <label htmlFor="cms-email" className="text-xs font-semibold uppercase tracking-wider text-blue-400 ml-2">Email Address</label>
             <div className="relative">
               <Mail className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-500" size={18} />
               <input 
+                id="cms-email"
                 type="email"
+                autoComplete="username"
                 required
                 value={email}
                 onChange={e => setEmail(e.target.value)}
@@ -80,11 +103,13 @@ export default function Login() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-xs font-semibold uppercase tracking-wider text-blue-400 ml-2">Encrypted Password</label>
+            <label htmlFor="cms-password" className="text-xs font-semibold uppercase tracking-wider text-blue-400 ml-2">Encrypted Password</label>
             <div className="relative">
               <Lock className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-500" size={18} />
               <input 
+                id="cms-password"
                 type="password"
+                autoComplete="current-password"
                 required
                 value={password}
                 onChange={e => setPassword(e.target.value)}

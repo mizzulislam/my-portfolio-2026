@@ -1,3 +1,8 @@
+import { AdminDraftActions, translateDraftFields } from "../AdminDraftActions";
+import { BilingualInput } from "../AdminBilingualInput";
+import { Button } from "@/src/components/ui/button";
+import { AdminListSearch, matchesListSearch } from "../AdminListControls";
+import { AdminDraftPreview, DraftContentCard } from "../AdminDraftPreview";
 import { useState, useEffect } from "react";
 import React from "react";
 import { motion, AnimatePresence } from "motion/react";
@@ -11,7 +16,7 @@ import {
   MessageSquare, Search, Lightbulb, Clock, ShieldCheck, Save,
 } from "lucide-react";
 import {
-  AdminCard, AdminFieldLabel, AdminInput,
+  AdminCard, AdminEmptyState, AdminFieldLabel, AdminInput,
   AdminBtn, AdminTextArea, ImageUpload, AdminConfirmModal, AdminPageHeader,
 } from "../AdminSharedUI";
 import type { SoftSkillDB, HardSkillDB, TechnicalSkillDB } from "@/src/types/skill";
@@ -20,9 +25,9 @@ import type { SoftSkillDB, HardSkillDB, TechnicalSkillDB } from "@/src/types/ski
 type SkillTab = "soft" | "hard" | "technical";
 
 // ─── Soft Skills Manager ──────────────────────────────
-function SoftSkillsManager() {
-  const { softSkills, setSoftSkills, fetchAllSkills } = useSkills();
-  const [form, setForm] = useState({ name: "" });
+function SoftSkillsManager({ softSkills, setSoftSkills, fetchAllSkills }: ReturnType<typeof useSkills>) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [form, setForm] = useState({ name: "", name_id: "" });
   const [editId, setEditId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmModal, setConfirmModal] = useState<{
@@ -36,7 +41,7 @@ function SoftSkillsManager() {
     if (!form.name.trim()) return toast.error("Nama skill wajib diisi!");
     setIsSubmitting(true);
     try {
-      const name_id = await translateToIndonesian(form.name);
+      const name_id = form.name_id.trim() || await translateToIndonesian(form.name);
       if (editId) {
         await skillsApi.update("soft_skills", editId, { name: form.name, name_id });
         toast.success("Soft skill berhasil diperbarui");
@@ -48,7 +53,7 @@ function SoftSkillsManager() {
         await skillsApi.create("soft_skills", { name: form.name, name_id, order: maxOrder });
         toast.success("Soft skill berhasil ditambahkan");
       }
-      setForm({ name: "" });
+      setForm({ name: "", name_id: "" });
       setEditId(null);
       fetchAllSkills();
     } catch (err) {
@@ -59,7 +64,7 @@ function SoftSkillsManager() {
   };
 
   const handleEdit = (item: SoftSkillDB) => {
-    setForm({ name: item.name });
+    setForm({ name: item.name, name_id: item.name_id ?? "" });
     setEditId(item.id!);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -109,35 +114,23 @@ function SoftSkillsManager() {
     return Tag;
   };
 
+  const query = searchQuery.trim().toLocaleLowerCase();
+  const visibleItems = softSkills.filter((item) => !query || matchesListSearch(query, item.name, item.name_id));
+
   return (
     <div className="space-y-6">
       <AdminCard
         title="Add / Edit Soft Skill"
-        description="Tambahkan atau ubah daftar soft skill yang ditampilkan di portofolio."
-        icon={Brain}
-      >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
-          <div className="col-span-full">
-            <AdminFieldLabel required>Skill Name (EN)</AdminFieldLabel>
-            <AdminInput
-              placeholder="Communication, Critical Thinking..."
-              value={form.name}
-              onChange={(e) => setForm({ name: e.target.value })}
-            />
-          </div>
-        </div>
-        <div className="flex justify-end gap-3 mt-4 pt-4 border-t border-border/70">
-          {editId && (
-            <AdminBtn
-              variant="secondary"
-              onClick={() => {
-                setEditId(null);
-                setForm({ name: "" });
-              }}
-            >
-              <X size={16} /> Batal
-            </AdminBtn>
-          )}
+        compactHeader
+        preview={<AdminDraftPreview fill bilingual>{(lang) => <DraftContentCard title={(lang === "id" && form.name_id) || form.name} subtitle="Soft Skill"><Brain className="size-5 text-primary" /></DraftContentCard>}</AdminDraftPreview>}
+        bilingual
+        defaultLanguage="en"
+        actions={<AdminDraftActions
+            onTranslate={translateDraftFields(form, setForm, [["name_id", "name"]])}
+            onReset={() => { setForm({ name: "", name_id: "" }); setEditId(null); }}
+            disabled={isSubmitting}
+          />}
+        footer={<>
           <AdminBtn onClick={handleSave} disabled={isSubmitting}>
             {isSubmitting ? (
               <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
@@ -146,46 +139,65 @@ function SoftSkillsManager() {
             )}
             Simpan Soft Skill
           </AdminBtn>
+        </>}
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
+          <div className="col-span-full">
+            <BilingualInput
+              id="soft-skill-name"
+              label="Nama Skill"
+              required requiredLanguage="en"
+              value={{ id: form.name_id, en: form.name }}
+              onChange={({ id, en }) => setForm({ name_id: id, name: en })}
+            />
+          </div>
         </div>
+
       </AdminCard>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {softSkills.map((item) => {
-          const Icon = getIcon(item.name);
-          return (
-            <div
-              key={item.id}
-              className="p-4 bg-card border border-border rounded-2xl flex items-center justify-between group hover:border-primary/40 transition-all shadow-xs"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center">
-                  <Icon size={16} className="text-indigo-400" />
-                </div>
-                <div>
-                  <p className="text-sm font-black text-foreground">{item.name}</p>
-                  {item.name_id && (
-                    <p className="text-[10px] text-muted-foreground">{item.name_id}</p>
-                  )}
-                </div>
-              </div>
-              <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                <button
-                  onClick={() => handleEdit(item)}
-                  className="text-muted-foreground hover:text-foreground transition-colors"
+      <AdminCard title={`Daftar Soft Skill (${visibleItems.length})`} compactHeader actions={<AdminListSearch label="Cari Soft Skill" value={searchQuery} onChange={setSearchQuery} className="sm:w-56 sm:flex-none" />}>
+        {visibleItems.length ? (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {visibleItems.map((item) => {
+              const Icon = getIcon(item.name);
+              return (
+                <div
+                  key={item.id}
+                  className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border bg-muted/20 p-3 transition-colors hover:border-primary/30"
                 >
-                  <Edit2 size={15} />
-                </button>
-                <button
-                  onClick={() => handleDelete(item.id!)}
-                  className="text-red-900 hover:text-red-400 transition-colors"
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center">
+                      <Icon size={16} className="text-indigo-400" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-black text-foreground">{item.name}</p>
+                      {item.name_id && (
+                        <p className="text-[10px] text-muted-foreground">{item.name_id}</p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 justify-end gap-1">
+                    <Button type="button" variant="ghost" size="table-action" aria-label={`Edit ${item.name}`}
+                      onClick={() => handleEdit(item)}
+                  className="text-primary hover:bg-primary/10 hover:text-primary"
+                    >
+                      <Edit2 size={15} />
+                    </Button>
+                    <Button type="button" variant="ghost" size="table-action" aria-label={`Hapus ${item.name}`}
+                      onClick={() => handleDelete(item.id!)}
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    >
+                      <Trash2 size={15} />
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <AdminEmptyState icon={Tag} title={softSkills.length ? "Soft Skill tidak ditemukan" : "Belum ada Soft Skill"} description={softSkills.length ? "Coba kata kunci lain." : "Tambahkan melalui formulir di atas."} />
+        )}
+      </AdminCard>
       <AdminConfirmModal
         isOpen={confirmModal?.isOpen || false}
         title={confirmModal?.title || ""}
@@ -198,9 +210,9 @@ function SoftSkillsManager() {
 }
 
 // ─── Hard Skills Manager ──────────────────────────────
-function HardSkillsManager() {
-  const { hardSkills, setHardSkills, fetchAllSkills } = useSkills();
-  const [form, setForm] = useState({ name: "" });
+function HardSkillsManager({ hardSkills, setHardSkills, fetchAllSkills }: ReturnType<typeof useSkills>) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [form, setForm] = useState({ name: "", name_id: "" });
   const [editId, setEditId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmModal, setConfirmModal] = useState<{
@@ -214,7 +226,7 @@ function HardSkillsManager() {
     if (!form.name.trim()) return toast.error("Nama skill wajib diisi!");
     setIsSubmitting(true);
     try {
-      const name_id = await translateToIndonesian(form.name);
+      const name_id = form.name_id.trim() || await translateToIndonesian(form.name);
       if (editId) {
         await skillsApi.update("hard_skills", editId, { name: form.name, name_id });
         toast.success("Hard skill berhasil diperbarui");
@@ -226,7 +238,7 @@ function HardSkillsManager() {
         await skillsApi.create("hard_skills", { name: form.name, name_id, order: maxOrder });
         toast.success("Hard skill berhasil ditambahkan");
       }
-      setForm({ name: "" });
+      setForm({ name: "", name_id: "" });
       setEditId(null);
       fetchAllSkills();
     } catch (err) {
@@ -237,7 +249,7 @@ function HardSkillsManager() {
   };
 
   const handleEdit = (item: HardSkillDB) => {
-    setForm({ name: item.name });
+    setForm({ name: item.name, name_id: item.name_id ?? "" });
     setEditId(item.id!);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -260,33 +272,23 @@ function HardSkillsManager() {
     });
   };
 
+  const query = searchQuery.trim().toLocaleLowerCase();
+  const visibleItems = hardSkills.filter((item) => !query || matchesListSearch(query, item.name, item.name_id));
+
   return (
     <div className="space-y-6">
       <AdminCard
         title="Add / Edit Hard Skill"
-        description="Tambahkan atau ubah keahlian fungsional akuntansi, pajak, dan analisis."
-        icon={Zap}
-      >
-        <div className="col-span-full">
-          <AdminFieldLabel required>Skill Name (EN)</AdminFieldLabel>
-          <AdminInput
-            placeholder="Tax Compliance, Financial Statement Analysis..."
-            value={form.name}
-            onChange={(e) => setForm({ name: e.target.value })}
-          />
-        </div>
-        <div className="flex justify-end gap-3 mt-4 pt-4 border-t border-border/70">
-          {editId && (
-            <AdminBtn
-              variant="secondary"
-              onClick={() => {
-                setEditId(null);
-                setForm({ name: "" });
-              }}
-            >
-              <X size={16} /> Batal
-            </AdminBtn>
-          )}
+        compactHeader
+        preview={<AdminDraftPreview fill bilingual>{(lang) => <DraftContentCard title={(lang === "id" && form.name_id) || form.name} subtitle="Hard Skill"><Zap className="size-5 text-primary" /></DraftContentCard>}</AdminDraftPreview>}
+        bilingual
+        defaultLanguage="en"
+        actions={<AdminDraftActions
+            onTranslate={translateDraftFields(form, setForm, [["name_id", "name"]])}
+            onReset={() => { setForm({ name: "", name_id: "" }); setEditId(null); }}
+            disabled={isSubmitting}
+          />}
+        footer={<>
           <AdminBtn onClick={handleSave} disabled={isSubmitting}>
             {isSubmitting ? (
               <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
@@ -295,40 +297,57 @@ function HardSkillsManager() {
             )}
             Simpan Hard Skill
           </AdminBtn>
+        </>}
+      >
+        <div className="col-span-full">
+          <BilingualInput
+            id="hard-skill-name"
+            label="Nama Skill"
+            required requiredLanguage="en"
+            value={{ id: form.name_id, en: form.name }}
+            onChange={({ id, en }) => setForm({ name_id: id, name: en })}
+          />
         </div>
+
       </AdminCard>
 
-      <div className="flex flex-wrap gap-3">
-        {hardSkills.map((item) => (
-          <div
-            key={item.id}
-            className="group flex items-center gap-2 px-4 py-2 bg-card border border-border rounded-full hover:border-primary/40 transition-all shadow-xs"
-          >
-            <span className="text-sm font-bold text-foreground">
-              {item.name}
-            </span>
-            {item.name_id && (
-              <span className="text-[10px] text-muted-foreground">
-                / {item.name_id}
-              </span>
-            )}
-            <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity ml-1">
-              <button
-                onClick={() => handleEdit(item)}
-                className="text-slate-500 hover:text-white"
+      <AdminCard title={`Daftar Hard Skill (${visibleItems.length})`} compactHeader actions={<AdminListSearch label="Cari Hard Skill" value={searchQuery} onChange={setSearchQuery} className="sm:w-56 sm:flex-none" />}>
+        {visibleItems.length ? (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {visibleItems.map((item) => (
+              <div
+                key={item.id}
+                className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-border bg-muted/20 p-3 hover:border-primary/30"
               >
-                <Edit2 size={12} />
-              </button>
-              <button
-                onClick={() => handleDelete(item.id!)}
-                className="text-red-900 hover:text-red-400"
-              >
-                <Trash2 size={12} />
-              </button>
-            </div>
+                <span className="text-sm font-bold text-foreground">
+                  {item.name}
+                </span>
+                {item.name_id && (
+                  <span className="text-[10px] text-muted-foreground">
+                    / {item.name_id}
+                  </span>
+                )}
+                <div className="ml-auto flex shrink-0 justify-end gap-1">
+                  <Button type="button" variant="ghost" size="table-action" aria-label={`Edit ${item.name}`}
+                    onClick={() => handleEdit(item)}
+                  className="text-primary hover:bg-primary/10 hover:text-primary"
+                  >
+                    <Edit2 size={12} />
+                  </Button>
+                  <Button type="button" variant="ghost" size="table-action" aria-label={`Hapus ${item.name}`}
+                    onClick={() => handleDelete(item.id!)}
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  >
+                    <Trash2 size={12} />
+                  </Button>
+                </div>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        ) : (
+          <AdminEmptyState icon={Tag} title={hardSkills.length ? "Hard Skill tidak ditemukan" : "Belum ada Hard Skill"} description={hardSkills.length ? "Coba kata kunci lain." : "Tambahkan melalui formulir di atas."} />
+        )}
+      </AdminCard>
       <AdminConfirmModal
         isOpen={confirmModal?.isOpen || false}
         title={confirmModal?.title || ""}
@@ -341,8 +360,8 @@ function HardSkillsManager() {
 }
 
 // ─── Technical Skills Manager ─────────────────────────
-function TechnicalSkillsManager() {
-  const { technicalSkills, setTechnicalSkills, fetchAllSkills } = useSkills();
+function TechnicalSkillsManager({ technicalSkills, setTechnicalSkills, fetchAllSkills }: ReturnType<typeof useSkills>) {
+  const [searchQuery, setSearchQuery] = useState("");
   const [form, setForm] = useState<TechnicalSkillDB>({
     name: "",
     category: "",
@@ -418,12 +437,45 @@ function TechnicalSkillsManager() {
     });
   };
 
+  const query = searchQuery.trim().toLocaleLowerCase();
+  const visibleItems = technicalSkills.filter((item) => !query || matchesListSearch(query, item.name, item.category));
+
   return (
     <div className="space-y-6">
       <AdminCard
         title="Add / Edit Technical Tool"
-        description="Kelola perangkat lunak, bahasa pemrograman, dan logo technical tools."
-        icon={Zap}
+        compactHeader
+        preview={
+          <AdminDraftPreview
+            fill
+            controls={
+              <ImageUpload
+                value={form.logo_url ?? ""}
+                onChange={(url) => setForm({ ...form, logo_url: url })}
+                label="Unggah Logo Tool"
+                resetKey={imageResetKey}
+                previewClassName="h-[3.875rem]"
+              />
+            }
+          >
+            <DraftContentCard title={form.name} subtitle={form.category} image={form.logo_url} imageStyle="icon" />
+          </AdminDraftPreview>
+        }
+        actions={<AdminDraftActions onReset={() => {
+            setForm({ name: "", category: "", logo_url: "" });
+            setEditId(null);
+            setImageResetKey((key) => key + 1);
+          }} disabled={isSubmitting} />}
+        footer={<>
+          <AdminBtn onClick={handleSave} disabled={isSubmitting}>
+            {isSubmitting ? (
+              <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+            ) : (
+              <Save size={16} />
+            )}
+            Simpan Tool
+          </AdminBtn>
+        </>}
       >
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
           <div>
@@ -442,87 +494,63 @@ function TechnicalSkillsManager() {
               onChange={(e) => setForm({ ...form, category: e.target.value })}
             />
           </div>
-          <div className="col-span-full">
-            <AdminFieldLabel>Logo</AdminFieldLabel>
-            <ImageUpload
-              value={form.logo_url ?? ""}
-              onChange={(url) => setForm({ ...form, logo_url: url })}
-              label="Upload Tool Logo"
-              resetKey={imageResetKey}
-            />
-          </div>
         </div>
-        <div className="flex justify-end gap-3 mt-4 pt-4 border-t border-border/70">
-          {editId && (
-            <AdminBtn
-              variant="secondary"
-              onClick={() => {
-                setEditId(null);
-                setForm({ name: "", category: "", logo_url: "" });
-                setImageResetKey((k) => k + 1);
-              }}
-            >
-              <X size={16} /> Batal
-            </AdminBtn>
-          )}
-          <AdminBtn onClick={handleSave} disabled={isSubmitting}>
-            {isSubmitting ? (
-              <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-            ) : (
-              <Save size={16} />
-            )}
-            Simpan Tool
-          </AdminBtn>
-        </div>
+
       </AdminCard>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-        {technicalSkills.map((item) => (
-          <div
-            key={item.id}
-            className="p-4 bg-card border border-border rounded-2xl flex flex-col items-center gap-3 group hover:border-primary/40 transition-all relative shadow-xs"
-          >
-            {/* Logo preview */}
-            <div className="w-14 h-14 rounded-2xl bg-white border border-border flex items-center justify-center overflow-hidden">
-              {item.logo_url ? (
-                <img
-                  src={getSafeImageUrl(item.logo_url)}
-                  alt={item.name}
-                  className="w-full h-full object-contain p-1.5"
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <Tag size={20} className="text-slate-500" />
-              )}
-            </div>
-            <div className="text-center">
-              <p className="text-xs font-black text-foreground uppercase tracking-tight">
-                {item.name}
-              </p>
-              {item.category && (
-                <p className="text-[9px] text-muted-foreground uppercase tracking-widest">
-                  {item.category}
-                </p>
-              )}
-            </div>
-            {/* Actions */}
-            <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-              <button
-                onClick={() => handleEdit(item)}
-                className="p-1.5 rounded-lg bg-muted text-muted-foreground hover:text-foreground transition-colors"
+      <AdminCard title={`Daftar Technical Tool (${visibleItems.length})`} compactHeader actions={<AdminListSearch label="Cari Technical Tool" value={searchQuery} onChange={setSearchQuery} className="sm:w-56 sm:flex-none" />}>
+        {visibleItems.length ? (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {visibleItems.map((item) => (
+              <div
+                key={item.id}
+                className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-muted/20 p-3 transition-colors hover:border-primary/30"
               >
-                <Edit2 size={12} />
-              </button>
-              <button
-                onClick={() => handleDelete(item.id!)}
-                className="p-1.5 rounded-lg bg-red-500/10 text-red-400 hover:text-red-300 transition-colors"
-              >
-                <Trash2 size={12} />
-              </button>
-            </div>
+                {/* Logo preview */}
+                <div className="w-14 h-14 rounded-2xl bg-white border border-border flex items-center justify-center overflow-hidden">
+                  {item.logo_url ? (
+                    <img
+                      src={getSafeImageUrl(item.logo_url)}
+                      alt={item.name}
+                      className="w-full h-full object-contain p-1.5"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <Tag size={20} className="text-slate-500" />
+                  )}
+                </div>
+                <div className="min-w-0 break-words">
+                  <p className="text-xs font-black text-foreground uppercase tracking-tight">
+                    {item.name}
+                  </p>
+                  {item.category && (
+                    <p className="text-[9px] text-muted-foreground uppercase tracking-widest">
+                      {item.category}
+                    </p>
+                  )}
+                </div>
+                {/* Actions */}
+                <div className="mt-auto flex justify-end gap-1 border-t border-border pt-2">
+                  <Button type="button" variant="ghost" size="table-action" aria-label={`Edit ${item.name}`}
+                    onClick={() => handleEdit(item)}
+                  className="text-primary hover:bg-primary/10 hover:text-primary"
+                  >
+                    <Edit2 size={12} />
+                  </Button>
+                  <Button type="button" variant="ghost" size="table-action" aria-label={`Hapus ${item.name}`}
+                    onClick={() => handleDelete(item.id!)}
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  >
+                    <Trash2 size={12} />
+                  </Button>
+                </div>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        ) : (
+          <AdminEmptyState icon={Tag} title={technicalSkills.length ? "Technical Tool tidak ditemukan" : "Belum ada Technical Tool"} description={technicalSkills.length ? "Coba kata kunci lain." : "Tambahkan melalui formulir di atas."} />
+        )}
+      </AdminCard>
       <AdminConfirmModal
         isOpen={confirmModal?.isOpen || false}
         title={confirmModal?.title || ""}
@@ -537,6 +565,8 @@ function TechnicalSkillsManager() {
 // ─── Main Export ──────────────────────────────────────
 export default function SkillManager() {
   const [activeTab, setActiveTab] = useState<SkillTab>("soft");
+  const skills = useSkills();
+  const ActiveManager = { soft: SoftSkillsManager, hard: HardSkillsManager, technical: TechnicalSkillsManager }[activeTab];
 
   const tabs: { key: SkillTab; label: string; icon: any }[] = [
     { key: "soft", label: "Soft Skills", icon: Brain },
@@ -554,18 +584,20 @@ export default function SkillManager() {
       />
 
       {/* Tab Header */}
-      <div className="flex gap-2 bg-card border border-border rounded-2xl p-2">
+      <div className="flex flex-wrap gap-2 bg-card border border-border rounded-2xl p-2">
         {tabs.map((tab) => (
           <button
             key={tab.key}
+            type="button"
+            aria-pressed={activeTab === tab.key}
             onClick={() => setActiveTab(tab.key)}
-            className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-bold text-xs uppercase tracking-widest transition-all cursor-pointer ${
+            className={`flex-auto flex items-center justify-center gap-2 px-2 sm:flex-1 sm:px-4 py-3 rounded-xl font-bold text-xs uppercase tracking-widest transition-all cursor-pointer ${
               activeTab === tab.key
                 ? "bg-primary text-primary-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
             }`}
           >
-            <tab.icon size={16} />
+            <tab.icon className="shrink-0" size={16} />
             {tab.label}
           </button>
         ))}
@@ -580,9 +612,15 @@ export default function SkillManager() {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.15 }}
         >
-          {activeTab === "soft" && <SoftSkillsManager />}
-          {activeTab === "hard" && <HardSkillsManager />}
-          {activeTab === "technical" && <TechnicalSkillsManager />}
+          {skills.errors[activeTab] && (
+            <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-border p-3 text-sm">
+              <span>Gagal memuat data keahlian pada panel ini.</span>
+              <button type="button" disabled={skills.isLoading} className="font-semibold text-primary underline" onClick={() => void skills.fetchAllSkills()}>
+                {skills.isLoading ? "Memuat…" : "Coba lagi"}
+              </button>
+            </div>
+          )}
+          <ActiveManager {...skills} />
         </motion.div>
       </AnimatePresence>
     </div>

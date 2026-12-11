@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { hasPortfolioAdminAccess } from "../src/lib/adminAccess";
 
 const DEFAULT_ALLOWED_ORIGINS = [
   "http://localhost:3000",
@@ -39,12 +40,20 @@ export function getAllowedOrigins(): string[] {
   return [...new Set([...DEFAULT_ALLOWED_ORIGINS, ...envOrigins])];
 }
 
+export interface ApiRequest {
+  headers: Record<string, string | string[] | undefined>;
+  method?: string;
+  body?: unknown;
+}
+
+export interface ApiResponse {
+  setHeader: (name: string, value: string) => void;
+  status: (code: number) => { json: (body: unknown) => unknown; end: () => unknown };
+}
+
 export function applyCors(
-  req: { headers: Record<string, string | string[] | undefined>; method?: string },
-  res: {
-    setHeader: (name: string, value: string) => void;
-    status: (code: number) => { json: (body: unknown) => unknown; end: () => unknown };
-  },
+  req: ApiRequest,
+  res: ApiResponse,
 ): boolean {
   const originHeader = req.headers.origin;
   const origin = Array.isArray(originHeader) ? originHeader[0] : originHeader;
@@ -93,7 +102,7 @@ export async function verifySupabaseAdmin(req: {
   });
 
   const { data, error } = await client.auth.getUser(token);
-  if (error || !data?.user) return null;
+  if (error || !data?.user || !hasPortfolioAdminAccess(data.user)) return null;
 
   return { id: data.user.id, email: data.user.email };
 }

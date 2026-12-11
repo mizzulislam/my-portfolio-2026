@@ -6,6 +6,14 @@ const PROJECT_COLUMNS =
   "id, title, title_id, description, desc_id, category, category_id, image_url, github_url, live_url, tags, tags_id, order, detailed_content, detailed_content_id, gallery_images, created_at";
 
 export const projectsApi = {
+  getById: async (id: string, signal?: AbortSignal): Promise<Project | null> => {
+    const query = supabase.from("projects").select(PROJECT_COLUMNS).eq("id", id);
+    if (signal) query.abortSignal(signal);
+    const { data, error } = await query.maybeSingle();
+    if (error?.code === "22P02") return null;
+    if (error) throw error;
+    return data as Project | null;
+  },
   // Ambil semua proyek
   getAll: async (limit = 100) => {
     const { data, error } = await supabase

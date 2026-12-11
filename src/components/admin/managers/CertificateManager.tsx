@@ -1,4 +1,7 @@
-import { useState, useEffect, useRef } from "react";
+import { AdminDraftActions, translateDraftFields } from "../AdminDraftActions";
+import { BilingualInput } from "../AdminBilingualInput";
+import { AdminDraftPreview, DraftContentCard } from "../AdminDraftPreview";
+import { useState, useEffect } from "react";
 import React from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { CertificationItem } from "@/src/types/certification";
@@ -32,7 +35,6 @@ import {
   X,
   ExternalLink,
   Award,
-  ListFilter,
   ChevronDown,
   Eye,
   GripVertical,
@@ -56,6 +58,7 @@ import {
   AdminEmptyState,
   AdminPageHeader,
 } from "../AdminSharedUI";
+import { AdminListFilter, AdminListSearch, matchesListSearch } from "../AdminListControls";
 import AdminSortDropdown, { SortOption } from "../AdminSortDropdown";
 import { Tooltip } from "@/src/components/ui/Tooltip";
 
@@ -139,39 +142,19 @@ function SortableCertCard({ item, onEdit, onDelete, isDraggable, categoryName, c
     <div
       ref={setNodeRef}
       style={style}
-      className={`p-4 sm:p-5 rounded-2xl border bg-card group transition-all duration-200 relative flex gap-4 items-center shadow-xs ${
+      className={`relative grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-xl border bg-muted/20 p-3 transition-colors sm:px-4 lg:grid-cols-[auto_minmax(0,1fr)_auto] ${
         isDragging
           ? "border-primary shadow-[0_0_24px_rgba(59,130,246,0.2)] cursor-grabbing"
           : "border-border/80 hover:border-primary/40 cursor-default"
       }`}
     >
-      {/* Drag Handle */}
-      {isDraggable && (
-        <Tooltip label="Geser untuk mengubah urutan" side="top">
-          <div
-            {...attributes}
-            {...listeners}
-            className="absolute top-3.5 right-3.5 size-8 rounded-lg bg-muted/60 border border-border cursor-grab active:cursor-grabbing text-muted-foreground hover:text-primary hover:bg-primary/10 transition-all flex items-center justify-center"
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-              <circle cx="5" cy="4" r="1.5" />
-              <circle cx="11" cy="4" r="1.5" />
-              <circle cx="5" cy="8" r="1.5" />
-              <circle cx="11" cy="8" r="1.5" />
-              <circle cx="5" cy="12" r="1.5" />
-              <circle cx="11" cy="12" r="1.5" />
-            </svg>
-          </div>
-        </Tooltip>
-      )}
-
       {/* Thumbnail */}
-      <div className="w-24 h-16 sm:w-28 sm:h-20 rounded-xl bg-muted border border-border/80 overflow-hidden shrink-0">
+      <div className="h-14 w-16 shrink-0 overflow-hidden rounded-lg border border-border bg-background sm:h-16 sm:w-24">
         {item.image_url ? (
           <img
             src={getSafeImageUrl(item.image_url)}
             alt={item.title}
-            className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+            className="size-full object-contain p-1"
             referrerPolicy="no-referrer"
           />
         ) : (
@@ -182,7 +165,7 @@ function SortableCertCard({ item, onEdit, onDelete, isDraggable, categoryName, c
       </div>
 
       {/* Info */}
-      <div className="flex-1 min-w-0 pr-32">
+      <div className="min-w-0 break-words">
         <span
           className={`inline-block px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest border mb-2 ${meta.color}`}
         >
@@ -219,7 +202,25 @@ function SortableCertCard({ item, onEdit, onDelete, isDraggable, categoryName, c
       </div>
 
       {/* Tombol Aksi Box Icon */}
-      <div className="absolute bottom-5 right-5 flex gap-2 opacity-0 group-hover:opacity-100 transition-all duration-300 translate-y-2 group-hover:translate-y-0">
+      <div className="col-span-full flex flex-wrap justify-end gap-1.5 border-t border-border pt-2 lg:col-span-1 lg:border-0 lg:pt-0">
+        {isDraggable && (
+          <Tooltip label="Geser untuk mengubah urutan" side="top">
+            <div
+              {...attributes}
+              {...listeners}
+              className="size-8 rounded-lg bg-muted/60 border border-border cursor-grab active:cursor-grabbing text-muted-foreground hover:text-primary hover:bg-primary/10 transition-all flex items-center justify-center"
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                <circle cx="5" cy="4" r="1.5" />
+                <circle cx="11" cy="4" r="1.5" />
+                <circle cx="5" cy="8" r="1.5" />
+                <circle cx="11" cy="8" r="1.5" />
+                <circle cx="5" cy="12" r="1.5" />
+                <circle cx="11" cy="12" r="1.5" />
+              </svg>
+            </div>
+          </Tooltip>
+        )}
         <Tooltip label="View Detail" side="top">
           <AdminBtn
             variant="ghost"
@@ -273,7 +274,7 @@ export default function CertificateManager() {
     expiry_year: "", credential_id: "", image_url: "", link: "", order: 0,
   };
 
-  const EMPTY_CAT = { name: "", icon: "", description: "" };
+  const EMPTY_CAT = { name: "", name_id: "", icon: "", description: "", description_id: "" };
 
   const { items, setItems, categories, fetchAllData, isLoading } = useCertifications();
   const [form, setForm] = useState<CertificationItem>(EMPTY_FORM);
@@ -288,8 +289,9 @@ export default function CertificateManager() {
     onConfirm: () => void;
   } | null>(null);
   const [dragSuccess, setDragSuccess] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [filterCategory, setFilterCategory] = useState<string>("all");
-  const [dbCategories, setDbCategories] = useState<{ id: string; name: string; icon: string; description: string }[]>([]);
+  const [dbCategories, setDbCategories] = useState<{ id: string; name: string; name_id?: string; icon: string; description: string; description_id?: string }[]>([]);
   const [imageResetKey, setImageResetKey] = useState(0);
   const [catForm, setCatForm] = useState(EMPTY_CAT);
   const [catEditId, setCatEditId] = useState<string | null>(null);
@@ -302,9 +304,6 @@ export default function CertificateManager() {
   const [isExpiryMonthOpen, setIsExpiryMonthOpen] = useState(false);
   const [isExpiryYearOpen, setIsExpiryYearOpen] = useState(false);
 
-  const [isFilterDropdownOpen, setIsFilterDropdownOpen] = useState(false);
-  const filterRef = useRef<HTMLDivElement>(null);
-
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, {
@@ -314,18 +313,6 @@ export default function CertificateManager() {
 
   useEffect(() => {
     fetchCategories();
-    const handleClickOutside = (event: MouseEvent) => {
-      // Jika klik terjadi DI LUAR elemen yang diref (filterRef), maka tutup dropdown
-      if (
-        filterRef.current &&
-        !filterRef.current.contains(event.target as Node)
-      ) {
-        setIsFilterDropdownOpen(false);
-      }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
   const fetchCategories = async () => {
@@ -341,8 +328,8 @@ export default function CertificateManager() {
     if (!catForm.name.trim()) return toast.error("Nama kategori wajib diisi!");
     setIsAddingCat(true);
     try {
-      const name_id = await translateToIndonesian(catForm.name);
-      const description_id = await translateToIndonesian(catForm.description);
+      const name_id = catForm.name_id.trim() || await translateToIndonesian(catForm.name);
+      const description_id = catForm.description_id.trim() || await translateToIndonesian(catForm.description);
       const payload = {
         name: catForm.name,
         name_id,
@@ -374,12 +361,16 @@ export default function CertificateManager() {
   const handleEditCategory = (cat: {
     id: string;
     name: string;
+    name_id?: string;
     icon: string;
     description: string;
+    description_id?: string;
   }) => {
     setCatEditId(cat.id);
     setCatForm({
       name: cat.name,
+      name_id: cat.name_id ?? "",
+      description_id: cat.description_id ?? "",
       icon: cat.icon,
       description: cat.description || "",
     }); // ← ambil description dari DB
@@ -520,19 +511,22 @@ export default function CertificateManager() {
     setIsReordering(false);
   };
 
-  const filteredItems =
-    filterCategory === "all"
-      ? items
-      : items.filter((i) => i.category_id === filterCategory);
+  const query = searchQuery.trim().toLocaleLowerCase();
+  const filterOptions = [{ value: "all", label: "Semua kategori" }, ...dbCategories.map((category) => ({ value: category.id, label: category.name }))];
+  const activeCategory = filterOptions.some((option) => option.value === filterCategory) ? filterCategory : "all";
+  const filteredItems = items.filter((item) =>
+    (activeCategory === "all" || item.category_id === activeCategory) &&
+    (isReordering || !query || matchesListSearch(query, item.title, item.title_id, item.issuer, item.credential_id)),
+  );
 
   const [sortBy, setSortBy] = useState<string>("order");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
 
   const certSortOptions: SortOption[] = [
-    { label: "Urutan Kustom (Default)", value: "order" },
-    { label: "Nama Sertifikat (Title)", value: "title" },
-    { label: "Tanggal Terbit (Date)", value: "issue_date" },
-    { label: "Penerbit (Issuer)", value: "organization" },
+    { label: "Urutan kustom", value: "order" },
+    { label: "Nama sertifikat", value: "title" },
+    { label: "Tanggal terbit", value: "issue_date" },
+    { label: "Penerbit", value: "organization" },
   ];
 
   const sortedFilteredItems = [...filteredItems].sort((a, b) => {
@@ -595,20 +589,26 @@ export default function CertificateManager() {
       {/* ── Kelola Kategori ── */}
       <AdminCard
         title="Manage Categories"
-        description="Tambah, ubah, atau hapus kategori sertifikat beserta ikon dan deskripsinya."
-        icon={Award}
+        compactHeader
+        preview={<AdminDraftPreview fill bilingual>{(lang) => <DraftContentCard title={(lang === "id" && catForm.name_id) || catForm.name} subtitle="Kategori sertifikat" detail={(lang === "id" && catForm.description_id) || catForm.description}>{renderCategoryIcon(catForm.icon, 26)}</DraftContentCard>}</AdminDraftPreview>}
+        bilingual
+        defaultLanguage="en"
+        actions={<AdminDraftActions
+            onTranslate={translateDraftFields(catForm, setCatForm, [["name_id", "name"], ["description_id", "description"]])}
+            onReset={() => { setCatForm(EMPTY_CAT); setCatEditId(null); }}
+            disabled={isAddingCat}
+          />}
+        footer={<>
+          <AdminBtn onClick={handleSaveCategory} disabled={isAddingCat}><Save size={16} /> Simpan Kategori</AdminBtn>
+        </>}
       >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 mb-4">
-          <div>
-            <AdminFieldLabel required>
-              {catEditId ? "Edit Category Name (EN)" : "New Category Name (EN)"}
-            </AdminFieldLabel>
-            <AdminInput
-              placeholder="Certificate of Appreciation..."
-              value={catForm.name}
-              onChange={(e) => setCatForm({ ...catForm, name: e.target.value })}
-            />
-          </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <BilingualInput
+            id="certificate-category-name"
+            label="Nama Kategori"
+            value={{ id: catForm.name_id, en: catForm.name }}
+            onChange={({ id, en }) => setCatForm({ ...catForm, name_id: id, name: en })}
+          />
           <div className="relative">
             <AdminFieldLabel>Icon</AdminFieldLabel>
             <button
@@ -673,41 +673,18 @@ export default function CertificateManager() {
               )}
             </AnimatePresence>
           </div>
-          <div className="col-span-full">
-            <AdminFieldLabel>Description (EN)</AdminFieldLabel>
-            <AdminInput
-              placeholder="Awards and recognitions for..."
-              value={catForm.description}
-              onChange={(e) =>
-                setCatForm({ ...catForm, description: e.target.value })
-              }
-            />
-          </div>
+          <BilingualInput
+            id="certificate-category-description"
+            label="Deskripsi Kategori"
+            className="col-span-full"
+            value={{ id: catForm.description_id, en: catForm.description }}
+            onChange={({ id, en }) => setCatForm({ ...catForm, description_id: id, description: en })}
+          />
         </div>
 
-        <div className="flex justify-end gap-3 mb-8 pt-2">
-          {catEditId && (
-            <AdminBtn
-              variant="secondary"
-              onClick={() => {
-                setCatEditId(null);
-                setCatForm(EMPTY_CAT);
-              }}
-            >
-              <X size={16} /> Batal
-            </AdminBtn>
-          )}
-          <AdminBtn onClick={handleSaveCategory} disabled={isAddingCat}>
-            {isAddingCat ? (
-              <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-            ) : (
-              <Save size={16} />
-            )}
-            Simpan Kategori
-          </AdminBtn>
-        </div>
+      </AdminCard>
 
-        {/* List kategori */}
+      <AdminCard title={`Daftar Kategori (${dbCategories.length})`} compactHeader>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {dbCategories.map((cat, i) => (
             <div
@@ -745,7 +722,7 @@ export default function CertificateManager() {
                 <Tooltip label="Delete category" side="top">
                   <button
                     onClick={() => handleDeleteCategory(cat.id)}
-                    className="p-2 rounded-xl bg-red-500/5 text-red-900 hover:text-red-400 hover:bg-red-500/15 transition-all"
+                    className="cursor-pointer rounded-lg p-2 text-destructive hover:bg-destructive/10"
                     aria-label="Delete category"
                   >
                     <Trash2 size={14} />
@@ -759,8 +736,34 @@ export default function CertificateManager() {
       {/* Modern Category Dropdown */}
       <AdminCard
         title="Add / Edit Certificate"
-        description="Tambahkan atau perbarui data sertifikat, penerbit, tanggal terbit, dan gambar."
-        icon={Plus}
+        compactHeader
+        preview={
+          <AdminDraftPreview
+            fill
+            bilingual
+            controls={
+              <ImageUpload
+                value={form.image_url}
+                onChange={(url) => setForm({ ...form, image_url: url })}
+                label="Unggah Gambar Sertifikat"
+                resetKey={imageResetKey}
+                previewClassName="h-[3.875rem]"
+              />
+            }
+          >
+            {(lang) => <DraftContentCard title={(lang === "id" && form.title_id) || form.title} subtitle={dbCategories.find((category) => category.id === form.category_id)?.[lang === "id" ? "name_id" : "name"] || dbCategories.find((category) => category.id === form.category_id)?.name} detail={[form.issuer, [form.issue_month, form.issue_year].filter(Boolean).join(" "), form.credential_id].filter(Boolean).join(" · ")} image={form.image_url} imageStyle="contain" imagePlaceholder="Unggah gambar untuk melihat tampilan sertifikat." />}
+          </AdminDraftPreview>
+        }
+        bilingual
+        defaultLanguage="en"
+        actions={<AdminDraftActions
+            onTranslate={translateDraftFields(form, setForm, [["title_id", "title"]])}
+            onReset={resetForm}
+            disabled={isSubmitting}
+          />}
+        footer={<>
+          <AdminBtn onClick={handleSave} disabled={isSubmitting}><Save size={16} /> Simpan Sertifikat</AdminBtn>
+        </>}
       >
         <div className="space-y-6">
           <div className="relative">
@@ -821,30 +824,7 @@ export default function CertificateManager() {
             </AnimatePresence>
           </div>
 
-          {/* ── Baris 2: Judul EN & ID ── */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
-            <div>
-              <AdminFieldLabel required>Certificate Title (EN)</AdminFieldLabel>
-              <AdminInput
-                placeholder="Google AI Professional Certificate..."
-                value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-              />
-            </div>
-            <div>
-              <AdminFieldLabel>
-                Certificate Title (ID){" "}
-                <span className="text-muted-foreground font-normal text-[11px]">
-                  — Leave blank for auto-translate
-                </span>
-              </AdminFieldLabel>
-              <AdminInput
-                placeholder="Sertifikat Profesional Google AI..."
-                value={form.title_id}
-                onChange={(e) => setForm({ ...form, title_id: e.target.value })}
-              />
-            </div>
-          </div>
+          <BilingualInput id="certificate-title" label="Judul Sertifikat" required requiredLanguage="en" value={{ id: form.title_id ?? "", en: form.title }} onChange={({ id, en }) => setForm({ ...form, title_id: id, title: en })} />
 
           {/* ── Baris 3: Issuing Organization (full width) ── */}
           <div>
@@ -857,11 +837,11 @@ export default function CertificateManager() {
           </div>
 
           {/* ── Baris 4: Issue Date & Expiration Date ── */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
+          <div className="grid gap-4 sm:grid-cols-2">
             {/* ISSUE DATE */}
             <div>
               <AdminFieldLabel required>Issue Date</AdminFieldLabel>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 {/* Month Dropdown */}
                 <div className="relative">
                   <button
@@ -960,7 +940,7 @@ export default function CertificateManager() {
                   — Leave blank if none
                 </span>
               </AdminFieldLabel>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 {/* Expiry Month */}
                 <div className="relative">
                   <button
@@ -1071,7 +1051,7 @@ export default function CertificateManager() {
           </div>
 
           {/* ── Baris 5: Credential ID & Credential URL ── */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <AdminFieldLabel>Credential ID</AdminFieldLabel>
               <AdminInput
@@ -1093,132 +1073,34 @@ export default function CertificateManager() {
           </div>
 
           {/* ── Baris 6: Upload Gambar ── */}
-          <div>
-            <AdminFieldLabel>Certificate Image</AdminFieldLabel>
-            <ImageUpload
-              value={form.image_url}
-              onChange={(url) => setForm({ ...form, image_url: url })}
-              label="Upload Certificate Image"
-              resetKey={imageResetKey}
-            />
-          </div>
         </div>
 
         {/* Tombol Simpan & Batal */}
-        <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-border/70">
-          {editId && (
-            <AdminBtn variant="secondary" onClick={resetForm}>
-              <X size={18} /> Batal
-            </AdminBtn>
-          )}
-          <AdminBtn onClick={handleSave} disabled={isSubmitting}>
-            {isSubmitting ? (
-              <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-            ) : (
-              <Save size={16} />
-            )}
-            Simpan Sertifikat
-          </AdminBtn>
-        </div>
+
       </AdminCard>
 
       {/* ── Filter & Reorder Controls ── */}
-      <div className="relative z-40 flex items-center justify-between bg-card px-5 py-3 rounded-2xl border border-border/80 shadow-xs">
+      <div className="relative z-40 flex flex-col items-start gap-3 bg-card px-5 py-3 rounded-2xl border border-border/80 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-4">
-          <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground px-2">
-            Certificates ({filteredItems.length})
+          <span className="text-sm font-semibold text-foreground">
+            Daftar Sertifikat ({filteredItems.length})
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:flex-1">
           {!isReordering && (
-            <AdminSortDropdown
-              options={certSortOptions}
-              sortBy={sortBy}
-              onSortByChange={setSortBy}
-              sortOrder={sortOrder}
-              onSortOrderChange={setSortOrder}
-            />
+            <>
+              <AdminListSearch label="Cari sertifikat" placeholder="Cari sertifikat, penerbit, atau kredensial…" value={searchQuery} onChange={setSearchQuery} className="sm:min-w-40 lg:max-w-xs" />
+              <AdminListFilter label="Filter kategori sertifikat" heading="Kategori sertifikat" options={filterOptions} value={activeCategory} onChange={setFilterCategory} />
+              <AdminSortDropdown
+                options={certSortOptions}
+                sortBy={sortBy}
+                onSortByChange={setSortBy}
+                sortOrder={sortOrder}
+                onSortOrderChange={setSortOrder}
+              />
+            </>
           )}
-
-          {/* DROPDOWN FILTER */}
-          <div className="relative z-50" ref={filterRef}>
-            <button
-              type="button"
-              onClick={() => setIsFilterDropdownOpen(!isFilterDropdownOpen)}
-              className={`p-2.5 rounded-xl border transition-all cursor-pointer ${
-                filterCategory !== "all"
-                  ? "bg-primary/15 border-primary/50 text-primary"
-                  : "bg-muted/50 border-border text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <ListFilter size={20} />
-              {filterCategory !== "all" && (
-                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-primary rounded-full border-2 border-background"></span>
-              )}
-            </button>
-
-            <AnimatePresence>
-              {isFilterDropdownOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  className="absolute right-0 z-20 mt-2 w-64 bg-popover border border-border rounded-2xl py-2 shadow-2xl overflow-hidden"
-                >
-                  {/* Opsi All Categories */}
-                  <button
-                    onClick={() => {
-                      setFilterCategory("all");
-                      setIsFilterDropdownOpen(false);
-                    }}
-                    className={`w-full text-left px-5 py-3 transition-all flex items-center justify-between ${
-                      filterCategory === "all"
-                        ? "bg-primary/15 text-primary"
-                        : "text-foreground hover:bg-muted/60"
-                    }`}
-                  >
-                    <span className="text-xs font-bold uppercase tracking-wider">
-                      All Categories
-                    </span>
-                    {filterCategory === "all" && <Check size={14} />}
-                  </button>
-                  <div className="h-[1px] bg-border my-1" />{" "}
-                  {/* Garis pemisah halus */}
-                  {/* List Kategori dari DB */}
-                  <div className="max-h-64 overflow-y-auto custom-scrollbar">
-                    {dbCategories.map((cat) => (
-                      <button
-                        key={cat.id}
-                        onClick={() => {
-                          setFilterCategory(cat.id);
-                          setIsFilterDropdownOpen(false);
-                        }}
-                        className={`w-full text-left px-5 py-3 transition-all flex items-center gap-3 ${
-                          filterCategory === cat.id
-                            ? "bg-primary/15 text-primary font-bold"
-                            : "text-foreground hover:bg-muted/60"
-                        }`}
-                      >
-                        <div className="w-6 h-6 flex items-center justify-center">
-                          {renderCategoryIcon(cat.icon, 16)}
-                        </div>
-                        <span className="text-sm truncate pr-2">
-                          {cat.name}
-                        </span>
-
-                        {filterCategory === cat.id && (
-                          <div className="ml-auto">
-                            <Check size={14} />
-                          </div>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
 
           {/* TOMBOL REORDER */}
           {isReordering ? (
@@ -1251,6 +1133,7 @@ export default function CertificateManager() {
             <button
               type="button"
               onClick={() => setIsReordering(true)}
+              aria-label="Atur urutan sertifikat"
               className="p-2.5 rounded-xl bg-muted/50 border border-border text-muted-foreground hover:text-foreground transition-all cursor-pointer"
             >
               <GripVertical size={20} />
@@ -1263,8 +1146,8 @@ export default function CertificateManager() {
       {filteredItems.length === 0 ? (
         <AdminEmptyState
           icon={Award}
-          title="Belum Ada Sertifikat"
-          description="Tidak ada sertifikat dalam kategori ini. Tambahkan sertifikat baru atau pilih kategori lain."
+          title={items.length ? "Sertifikat tidak ditemukan" : "Belum Ada Sertifikat"}
+          description={items.length ? "Ubah kata kunci atau filter kategori." : "Tambahkan sertifikat melalui formulir di atas."}
         />
       ) : (
         <DndContext

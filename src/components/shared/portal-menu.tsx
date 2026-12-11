@@ -8,6 +8,7 @@ interface PortalMenuProps {
   anchorRef: React.RefObject<HTMLElement | null>;
   align?: "start" | "end";
   minWidth?: number;
+  matchAnchorWidth?: boolean;
   maxHeight?: number;
   className?: string;
   children: React.ReactNode;
@@ -24,6 +25,7 @@ export function PortalMenu({
   anchorRef,
   align = "start",
   minWidth = 200,
+  matchAnchorWidth = true,
   maxHeight = 280,
   className,
   children,
@@ -43,12 +45,11 @@ export function PortalMenu({
     const vh = window.innerHeight;
     const margin = 8;
 
-    const width = Math.max(rect.width, minWidth);
+    const width = Math.min(matchAnchorWidth ? Math.max(rect.width, minWidth) : minWidth, vw - margin * 2);
     const spaceBelow = vh - rect.bottom - margin;
     const spaceAbove = rect.top - margin;
-    const openUpward = spaceBelow < Math.min(maxHeight, 200) && spaceAbove > spaceBelow;
-
     const estimatedHeight = menuRef.current?.offsetHeight || Math.min(maxHeight, 240);
+    const openUpward = spaceBelow < (matchAnchorWidth ? Math.min(maxHeight, 200) : estimatedHeight) && spaceAbove > spaceBelow;
     let top = openUpward
       ? Math.max(margin, rect.top - estimatedHeight - 6)
       : Math.min(vh - estimatedHeight - margin, rect.bottom + 6);
@@ -59,7 +60,7 @@ export function PortalMenu({
     left = Math.max(margin, Math.min(left, vw - width - margin));
 
     setCoords({ top, left, width });
-  }, [anchorRef, align, minWidth, maxHeight]);
+  }, [anchorRef, align, minWidth, maxHeight, matchAnchorWidth]);
 
   React.useLayoutEffect(() => {
     if (!open) return;
@@ -112,7 +113,7 @@ export function PortalMenu({
         top: coords?.top ?? -9999,
         left: coords?.left ?? -9999,
         minWidth: coords?.width ?? minWidth,
-        maxHeight,
+        maxHeight: `min(${maxHeight}px, calc(100dvh - 16px))`,
       }}
       className={cn(
         "z-[99999] overflow-y-auto rounded-2xl border border-border bg-popover p-1.5 text-popover-foreground shadow-2xl custom-scrollbar",

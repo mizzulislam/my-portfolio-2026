@@ -1,4 +1,3 @@
-import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { Resend } from "resend";
 import { z } from "zod";
 import {
@@ -6,11 +5,11 @@ import {
   escapeHtml,
   replySchema,
   verifySupabaseAdmin,
+  type ApiRequest,
+  type ApiResponse,
 } from "./_security";
 
-const resend = new Resend(process.env.RESEND_API_KEY);
-
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (!applyCors(req, res)) return;
 
   if (req.method !== "POST") {
@@ -30,6 +29,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         error: "Konfigurasi layanan email belum tersedia.",
       });
     }
+    const resend = new Resend(process.env.RESEND_API_KEY);
 
     const timestamp = new Intl.DateTimeFormat("en-US", {
       dateStyle: "long",

@@ -6,22 +6,23 @@ import {
   Clapperboard,
   Share2,
   IdCard,
-  RotateCcw,
-  Languages,
   FileText,
   Upload,
   Trash2,
   ExternalLink,
+  Sliders,
 } from "lucide-react";
 import {
   SiteSettings,
   DEFAULT_SITE_SETTINGS,
   DEFAULT_LANDING_CONTENT,
+  DEFAULT_NON_FORMAL_PROMPT_TEMPLATE,
   Bilingual,
   HeroContent,
   ShowcaseContent,
+  NonFormalCertPos,
 } from "@/src/types/siteSettings";
-import { siteSettingsApi } from "@/src/lib/api/siteSettings";
+import { siteSettingsApi, SITE_SETTINGS_UPDATED_EVENT } from "@/src/lib/api/siteSettings";
 import { getSafeImageUrl, uploadDocumentToSupabase } from "@/src/lib/imageHelper";
 import { translateText, TranslateLang } from "@/src/lib/translate";
 import { toast } from "sonner";
@@ -45,7 +46,14 @@ import { Input } from "@/src/components/ui/input";
 import { Textarea } from "@/src/components/ui/textarea";
 import { Spinner } from "@/src/components/ui/empty";
 import { ImageUpload } from "../AdminSharedUI";
+import { BilingualInput } from "../AdminBilingualInput";
+import { AdminEditorLanguage } from "../AdminEditorLanguage";
+import { AdminDraftActions, translateBilingual } from "../AdminDraftActions";
 import { Tooltip } from "@/src/components/ui/Tooltip";
+import { WorkDeskContentEditor, WorkDeskImageField } from "./WorkDeskContentEditor";
+import { workImageUrl } from "@/src/features/work-experience/workDeskContent";
+import { applySiteEditorScope, experienceCopyKeys, hasSiteEditorChanges, siteEditorModes, type SiteEditorMode } from "./siteEditorScope";
+import { WorkDeskPreview } from "./WorkDeskPreview";
 
 /* ---------------------------------------------------------------------------
  * Small building blocks
@@ -60,7 +68,7 @@ function SectionCard({
 }: {
   icon: React.ElementType;
   title: string;
-  description: string;
+  description?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
 }) {
@@ -71,7 +79,7 @@ function SectionCard({
           <Icon className="size-4 text-primary shrink-0" />
           <CardTitle className="text-base">{title}</CardTitle>
         </div>
-        <CardDescription>{description}</CardDescription>
+        {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
       <CardContent className="p-6">{children}</CardContent>
       {footer && (
@@ -80,50 +88,6 @@ function SectionCard({
         </CardFooter>
       )}
     </Card>
-  );
-}
-
-function BilingualInput({
-  id,
-  label,
-  value,
-  onChange,
-  hint,
-  multiline,
-  rows = 3,
-}: {
-  id: string;
-  label: string;
-  value: Bilingual;
-  onChange: (v: Bilingual) => void;
-  hint?: string;
-  multiline?: boolean;
-  rows?: number;
-}) {
-  const Comp: any = multiline ? Textarea : Input;
-  return (
-    <Field>
-      <FieldLabel htmlFor={`${id}-id`}>{label}</FieldLabel>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {(["id", "en"] as const).map((lng) => (
-          <div key={lng} className="relative">
-            <span className="pointer-events-none absolute right-2.5 top-2 z-10 text-[9px] font-bold uppercase tracking-widest text-muted-foreground/70">
-              {lng}
-            </span>
-            <Comp
-              id={`${id}-${lng}`}
-              value={value[lng]}
-              rows={multiline ? rows : undefined}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                onChange({ ...value, [lng]: e.target.value })
-              }
-              className="pr-9"
-            />
-          </div>
-        ))}
-      </div>
-      {hint && <FieldDescription>{hint}</FieldDescription>}
-    </Field>
   );
 }
 
@@ -160,6 +124,58 @@ function TextInput({
       />
       {hint && <FieldDescription>{hint}</FieldDescription>}
     </Field>
+  );
+}
+
+function CertificateLayoutSettings({ form, setForm }: {
+  form: SiteSettings;
+  setForm: React.Dispatch<React.SetStateAction<SiteSettings>>;
+}) {
+  const items = form.landing_content.non_formal_certs ?? [];
+  const template = form.landing_content.non_formal_prompt_template ?? "";
+  const setTemplate = (non_formal_prompt_template: string) => setForm((current) => ({
+    ...current, landing_content: { ...current.landing_content, non_formal_prompt_template },
+  }));
+  const updatePosition = (id: string, view: "stackedPos" | "spreadPos", patch: Partial<NonFormalCertPos>) => setForm((current) => ({
+    ...current,
+    landing_content: {
+      ...current.landing_content,
+      non_formal_certs: current.landing_content.non_formal_certs?.map((entry) => entry.id === id ? { ...entry, [view]: { ...entry[view], ...patch } } : entry),
+    },
+  }));
+  return (
+    <SectionCard icon={Sliders} title="Tata letak sertifikat non-formal" footer={<>
+      <Button type="button" variant="outline" size="sm" onClick={() => setTemplate(DEFAULT_NON_FORMAL_PROMPT_TEMPLATE)}>Pulihkan template bawaan</Button>
+      <Button type="button" variant="outline" size="sm" onClick={async () => {
+        try { await navigator.clipboard.writeText(template); toast.success("Template disalin."); }
+        catch { toast.error("Template gagal disalin."); }
+      }}>Salin template</Button>
+    </>}>
+      <div className="space-y-3">
+        <Field>
+          <FieldLabel htmlFor="non-formal-prompt">Template prompt aset</FieldLabel>
+          <Textarea id="non-formal-prompt" rows={4} value={template} onChange={(event) => setTemplate(event.target.value)} />
+        </Field>
+        {items.map((entry) => (
+          <details key={entry.id} className="rounded-lg border border-border px-4 py-3">
+            <summary className="cursor-pointer text-sm font-semibold">{entry.title.id}</summary>
+            <div className="mt-4 space-y-4">
+              {([["stackedPos", "Di buku terbuka"], ["spreadPos", "Di rak atas"]] as const).map(([view, label]) => (
+                <fieldset key={view} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <legend className="mb-2 text-sm font-medium">{label}</legend>
+                  {([["left", "Kiri"], ["top", "Atas"], ["width", "Lebar"]] as const).map(([key, field]) => (
+                    <TextInput key={key} id={`${entry.id}-${view}-${key}`} label={field} value={entry[view][key]} onChange={(value) => updatePosition(entry.id, view, { [key]: value })} />
+                  ))}
+                  <TextInput id={`${entry.id}-${view}-z`} type="number" label="Lapisan" value={String(entry[view].zIndex)} onChange={(value) => {
+                    if (value && Number.isFinite(Number(value))) updatePosition(entry.id, view, { zIndex: Number(value) });
+                  }} />
+                </fieldset>
+              ))}
+            </div>
+          </details>
+        ))}
+      </div>
+    </SectionCard>
   );
 }
 
@@ -284,19 +300,48 @@ function ResumeFileUpload({
  * Manager
  * ------------------------------------------------------------------------- */
 
-export default function SiteSettingsManager() {
+export default function SiteSettingsManager({ mode }: { mode: SiteEditorMode }) {
   const [form, setForm] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+  const [savedSettings, setSavedSettings] = useState(DEFAULT_SITE_SETTINGS);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [previewLang, setPreviewLang] = useState<"id" | "en">("id");
+  const [heroLang, setHeroLang] = useState<TranslateLang>("id");
   const [translatingKey, setTranslatingKey] = useState<string | null>(null);
 
   useEffect(() => {
     siteSettingsApi.get().then((data) => {
       setForm(data);
+      setSavedSettings(data);
       setIsLoading(false);
     });
   }, []);
+
+  const scoped = applySiteEditorScope(savedSettings, form, mode);
+  const dirtyModes = siteEditorModes.filter((scope) => hasSiteEditorChanges(savedSettings, form, scope));
+  const isDirty = dirtyModes.length > 0;
+  const isScopeDirty = dirtyModes.includes(mode);
+  useEffect(() => {
+    if (!isDirty) return;
+    const confirmExit = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", confirmExit);
+    return () => window.removeEventListener("beforeunload", confirmExit);
+  }, [isDirty]);
+
+  useEffect(() => {
+    if (isLoading || isSubmitting) return;
+    const sync = (event: Event) => {
+      const settings = (event as CustomEvent<SiteSettings>).detail;
+      if (!settings || dirtyModes.some((scope) => hasSiteEditorChanges(savedSettings, settings, scope))) return;
+      setForm((draft) => dirtyModes.reduce((updated, scope) => applySiteEditorScope(updated, draft, scope), settings));
+      setSavedSettings(settings);
+    };
+    window.addEventListener(SITE_SETTINGS_UPDATED_EVENT, sync);
+    return () => window.removeEventListener(SITE_SETTINGS_UPDATED_EVENT, sync);
+  }, [dirtyModes, isLoading, isSubmitting, savedSettings]);
 
   const hero = form.landing_content.hero;
   const showcase = form.landing_content.showcase;
@@ -338,9 +383,6 @@ export default function SiteSettingsManager() {
           "intro",
           "presents",
           "title",
-          "mode_fat_label",
-          "mode_seni_label",
-          "scroll_hint",
         ] as const;
         const results = await Promise.all(
           fields.map((k) => translateText(hero[k][from], from, to)),
@@ -348,7 +390,9 @@ export default function SiteSettingsManager() {
         setForm((f) => {
           const next = { ...f.landing_content.hero };
           fields.forEach((k, idx) => {
-            next[k] = { ...next[k], [to]: results[idx] || next[k][to] };
+            if (results[idx] && next[k][from] === hero[k][from] && next[k][to] === hero[k][to]) {
+              next[k] = { ...next[k], [to]: results[idx] };
+            }
           });
           return {
             ...f,
@@ -356,7 +400,7 @@ export default function SiteSettingsManager() {
           };
         });
       } else {
-        const fields = ["label", "quote", "cta_label", "cv_label"] as const;
+        const fields = ["label", "quote"] as const;
         const results = await Promise.all(
           fields.map((k) => translateText(showcase[k][from], from, to)),
         );
@@ -382,10 +426,25 @@ export default function SiteSettingsManager() {
   };
 
   const handleSave = async () => {
+    const { assets, notes, stickers } = scoped.landing_content.work_desk;
+    const workImages = [
+      ...Object.values(assets),
+      ...notes.map((note) => note.avatar),
+      ...stickers.map((sticker) => sticker.image),
+      scoped.landing_content.work_id_card_holder_url ?? "",
+      scoped.landing_content.work_id_card_image_url ?? "",
+    ];
+    if (workImages.some((url) => url.trim() && !workImageUrl(url))) {
+      toast.error("Periksa URL gambar di Pengalaman Kerja & Organisasi. Gunakan tautan HTTP(S) atau path /assets/.");
+      return;
+    }
     setIsSubmitting(true);
     try {
-      const saved = await siteSettingsApi.update(form);
-      setForm(saved);
+      const saved = await siteSettingsApi.update(scoped);
+      setSavedSettings(saved);
+      setForm((current) => siteEditorModes
+        .filter((scope) => scope !== mode || current !== form)
+        .reduce((merged, scope) => applySiteEditorScope(merged, current, scope), saved));
       toast.success("Pengaturan situs berhasil disimpan dan ditampilkan di portofolio.");
     } catch (err) {
       toast.error(
@@ -413,70 +472,76 @@ export default function SiteSettingsManager() {
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
+  const titles = {
+    hero: ["Hero", "Kelola sapaan, judul, dan gambar latar bagian pembuka."],
+    "about-me": ["About Me", "Kelola kutipan dan video pada section Tentang Saya di beranda."],
+    experience: ["Meja Kerja & Dialog", "Kelola slide sticky notes, stiker, dan isi ID Card."],
+    settings: ["Pengaturan Situs", "Kelola identitas, kontak, tooltip, navigasi, dan posisi aset."],
+  };
+  const [title, description] = titles[mode];
+  const updateDesk: React.ComponentProps<typeof WorkDeskContentEditor>["onChange"] = (update) => setForm((current) => ({
+    ...current,
+    landing_content: { ...current.landing_content, work_desk: update(current.landing_content.work_desk) },
+  }));
+  const updateCardImage = (key: "work_id_card_image_url" | "work_id_card_holder_url", url: string) => setForm((current) => ({
+    ...current,
+    landing_content: { ...current.landing_content, [key]: url },
+  }));
+  const workDesk = form.landing_content.work_desk;
+  const savedDesk = savedSettings.landing_content.work_desk;
+  const savedNotes = new Set(savedDesk.notes.map(({ id }) => id));
+  const savedStickers = new Set(savedDesk.stickers.map(({ id }) => id));
+  const editorLanguage = mode === "hero"
+    ? { language: heroLang, setLanguage: setHeroLang }
+    : { language: previewLang, setLanguage: setPreviewLang };
+
+  const translateDesk = async (from: TranslateLang, to: TranslateLang) => {
+    const [labels, notes] = await Promise.all([
+      Promise.all(experienceCopyKeys.map(async (key) => [key, await translateBilingual(workDesk.labels[key], from, to)] as const)),
+      Promise.all(workDesk.notes.map(async (note) => {
+        const [title, text] = await Promise.all([
+          translateBilingual(note.title, from, to),
+          translateBilingual(note.text, from, to),
+        ]);
+        return { ...note, title, text };
+      })),
+    ]);
+    updateDesk((current) => current === workDesk ? {
+      ...current,
+      labels: { ...current.labels, ...Object.fromEntries(labels) },
+      notes,
+    } : current);
+  };
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Site & Hero Settings"
-        description="Kelola seluruh konten Hero (Section 1) dan Section 2 (Video Tentang Saya) di halaman utama, lengkap dengan versi Bahasa Indonesia & Inggris."
+        title={title}
+        actions={isScopeDirty && <span role="status" className="text-sm font-medium text-muted-foreground">Perubahan belum disimpan</span>}
+        description={description}
       />
 
-      {/* Outer Container Card wrapping all settings sections + Save footer */}
+      <AdminEditorLanguage.Provider value={mode === "settings" ? undefined : editorLanguage}>
       <Card>
+        {mode !== "settings" && (
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-3 sm:px-6">
+            <CardTitle className={mode === "hero" ? "text-base font-medium" : "text-base"}>
+              {mode === "hero" ? "Section 1 — Hero" : mode === "about-me" ? "Section 2 — Tentang Saya" : "Konten Meja Kerja"}
+            </CardTitle>
+            <AdminDraftActions
+              onTranslate={mode === "experience" ? translateDesk : (from, to) => handleTranslateSection(mode === "hero" ? "hero" : "showcase", from, to)}
+              onReset={() => setForm((current) => applySiteEditorScope(current, mode === "experience" ? savedSettings : DEFAULT_SITE_SETTINGS, mode))}
+              disabled={isSubmitting}
+            />
+          </CardHeader>
+        )}
         <CardContent className="p-4 sm:p-6 flex flex-col gap-6">
-          {/* ===================== SECTION 1: HERO ===================== */}
-          <SectionCard
-            icon={Sparkles}
-            title="Section 1 — Hero"
-            description="Teks sapaan yang muncul per kata, judul besar yang muncul per huruf, label mode, petunjuk scroll, dan gambar latar."
-            footer={
-              <>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  loading={translatingKey === "hero-en-id"}
-                  disabled={translatingKey !== null}
-                  onClick={() => handleTranslateSection("hero", "en", "id")}
-                >
-                  <Languages className="size-3.5" />
-                  <span>EN → ID</span>
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  loading={translatingKey === "hero-id-en"}
-                  disabled={translatingKey !== null}
-                  onClick={() => handleTranslateSection("hero", "id", "en")}
-                >
-                  <Languages className="size-3.5" />
-                  <span>ID → EN</span>
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() =>
-                    setForm((f) => ({
-                      ...f,
-                      landing_content: {
-                        ...f.landing_content,
-                        hero: DEFAULT_LANDING_CONTENT.hero,
-                      },
-                    }))
-                  }
-                >
-                  <RotateCcw className="size-3.5" />
-                  <span>Reset Default</span>
-                </Button>
-              </>
-            }
-          >
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8">
-              <FieldGroup>
+          {mode === "hero" && (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]">
+              <FieldGroup className="min-w-0">
                 <BilingualInput
                   id="hero-intro"
+                  language={heroLang}
                   label="Kalimat Sapaan"
                   value={hero.intro}
                   onChange={(v) => setHero("intro", v)}
@@ -484,6 +549,7 @@ export default function SiteSettingsManager() {
                 />
                 <BilingualInput
                   id="hero-presents"
+                  language={heroLang}
                   label="Teks Bergantian (Kicker)"
                   value={hero.presents}
                   onChange={(v) => setHero("presents", v)}
@@ -491,34 +557,14 @@ export default function SiteSettingsManager() {
                 />
                 <BilingualInput
                   id="hero-title"
+                  language={heroLang}
                   label="Judul Besar"
                   value={hero.title}
                   onChange={(v) => setHero("title", v)}
                   hint="Ditampilkan huruf kapital, muncul huruf demi huruf."
                 />
-                <BilingualInput
-                  id="hero-mode-fat"
-                  label="Label Tombol Mode Kiri"
-                  value={hero.mode_fat_label}
-                  onChange={(v) => setHero("mode_fat_label", v)}
-                />
-                <BilingualInput
-                  id="hero-mode-seni"
-                  label="Label Tombol Mode Kanan"
-                  value={hero.mode_seni_label}
-                  onChange={(v) => setHero("mode_seni_label", v)}
-                />
-                <BilingualInput
-                  id="hero-scroll-hint"
-                  label="Petunjuk Scroll"
-                  value={hero.scroll_hint}
-                  onChange={(v) => setHero("scroll_hint", v)}
-                />
-              </FieldGroup>
-
-              <FieldGroup>
                 <Field>
-                  <FieldLabel>Gambar Latar Hero</FieldLabel>
+                  <FieldLabel htmlFor="hero-backdrop">Gambar Latar Hero</FieldLabel>
                   <ImageUpload
                     value={hero.backdrop_url}
                     onChange={(url) => setHero("backdrop_url", url)}
@@ -534,87 +580,39 @@ export default function SiteSettingsManager() {
                     Upload gambar baru atau isi path/URL. Kosongkan untuk memakai gambar default.
                   </FieldDescription>
                 </Field>
+              </FieldGroup>
 
-                {/* Mini preview */}
-                <div className="relative overflow-hidden rounded-2xl border border-border aspect-video bg-background">
-                  {hero.backdrop_url && (
-                    <img
-                      src={getSafeImageUrl(hero.backdrop_url)}
-                      alt=""
-                      className="absolute inset-0 w-full h-full object-cover object-bottom opacity-70"
-                    />
-                  )}
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <h4 className="text-xs font-medium leading-normal">Pratinjau Langsung</h4>
+                <div aria-label="Pratinjau langsung Hero" role="region" className="relative flex aspect-video min-h-52 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-2xl border border-border bg-background lg:aspect-auto">
+                  <img
+                    src={getSafeImageUrl(hero.backdrop_url || DEFAULT_LANDING_CONTENT.hero.backdrop_url)}
+                    alt=""
+                    className="absolute inset-0 size-full object-cover object-bottom opacity-70"
+                  />
                   <div className="absolute inset-0 bg-gradient-to-b from-background/55 via-background/25 to-background/80" />
-                  <div className="relative h-full flex flex-col items-center justify-center gap-2 text-center px-4">
-                    <p className="text-[10px] sm:text-xs text-muted-foreground font-light">
-                      {hero.presents[previewLang] || hero.intro[previewLang]}
+                  <div className="relative flex w-full min-w-0 flex-col items-center gap-2 break-words px-4 py-6 text-center">
+                    <p className="text-xs text-white/75 sm:text-sm">
+                      {hero.presents[heroLang] || hero.intro[heroLang]}
                     </p>
-                    <p className="font-display font-extrabold tracking-tight leading-none text-3xl sm:text-4xl text-foreground uppercase">
-                      {hero.title[previewLang]}
+                    <p className="font-display text-3xl font-extrabold uppercase leading-none tracking-tight text-white sm:text-4xl xl:text-5xl">
+                      {hero.title[heroLang]}
                     </p>
-                    <p className="text-[10px] sm:text-xs text-foreground">
-                      <span className="font-bold">{hero.mode_fat_label[previewLang]}</span>
-                      <span className="mx-2 text-muted-foreground/60">|</span>
-                      <span className="text-muted-foreground">
-                        {hero.mode_seni_label[previewLang]}
+                    <p className="text-xs text-white sm:text-sm">
+                      <span className="font-bold">{hero.mode_fat_label[heroLang]}</span>
+                      <span className="mx-2 text-white/50">|</span>
+                      <span className="text-white/75">
+                        {hero.mode_seni_label[heroLang]}
                       </span>
                     </p>
                   </div>
                 </div>
-              </FieldGroup>
+              </div>
             </div>
-          </SectionCard>
+          )}
 
-          {/* ===================== SECTION 2: VIDEO SHOWCASE ===================== */}
-          <SectionCard
-            icon={Clapperboard}
-            title="Section 2 — Tentang Saya (Video)"
-            description="Label kiri atas, kutipan 3 baris di kiri bawah, tombol CTA di kanan bawah, dan video latar."
-            footer={
-              <>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  loading={translatingKey === "showcase-en-id"}
-                  disabled={translatingKey !== null}
-                  onClick={() => handleTranslateSection("showcase", "en", "id")}
-                >
-                  <Languages className="size-3.5" />
-                  <span>EN → ID</span>
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  loading={translatingKey === "showcase-id-en"}
-                  disabled={translatingKey !== null}
-                  onClick={() => handleTranslateSection("showcase", "id", "en")}
-                >
-                  <Languages className="size-3.5" />
-                  <span>ID → EN</span>
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() =>
-                    setForm((f) => ({
-                      ...f,
-                      landing_content: {
-                        ...f.landing_content,
-                        showcase: DEFAULT_LANDING_CONTENT.showcase,
-                      },
-                    }))
-                  }
-                >
-                  <RotateCcw className="size-3.5" />
-                  <span>Reset Default</span>
-                </Button>
-              </>
-            }
-          >
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8">
+          {mode === "about-me" && (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]">
               <FieldGroup>
                 <BilingualInput
                   id="showcase-label"
@@ -628,32 +626,9 @@ export default function SiteSettingsManager() {
                   value={showcase.quote}
                   onChange={(v) => setShowcase("quote", v)}
                   multiline
-                  rows={4}
+                  rows={6}
                   hint="Satu baris = satu baris animasi. Tekan Enter untuk memisahkan baris (disarankan 3 baris)."
                 />
-                <BilingualInput
-                  id="showcase-cta-label"
-                  label="Teks Tombol CTA"
-                  value={showcase.cta_label}
-                  onChange={(v) => setShowcase("cta_label", v)}
-                />
-                <TextInput
-                  id="showcase-cta-href"
-                  label="Tujuan Tombol CTA"
-                  value={showcase.cta_href}
-                  onChange={(v) => setShowcase("cta_href", v)}
-                  placeholder="/about-me"
-                  hint="Path internal (mis. /about-me) atau URL eksternal (https://...)."
-                />
-                <BilingualInput
-                  id="showcase-cv-label"
-                  label="Tooltip Tombol CV"
-                  value={showcase.cv_label}
-                  onChange={(v) => setShowcase("cv_label", v)}
-                />
-              </FieldGroup>
-
-              <FieldGroup>
                 <TextInput
                   id="showcase-video"
                   label="Video Latar (path / URL)"
@@ -662,9 +637,11 @@ export default function SiteSettingsManager() {
                   placeholder="/assets/creative-ledger/hero/mode-fat.webm"
                   hint="Format .webm atau .mp4. Taruh file di folder public/ atau pakai URL publik (mis. Supabase Storage)."
                 />
+              </FieldGroup>
 
-                {/* Mini preview */}
-                <div className="relative overflow-hidden rounded-2xl border border-border aspect-video bg-slate-950">
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <h2 className="text-xs font-medium">Pratinjau Langsung</h2>
+                <div role="region" aria-label="Pratinjau langsung Tentang Saya" className="relative flex aspect-video min-h-52 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-slate-950">
                   {showcase.video_url && (
                     <video
                       key={showcase.video_url}
@@ -677,12 +654,12 @@ export default function SiteSettingsManager() {
                     />
                   )}
                   <div className="absolute inset-0 bg-slate-950/50" />
-                  <div className="relative h-full flex flex-col justify-between p-4 text-white">
+                  <div className="relative flex flex-1 flex-col justify-between gap-8 p-4 text-white">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[9px] font-semibold uppercase tracking-[0.22em] text-white/85">
+                      <span className="min-w-0 break-words text-[9px] font-semibold uppercase tracking-[0.22em] text-white/85">
                         {showcase.label[previewLang]}
                       </span>
-                      <div className="flex gap-1">
+                      <div aria-hidden="true" className="flex shrink-0 gap-1">
                         {[
                           form.resume_url,
                           form.linkedin_url,
@@ -699,77 +676,100 @@ export default function SiteSettingsManager() {
                           ))}
                       </div>
                     </div>
-                    <div className="flex items-end justify-between gap-3">
-                      <div className="border-l-2 border-white/90 pl-2.5 text-[10px] sm:text-xs leading-snug">
+                    <div className="flex flex-wrap items-end justify-end gap-3">
+                      <div className="min-w-0 flex-[1_1_12rem] break-words border-l-2 border-white/90 pl-2.5 text-[10px] leading-snug sm:text-xs">
                         {quoteLines.map((line, i) => (
                           <p key={i} className="m-0">
                             {line}
                           </p>
                         ))}
                       </div>
-                      <span className="shrink-0 rounded-full border border-white/75 px-2.5 py-1 text-[9px] italic">
+                      <span className="max-w-full break-words rounded-full border border-white/75 px-2.5 py-1 text-[9px] italic">
                         {showcase.cta_label[previewLang]} →
                       </span>
                     </div>
                   </div>
                 </div>
+              </div>
+            </div>
+          )}
 
-                <div className="flex items-center gap-2">
-                  <Eye className="size-3.5 text-muted-foreground" />
-                  <span className="text-xs text-muted-foreground">Bahasa pratinjau:</span>
-                  {(["id", "en"] as const).map((lng) => (
-                    <Button
-                      key={lng}
-                      type="button"
-                      size="sm"
-                      variant={previewLang === lng ? "default" : "outline"}
-                      onClick={() => setPreviewLang(lng)}
+          {mode === "experience" && (
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]">
+              <div className="min-w-0 space-y-4">
+                <WorkDeskContentEditor mode="experience" content={form.landing_content.work_desk} onChange={updateDesk} />
+                <WorkDeskImageField id="work_id_card_image_url" label="Desain ID Card" portraitPreview value={form.landing_content.work_id_card_image_url ?? ""} onChange={(url) => updateCardImage("work_id_card_image_url", url)} />
+              </div>
+              <div className="min-w-0 self-start lg:sticky lg:top-16">
+                <WorkDeskPreview settings={form} />
+              </div>
+            </div>
+          )}
+
+          {mode === "settings" && <>
+            <SectionCard icon={Sparkles} title="Label dan navigasi Landing">
+              <div className="grid gap-5 lg:grid-cols-2">
+                <BilingualInput id="hero-mode-fat" label="Label mode kiri" value={hero.mode_fat_label} onChange={(value) => setHero("mode_fat_label", value)} />
+                <BilingualInput id="hero-mode-seni" label="Label mode kanan" value={hero.mode_seni_label} onChange={(value) => setHero("mode_seni_label", value)} />
+                <BilingualInput id="hero-scroll-hint" label="Petunjuk gulir" value={hero.scroll_hint} onChange={(value) => setHero("scroll_hint", value)} />
+                <BilingualInput id="showcase-cta-label" label="Label tombol Tentang Saya" value={showcase.cta_label} onChange={(value) => setShowcase("cta_label", value)} />
+                <TextInput id="showcase-cta-href" label="Tujuan tombol Tentang Saya" value={showcase.cta_href} onChange={(value) => setShowcase("cta_href", value)} />
+                <BilingualInput id="showcase-cv-label" label="Tooltip tombol CV" value={showcase.cv_label} onChange={(value) => setShowcase("cv_label", value)} />
+              </div>
+            </SectionCard>
+            <SectionCard icon={IdCard} title="Pengaturan Meja Kerja">
+              <WorkDeskContentEditor
+                mode="settings"
+                content={{
+                  ...form.landing_content.work_desk,
+                  notes: workDesk.notes.filter(({ id }) => savedNotes.has(id)),
+                  stickers: workDesk.stickers.filter(({ id }) => savedStickers.has(id)),
+                }}
+                onChange={updateDesk}
+              />
+              <details className="mt-3 rounded-lg border border-border px-4 py-3">
+                <summary className="cursor-pointer font-semibold">Casing ID Card</summary>
+                <label className="my-4 flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={form.landing_content.work_desk.showCardHolder} onChange={(event) => {
+                    const showCardHolder = event.target.checked;
+                    updateDesk((current) => ({ ...current, showCardHolder }));
+                  }} />
+                  Tampilkan casing ID Card
+                </label>
+                <WorkDeskImageField id="work_id_card_holder_url" label="Gambar casing" portraitPreview value={form.landing_content.work_id_card_holder_url ?? ""} onChange={(url) => updateCardImage("work_id_card_holder_url", url)} />
+              </details>
+            </SectionCard>
+            <SectionCard icon={Sliders} title="Tampilan Meja Pendidikan Formal" description="Ukuran aset buku atau ijazah yang tampil di meja portofolio.">
+              <div className="grid gap-4 sm:grid-cols-2">
+                {form.landing_content.education_desk?.map((entry) => (
+                  <Field key={entry.id}>
+                    <FieldLabel htmlFor={`education-style-${entry.id}`}>{entry.institution}</FieldLabel>
+                    <select
+                      id={`education-style-${entry.id}`}
+                      className="h-9 w-full rounded-xl border border-field-border bg-field-bg px-3 text-sm focus-visible:outline-2 focus-visible:outline-primary"
+                      value={entry.bookStyle ?? "book"}
+                      onChange={(event) => {
+                        const bookStyle = event.target.value === "diploma" ? "diploma" : "book";
+                        setForm((current) => ({
+                          ...current,
+                          landing_content: {
+                            ...current.landing_content,
+                            education_desk: current.landing_content.education_desk?.map((item) =>
+                              item.id === entry.id ? { ...item, bookStyle } : item,
+                            ),
+                          },
+                        }));
+                      }}
                     >
-                      {lng.toUpperCase()}
-                    </Button>
-                  ))}
-                </div>
-              </FieldGroup>
-            </div>
-          </SectionCard>
-
-          <SectionCard
-            icon={IdCard}
-            title="Pengalaman Kerja & Organisasi · Kartu Profil"
-            description="Unggah gambar, lalu klik Simpan Pengaturan untuk menampilkannya di modal lanyard."
-            footer={
-              <Button
-                type="button"
-                onClick={handleSave}
-                loading={isSubmitting}
-                disabled={isSubmitting}
-              >
-                <Save className="size-4" />
-                <span>Simpan Pengaturan</span>
-              </Button>
-            }
-          >
-            <div className="grid gap-5 sm:grid-cols-2">
-              {([
-                ["work_id_card_holder_url", "Casing transparan", "PNG atau WebP 2:3 dengan area kartu berlubang transparan."],
-                ["work_id_card_image_url", "Desain ID card", "Unggah desain jadi dalam rasio 2:3. Kosongkan untuk menampilkan casing saja."],
-              ] as const).map(([key, label, description]) => (
-                <Field key={key}>
-                  <FieldLabel>{label}</FieldLabel>
-                  <ImageUpload
-                    label={label}
-                    value={form.landing_content[key] ?? ""}
-                    onChange={(url) => setForm((current) => ({
-                      ...current,
-                      landing_content: { ...current.landing_content, [key]: url },
-                    }))}
-                  />
-                  <FieldDescription>{description}</FieldDescription>
-                </Field>
-              ))}
-            </div>
-          </SectionCard>
-
+                      <option value="book">Buku Rapor (Standar)</option>
+                      <option value="diploma">Ijazah (Lebar)</option>
+                    </select>
+                  </Field>
+                ))}
+                {!form.landing_content.education_desk?.length && <p className="text-sm text-muted-foreground">Belum ada jenjang pendidikan formal.</p>}
+              </div>
+            </SectionCard>
+            <CertificateLayoutSettings form={form} setForm={setForm} />
           {/* ===================== SOCIAL BUTTONS ===================== */}
           <SectionCard
             icon={Share2}
@@ -839,20 +839,22 @@ export default function SiteSettingsManager() {
               />
             </div>
           </SectionCard>
+          </>}
         </CardContent>
 
-        <CardFooter className="border-t border-border/70 px-6 py-4 bg-muted/20 flex items-center justify-end">
+        <CardFooter data-admin-card-footer className="border-t border-border/70 px-6 py-4 bg-muted/20 flex flex-wrap items-center justify-end gap-2">
           <Button
             type="button"
             onClick={handleSave}
             loading={isSubmitting}
-            disabled={isSubmitting}
+            disabled={isSubmitting || !isScopeDirty || translatingKey !== null}
           >
             <Save className="size-4" />
-            <span>Simpan Pengaturan</span>
+            <span>{mode === "hero" ? "Simpan Perubahan" : "Simpan Pengaturan"}</span>
           </Button>
         </CardFooter>
       </Card>
+      </AdminEditorLanguage.Provider>
     </div>
   );
 }

@@ -2,7 +2,6 @@
 export * from "./SectionHeader";
 export * from "./InteractiveGrid";
 export * from "./EducationCard";
-export * from "./ExperienceRoadmap";
 export * from "./ProjectFolders";
 export * from "./SkillLogoBox";
 export * from "./UFOScanner";

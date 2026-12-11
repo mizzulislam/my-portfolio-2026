@@ -9,7 +9,7 @@ import {
   Server,
 } from "lucide-react";
 import { auditLogger, AuditLogItem } from "@/src/lib/auditLogger";
-import { supabase } from "@/src/lib/supabase";
+import { CMS_DATABASE_PING_EVENT, downloadCmsBackup, getRecentCmsAuditEvents, measureDatabaseLatency } from "@/src/lib/api/cmsMaintenance";
 import { toast } from "sonner";
 import { PageHeader } from "@/src/components/shared/page-header";
 import { DashboardKpiCard } from "@/src/components/shared/kpi-card";
@@ -23,14 +23,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/src/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/src/components/ui/select";
+import { AdminListFilter, AdminListSearch, matchesListSearch } from "../AdminListControls";
 import {
   Table,
   TableBody,
@@ -45,42 +38,59 @@ interface SystemManagerProps {
   userEmail?: string;
 }
 
+const auditModules = [
+  { value: "all", label: "Semua modul" },
+  { value: "projects", label: "Projects" },
+  { value: "certificates", label: "Certificates" },
+  { value: "experience", label: "Experience" },
+  { value: "skills", label: "Skills" },
+  { value: "about", label: "About Photos" },
+  { value: "messages", label: "Messages" },
+  { value: "settings", label: "Site Settings" },
+  { value: "system", label: "System" },
+];
+
 export default function SystemManager({ userEmail }: SystemManagerProps) {
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
+  const [databaseEvents, setDatabaseEvents] = useState<Awaited<ReturnType<typeof getRecentCmsAuditEvents>> | null>(null);
+  const [auditLoadFailed, setAuditLoadFailed] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [selectedModule, setSelectedModule] = useState<string>("all");
   const [isExporting, setIsExporting] = useState(false);
   const [isPinging, setIsPinging] = useState(false);
   const [dbLatency, setDbLatency] = useState<number | null>(null);
-  const [dbStatus, setDbStatus] = useState<"connected" | "error">("connected");
+  const [dbStatus, setDbStatus] = useState<"checking" | "connected" | "error">("checking");
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   const loadLogs = () => {
     setLogs(auditLogger.getLogs());
   };
 
-  const pingDatabase = async () => {
-    setIsPinging(true);
-    const start = performance.now();
+  const loadDatabaseEvents = async () => {
+    setAuditLoadFailed(false);
     try {
-      const { error } = await supabase
-        .from("projects")
-        .select("id", { count: "exact", head: true });
-      const duration = Math.round(performance.now() - start);
-      if (error) throw error;
-      setDbLatency(duration);
-      setDbStatus("connected");
-      toast.success(`Supabase responsif: ${duration} ms`);
+      setDatabaseEvents(await getRecentCmsAuditEvents());
     } catch {
-      setDbStatus("error");
-      toast.error("Gagal terhubung ke database Supabase.");
-    } finally {
-      setIsPinging(false);
+      setAuditLoadFailed(true);
     }
+  };
+
+  const pingDatabase = async (showFeedback = false) => {
+    setIsPinging(true);
+    const latency = await measureDatabaseLatency();
+    setDbLatency(latency);
+    setDbStatus(latency === null ? "error" : "connected");
+    window.dispatchEvent(new CustomEvent(CMS_DATABASE_PING_EVENT, { detail: latency }));
+    setIsPinging(false);
+    if (!showFeedback) return;
+    if (latency === null) toast.error("Gagal terhubung ke database Supabase.");
+    else toast.success(`Supabase responsif (${latency} ms).`);
   };
 
   useEffect(() => {
     loadLogs();
-    pingDatabase();
+    void loadDatabaseEvents();
+    void pingDatabase();
   }, []);
 
   const handleConfirmClearLogs = () => {
@@ -89,75 +99,25 @@ export default function SystemManager({ userEmail }: SystemManagerProps) {
     toast.success("Riwayat audit log berhasil dibersihkan.");
   };
 
-  const handleExportBackup = async () => {
+  const handleExportBackup = async (scope: "content" | "inbox" = "content") => {
     setIsExporting(true);
     try {
-      const [
-        projects,
-        certs,
-        categories,
-        experiences,
-        education,
-        skills,
-        photos,
-        messages,
-      ] = await Promise.all([
-        supabase.from("projects").select("*").limit(500),
-        supabase.from("certifications").select("*").limit(500),
-        supabase.from("cert_categories").select("*").limit(100),
-        supabase.from("experience").select("*").limit(200),
-        supabase.from("education").select("*").limit(100),
-        supabase.from("skills").select("*").limit(200),
-        supabase.from("about_photos").select("*").limit(100),
-        supabase.from("messages").select("*").limit(500),
-      ]);
-
-      const backupData = {
-        exportedAt: new Date().toISOString(),
-        site: "Portfolio Muhamad Izzul Islam",
-        author: userEmail || "Administrator",
-        data: {
-          projects: projects.data || [],
-          certifications: certs.data || [],
-          categories: categories.data || [],
-          experience: experiences.data || [],
-          education: education.data || [],
-          skills: skills.data || [],
-          aboutPhotos: photos.data || [],
-          messages: messages.data || [],
-        },
-      };
-
-      const blob = new Blob([JSON.stringify(backupData, null, 2)], {
-        type: "application/json",
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `portfolio-full-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-
-      auditLogger.log(
-        "Full Database Export (JSON)",
-        "system",
-        "Mengunduh salinan cadangan penuh seluruh tabel database portfolio.",
-      );
+      const { tables, rows } = await downloadCmsBackup(userEmail, scope);
+      auditLogger.log("Export Backup JSON", "system", `Ekspor ${scope} dari ${tables} tabel (${rows} baris).`);
       loadLogs();
-      toast.success("Salinan cadangan penuh (.json) berhasil diunduh!");
-    } catch {
-      toast.error("Gagal mengekspor data backup.");
+      toast.success(`Cadangan diunduh. ${tables} tabel dan ${rows} baris.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gagal mengekspor data backup.");
     } finally {
       setIsExporting(false);
     }
   };
 
-  const filteredLogs =
-    selectedModule === "all"
-      ? logs
-      : logs.filter((l) => l.module === selectedModule);
+  const query = searchQuery.trim().toLocaleLowerCase();
+  const filteredLogs = logs.filter((log) =>
+    (selectedModule === "all" || log.module === selectedModule) &&
+    (!query || matchesListSearch(query, log.action, log.details, log.module, log.status)),
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -169,7 +129,7 @@ export default function SystemManager({ userEmail }: SystemManagerProps) {
             <Button
               type="button"
               variant="outline"
-              onClick={pingDatabase}
+              onClick={() => void pingDatabase(true)}
               loading={isPinging}
             >
               <RefreshCw className="size-4" />
@@ -177,11 +137,15 @@ export default function SystemManager({ userEmail }: SystemManagerProps) {
             </Button>
             <Button
               type="button"
-              onClick={handleExportBackup}
+              onClick={() => void handleExportBackup()}
               loading={isExporting}
             >
               <Download className="size-4" />
-              <span>Export Backup JSON</span>
+              <span>Ekspor Konten JSON</span>
+            </Button>
+            <Button variant="outline" onClick={() => void handleExportBackup("inbox")} disabled={isExporting}>
+              <Download className="size-4" />
+              <span>Ekspor Inbox JSON</span>
             </Button>
           </>
         }
@@ -191,12 +155,12 @@ export default function SystemManager({ userEmail }: SystemManagerProps) {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <DashboardKpiCard
           label="Status Database"
-          value={dbStatus === "connected" ? "Terhubung" : "Gangguan"}
+          value={isPinging || dbStatus === "checking" ? "Memeriksa" : dbStatus === "connected" ? "Terhubung" : "Gangguan"}
           sublabel={
-            dbLatency !== null ? `Latensi ${dbLatency} ms` : "Memeriksa..."
+            dbLatency !== null ? `Latensi ${dbLatency} ms` : dbStatus === "error" ? "Permintaan gagal" : "Menunggu respons"
           }
           icon={Database}
-          tone={dbStatus === "connected" ? "emerald" : "rose"}
+          tone={isPinging || dbStatus === "checking" ? "amber" : dbStatus === "connected" ? "emerald" : "rose"}
         />
         <DashboardKpiCard
           label="Sesi Administrator"
@@ -214,43 +178,63 @@ export default function SystemManager({ userEmail }: SystemManagerProps) {
         />
       </div>
 
-      {/* Audit Trail Table Card */}
+      <Card className="overflow-hidden">
+        <CardHeader className="px-6 py-4">
+          <CardTitle className="text-base">Riwayat perubahan di database</CardTitle>
+          <CardDescription>50 perubahan terbaru pada konten CMS dan inbox.</CardDescription>
+        </CardHeader>
+        <CardContent className="p-0">
+          {auditLoadFailed ? (
+            <div role="status" className="flex flex-wrap items-center gap-3 px-6 py-4 text-sm">
+              <span>Riwayat database gagal dimuat.</span>
+              <Button variant="outline" size="sm" onClick={() => void loadDatabaseEvents()}>Coba lagi</Button>
+            </div>
+          ) : !databaseEvents?.length ? (
+            <p role="status" className="px-6 py-4 text-sm text-muted-foreground">
+              {databaseEvents ? "Belum ada perubahan tercatat." : "Memuat riwayat database…"}
+            </p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Waktu</TableHead>
+                  <TableHead>Tabel</TableHead>
+                  <TableHead>Aksi</TableHead>
+                  <TableHead>ID akun</TableHead>
+                  <TableHead>ID data</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {databaseEvents.map((event) => (
+                  <TableRow key={event.id}>
+                    <TableCell>{new Date(event.occurred_at).toLocaleString("id-ID")}</TableCell>
+                    <TableCell>{event.table_name}</TableCell>
+                    <TableCell>{event.operation}</TableCell>
+                    <TableCell className="font-mono text-xs">{event.actor_id || "Sistem"}</TableCell>
+                    <TableCell className="font-mono text-xs">{event.row_id || "—"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
       <Card className="overflow-hidden">
         <CardHeader className="px-6 py-4 border-b border-border/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-2">
               <Server className="size-4 text-primary shrink-0" />
-              <CardTitle className="text-base">Riwayat Audit Aktivitas</CardTitle>
+              <CardTitle className="text-base">Riwayat aktivitas di perangkat ini</CardTitle>
             </div>
             <CardDescription>
-              Catatan kronologis perubahan data di seluruh modul CMS.
+              Catatan aktivitas CMS dari browser ini.
             </CardDescription>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="w-44">
-              <Select
-                value={selectedModule}
-                onValueChange={setSelectedModule}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Filter modul" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value="all">Semua Modul</SelectItem>
-                    <SelectItem value="projects">Projects</SelectItem>
-                    <SelectItem value="certificates">Certificates</SelectItem>
-                    <SelectItem value="experience">Experience</SelectItem>
-                    <SelectItem value="skills">Skills</SelectItem>
-                    <SelectItem value="about">About Photos</SelectItem>
-                    <SelectItem value="messages">Messages</SelectItem>
-                    <SelectItem value="settings">Site Settings</SelectItem>
-                    <SelectItem value="system">System</SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+            <AdminListSearch label="Cari aktivitas CMS" value={searchQuery} onChange={setSearchQuery} className="sm:min-w-40" />
+            <AdminListFilter label="Filter modul" heading="Modul" options={auditModules} value={selectedModule} onChange={setSelectedModule} />
 
             <Button
               type="button"
@@ -260,7 +244,7 @@ export default function SystemManager({ userEmail }: SystemManagerProps) {
               disabled={logs.length === 0}
             >
               <Trash2 className="size-3.5" />
-              <span>Bersihkan Log</span>
+              <span>Bersihkan Log Lokal</span>
             </Button>
           </div>
         </CardHeader>
@@ -282,8 +266,8 @@ export default function SystemManager({ userEmail }: SystemManagerProps) {
                   <TableCell colSpan={5} className="p-0 border-t border-dashed border-border/70 bg-muted/10">
                     <Empty
                       icon={Activity}
-                      title="Belum ada log aktivitas"
-                      description="Setiap aksi tambah, ubah, atau hapus data di CMS akan tercatat otomatis di sini."
+                      title={logs.length ? "Aktivitas tidak ditemukan" : "Belum ada log aktivitas"}
+                      description={logs.length ? "Ubah kata kunci atau filter modul." : "Setiap aksi tambah, ubah, atau hapus data di CMS akan tercatat otomatis di sini."}
                     />
                   </TableCell>
                 </TableRow>
@@ -337,7 +321,7 @@ export default function SystemManager({ userEmail }: SystemManagerProps) {
         open={confirmClearOpen}
         onOpenChange={setConfirmClearOpen}
         title="Hapus Riwayat Audit Log?"
-        description="Apakah Anda yakin ingin menghapus seluruh catatan riwayat audit log aktivitas ini? Tindakan ini tidak dapat dibatalkan."
+        description="Seluruh catatan aktivitas CMS di browser ini akan dihapus. Tindakan ini tidak dapat dibatalkan."
         confirmLabel="Ya, Bersihkan"
         destructive
         onConfirm={handleConfirmClearLogs}

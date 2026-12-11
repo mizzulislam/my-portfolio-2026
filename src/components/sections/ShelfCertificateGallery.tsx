@@ -14,6 +14,8 @@ import {
 import { AssetImage } from "../ui/creative-ledger/AssetImage";
 import { Tooltip } from "../ui/Tooltip";
 import { cn } from "../../lib/utils";
+import { educationDeskAssets, openEducationAlbumPosition } from "../../features/education/educationScene";
+import { lockPageScroll } from "../../lib/pageScrollLock";
 import {
   siteSettingsApi,
   SITE_SETTINGS_UPDATED_EVENT,
@@ -224,7 +226,7 @@ export function ShelfCertificateGallery({
 }: ShelfCertificateGalleryProps) {
   const [certificates, setCertificates] = useState<NonFormalCertEntry[]>(() => {
     const cached = siteSettingsApi.getCached().landing_content.non_formal_certs;
-    return cached && cached.length > 0 ? cached : DEFAULT_NON_FORMAL_CERTS;
+    return cached ?? DEFAULT_NON_FORMAL_CERTS;
   });
   const [galleryState, setGalleryState] = useState<GalleryState>("closed");
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
@@ -243,8 +245,11 @@ export function ShelfCertificateGallery({
 
   useEffect(() => {
     const syncCerts = (list?: NonFormalCertEntry[]) => {
-      if (list && list.length > 0) {
-        setCertificates(list);
+      if (!list) return;
+      setCertificates(list);
+      if (list.length === 0) {
+        setSelectedIndex(null);
+        setGalleryState("closed");
       }
     };
     siteSettingsApi
@@ -285,7 +290,7 @@ export function ShelfCertificateGallery({
   // Preload & decode open album and shelf certificate images so state swap has zero flicker
   useEffect(() => {
     const urls = [
-      "/assets/creative-ledger/certificates/album-open.webp",
+      educationDeskAssets.openAlbum,
       ...certificates.map((c) => c.shelfImage),
     ];
     urls.forEach((src) => {
@@ -399,10 +404,7 @@ export function ShelfCertificateGallery({
   useEffect(() => {
     if (selectedIndex === null) return;
 
-    const prevHtmlOverflow = document.documentElement.style.overflow;
-    const prevBodyOverflow = document.body.style.overflow;
-    document.documentElement.style.overflow = "hidden";
-    document.body.style.overflow = "hidden";
+    const releaseScroll = lockPageScroll();
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -422,11 +424,12 @@ export function ShelfCertificateGallery({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.documentElement.style.overflow = prevHtmlOverflow;
-      document.body.style.overflow = prevBodyOverflow;
+      releaseScroll();
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [selectedIndex]);
+
+  if (certificates.length === 0) return null;
 
   const showOpenAlbum =
     galleryState === "opened_stacked" || galleryState === "spread_on_shelf";
@@ -535,7 +538,7 @@ export function ShelfCertificateGallery({
                 />
               ) : (
                 <AssetImage
-                  src="/assets/creative-ledger/certificates/album-open.webp"
+                  src={educationDeskAssets.openAlbum}
                   alt="Closing Certificate Album"
                   className="w-full h-auto block select-none"
                   draggable={false}
@@ -555,7 +558,8 @@ export function ShelfCertificateGallery({
               exit={{ opacity: 0 }}
               transition={{ duration: 0 }}
               className={cn(
-                "pointer-events-none absolute left-[2.5%] top-[-1%] w-[38.5%] z-[26] transition-[filter] duration-200",
+                openEducationAlbumPosition,
+                "pointer-events-none transition-[filter] duration-200",
                 isOpenAlbumHovered
                   ? "drop-shadow-[0_14px_24px_rgba(96,165,250,0.5)] brightness-[1.04]"
                   : "drop-shadow-[0_12px_20px_rgba(0,0,0,0.42)]"
@@ -563,7 +567,7 @@ export function ShelfCertificateGallery({
             >
               <div className="relative w-full">
                 <AssetImage
-                  src="/assets/creative-ledger/certificates/album-open.webp"
+                  src={educationDeskAssets.openAlbum}
                   alt="Open Certificate Gallery Album"
                   className="w-full h-auto block select-none"
                   draggable={false}

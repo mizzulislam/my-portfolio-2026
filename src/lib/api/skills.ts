@@ -2,7 +2,7 @@ import { supabase } from "../supabase";
 import { getSafeImageUrl } from "../imageHelper";
 import { auditLogger } from "../auditLogger";
 
-const SOFT_HARD_SKILL_COLUMNS = "id, name, name_id, level, category, order";
+const SOFT_HARD_SKILL_COLUMNS = "id, name, name_id, order";
 const TECHNICAL_SKILL_COLUMNS = "id, name, category, logo_url, icon_url, order";
 
 export const skillsApi = {

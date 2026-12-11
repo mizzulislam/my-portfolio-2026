@@ -169,10 +169,10 @@ function TunnelPhotoCard({
 
   const sizeClass =
     node.aspect === "portrait"
-      ? "w-32 sm:w-44 md:w-52 aspect-[3/4]"
+      ? "w-24 sm:w-44 md:w-52 aspect-[3/4]"
       : node.aspect === "landscape"
-        ? "w-36 sm:w-52 md:w-64 aspect-[4/3]"
-        : "w-28 sm:w-40 md:w-44 aspect-square";
+        ? "w-28 sm:w-52 md:w-64 aspect-[4/3]"
+        : "w-24 sm:w-40 md:w-44 aspect-square";
 
   return (
     <motion.button
@@ -194,6 +194,7 @@ function TunnelPhotoCard({
       className={cn(
         "absolute rounded-xl overflow-hidden border transition-shadow cursor-pointer group",
         sizeClass,
+        node.baseY < 0 || (node.baseY < 5 && node.side === "left") ? "-mt-16 sm:mt-0" : "mt-16 sm:mt-0",
         node.tier === 0
           ? "shadow-[0_28px_65px_rgba(0,0,0,0.32)]"
           : node.tier === 1
@@ -373,7 +374,7 @@ export default function AboutDetailPage({
           </span>
         </Link>
 
-        <div
+        {currentChapter && <div
           className={cn(
             "pointer-events-auto flex items-center transition-opacity duration-300",
             inSectionTwo ? "opacity-0 pointer-events-none" : "opacity-100",
@@ -383,7 +384,7 @@ export default function AboutDetailPage({
             {String(activeChapter + 1).padStart(2, "0")} /{" "}
             {String(chapters.length).padStart(2, "0")}
           </span>
-        </div>
+        </div>}
       </header>
 
       {/* Left-Center Smart Edge Panel */}
@@ -399,8 +400,8 @@ export default function AboutDetailPage({
       />
 
       {/* Scroll-Driven 3D Z-Depth Tunnel Container */}
-      <div ref={containerRef} className="relative h-[620vh]">
-        <div className="sticky top-0 h-screen w-full overflow-hidden flex flex-col items-center justify-center">
+      <div ref={containerRef} className={currentChapter ? "relative h-[620vh]" : undefined}>
+        {currentChapter && <div className="sticky top-0 h-screen w-full overflow-hidden flex flex-col items-center justify-center">
           {/* 3D Floating Photo Cards Layer */}
           <div className="absolute inset-0 z-10 overflow-hidden">
             {resolvedNodes.map((node) => (
@@ -417,7 +418,7 @@ export default function AboutDetailPage({
           </div>
 
           {/* Center Safe-Zone Narrative Story */}
-          <div className="relative z-20 max-w-md sm:max-w-lg mx-auto px-6 text-center pointer-events-none">
+          <div className="pointer-events-none relative z-20 mx-4 max-w-md rounded-2xl bg-background/85 px-4 py-3 text-center sm:mx-auto sm:max-w-lg sm:bg-transparent sm:px-6 sm:py-0">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={currentChapter.id}
@@ -506,7 +507,7 @@ export default function AboutDetailPage({
               </button>
             </div>
           </div>
-        </div>
+        </div>}
       </div>
 
       {/* Section 2: Minimalist Editorial Profile & Metrics on Solid Plain Backdrop */}
@@ -549,7 +550,7 @@ export default function AboutDetailPage({
                       {match ? (
                         <>
                           <AnimatedCounter to={Number(match[1])} />
-                          {match[2]}
+                          {Number(match[1]) > 0 && match[2]}
                         </>
                       ) : (
                         metric.value

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { getSafeImageUrl } from "../lib/imageHelper";
-import { supabase } from "../lib/supabase";
-import type { Experience, Translation, WorkItem } from "../types";
+import { experienceApi, EXPERIENCE_UPDATED_EVENT } from "../lib/api/experience";
+import type { Experience, WorkItem } from "../types";
 
 type CareerRow = Experience & { id: string };
 
@@ -24,9 +24,9 @@ function formatItem(item: CareerRow, lang: string): WorkItem {
     id: item.id,
     title: (lang === "id" && item.role_id) || item.role,
     company: (lang === "id" && item.company_id) || item.company,
-    period: `${translateDate(item.start_date || "")} - ${translateDate(item.end_date || "")}`,
+    period: [item.start_date, item.end_date].filter(Boolean).map(translateDate).join(" - "),
     location: lang === "id"
-      ? location
+      ? item.location_id || location
           .replace(/(\w+)\s+City/gi, "Kota $1")
           .replace(/(\w+)\s+Regency/gi, "Kabupaten $1")
           .replace(/City\s+(\w+)/gi, "Kota $1")
@@ -36,36 +36,47 @@ function formatItem(item: CareerRow, lang: string): WorkItem {
   };
 }
 
-export function useCareerExperience(t: Translation, lang: string, enabled: boolean) {
+export function useCareerExperience(lang: string) {
   const [rows, setRows] = useState<CareerRow[] | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    if (!enabled) return;
-
     let active = true;
+    let request = 0;
     const load = async () => {
+      const current = ++request;
       try {
-        const { data } = await supabase
-          .from("experience")
-          .select("*")
-          .order("order", { ascending: true });
-        if (active) setRows(data ?? []);
+        const data = await experienceApi.getPublic();
+        if (active && current === request) {
+          setRows(data);
+          setFailed(false);
+        }
       } catch {
-        if (active) setRows([]);
+        if (active && current === request) setFailed(true);
       }
     };
+    const syncAcrossTabs = (event: StorageEvent) => {
+      if (event.key === EXPERIENCE_UPDATED_EVENT) void load();
+    };
     void load();
-    return () => { active = false; };
-  }, [enabled]);
+    window.addEventListener(EXPERIENCE_UPDATED_EVENT, load);
+    window.addEventListener("storage", syncAcrossTabs);
+    return () => {
+      active = false;
+      window.removeEventListener(EXPERIENCE_UPDATED_EVENT, load);
+      window.removeEventListener("storage", syncAcrossTabs);
+    };
+  }, []);
 
   return useMemo(() => {
     const work = rows?.filter((row) => row.type === "work") ?? [];
     const org = rows?.filter((row) => row.type === "org") ?? [];
 
     return {
-      work: work.length ? work.map((item) => formatItem(item, lang)) : t.workData,
-      org: org.length ? org.map((item) => formatItem(item, lang)) : t.orgData,
-      loading: rows === null,
+      work: work.map((item) => formatItem(item, lang)),
+      org: org.map((item) => formatItem(item, lang)),
+      loading: rows === null && !failed,
+      failed,
     };
-  }, [rows, t, lang]);
+  }, [rows, failed, lang]);
 }

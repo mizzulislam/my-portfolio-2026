@@ -12,6 +12,7 @@ import {
 import { AssetImage } from "../ui/creative-ledger/AssetImage";
 import { Tooltip } from "../ui/Tooltip";
 import { cn } from "../../lib/utils";
+import { lockPageScroll } from "../../lib/pageScrollLock";
 
 interface CertificateAlbumModalProps {
   isOpen: boolean;
@@ -86,10 +87,7 @@ export function CertificateAlbumModal({
       return;
     }
 
-    const prevHtmlOverflow = document.documentElement.style.overflow;
-    const prevBodyOverflow = document.body.style.overflow;
-    document.documentElement.style.overflow = "hidden";
-    document.body.style.overflow = "hidden";
+    const releaseScroll = lockPageScroll();
 
     // Fallback in case the transition video ends early or fails to trigger onEnded
     const fallbackTimer = window.setTimeout(() => {
@@ -119,8 +117,7 @@ export function CertificateAlbumModal({
     window.addEventListener("keydown", handleKeyDown);
     return () => {
       window.clearTimeout(fallbackTimer);
-      document.documentElement.style.overflow = prevHtmlOverflow;
-      document.body.style.overflow = prevBodyOverflow;
+      releaseScroll();
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [isOpen, onClose, phase, zoomedCert]);

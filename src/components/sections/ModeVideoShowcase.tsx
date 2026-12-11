@@ -6,9 +6,11 @@ import { useLenis } from "lenis/react";
 import { useSiteSettings } from "../../hooks/useSiteSettings";
 import { DEFAULT_LANDING_CONTENT, Bilingual } from "../../types/siteSettings";
 import { cn } from "../../lib/utils";
+import { lockPageScroll } from "../../lib/pageScrollLock";
 import { Tooltip } from "../ui/Tooltip";
 
 interface ModeVideoShowcaseProps {
+  skipIntro?: boolean;
   isDark?: boolean;
   lang?: "en" | "id";
 }
@@ -31,6 +33,7 @@ const MAX_STEP = 6;
 export function ModeVideoShowcase({
   isDark = true,
   lang = "id",
+  skipIntro = false,
 }: ModeVideoShowcaseProps) {
   const [step, setStep] = useState<number>(() => {
     if (typeof window !== "undefined") {
@@ -48,6 +51,7 @@ export function ModeVideoShowcase({
   });
 
   const [isFrozen, setIsFrozen] = useState(false);
+  const [shouldLoadVideo, setShouldLoadVideo] = useState(false);
   const settings = useSiteSettings();
   const showcase = settings.landing_content.showcase;
   const d = DEFAULT_LANDING_CONTENT.showcase;
@@ -56,6 +60,22 @@ export function ModeVideoShowcase({
   const lastStepTimeRef = useRef<number>(0);
   const touchStartYRef = useRef<number | null>(null);
   const lenis = useLenis();
+
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section || typeof IntersectionObserver === "undefined") {
+      setShouldLoadVideo(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      setShouldLoadVideo(true);
+      observer.disconnect();
+    }, { rootMargin: "240px 0px" });
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, []);
 
   const advanceStep = useCallback(
     (delta = 999) => {
@@ -77,6 +97,11 @@ export function ModeVideoShowcase({
 
   // Engage freeze cleanly at exact Section 2 top (offsetTop) so zero Hero pixels peek
   useEffect(() => {
+    if (skipIntro) {
+      setStep(MAX_STEP);
+      setIsFrozen(false);
+      return;
+    }
     if (step >= MAX_STEP) {
       setIsFrozen(false);
       return;
@@ -103,17 +128,11 @@ export function ModeVideoShowcase({
     return () => {
       window.removeEventListener("scroll", checkFreezeEngage);
     };
-  }, [step, lenis]);
+  }, [step, lenis, skipIntro]);
 
   // Lock page scroll while frozen at Section 2 until step === MAX_STEP
   useEffect(() => {
-    if (!isFrozen || step >= MAX_STEP) {
-      if (step >= MAX_STEP) {
-        document.documentElement.style.overflow = "";
-        document.body.style.overflow = "";
-      }
-      return;
-    }
+    if (skipIntro || !isFrozen || step >= MAX_STEP) return;
 
     const el = sectionRef.current;
     const snapY = el ? el.offsetTop : Math.ceil(window.innerHeight);
@@ -124,13 +143,11 @@ export function ModeVideoShowcase({
       window.scrollTo(0, snapY);
     }
 
-    document.documentElement.style.overflow = "hidden";
-    document.body.style.overflow = "hidden";
+    const releaseScroll = lockPageScroll();
 
     const unlockAndScrollUp = (upAmount: number) => {
       setIsFrozen(false);
-      document.documentElement.style.overflow = "";
-      document.body.style.overflow = "";
+      releaseScroll();
       const target = Math.max(0, window.scrollY - Math.max(80, upAmount));
       if (lenis) {
         lenis.scrollTo(target, { duration: 0.7 });
@@ -197,8 +214,7 @@ export function ModeVideoShowcase({
     window.addEventListener("hashchange", handleHashChange);
 
     return () => {
-      document.documentElement.style.overflow = "";
-      document.body.style.overflow = "";
+      releaseScroll();
       window.removeEventListener("wheel", handleWheel, { capture: true });
       window.removeEventListener("touchstart", handleTouchStart);
       window.removeEventListener("touchmove", handleTouchMove, {
@@ -207,7 +223,7 @@ export function ModeVideoShowcase({
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("hashchange", handleHashChange);
     };
-  }, [isFrozen, step, advanceStep, lenis]);
+  }, [isFrozen, step, advanceStep, lenis, skipIntro]);
 
   const lines = pick(showcase.quote, d.quote, lang)
     .split(/\r?\n/)
@@ -248,7 +264,7 @@ export function ModeVideoShowcase({
       {/* Full-Screen Video */}
       <video
         key={videoUrl}
-        src={videoUrl}
+        src={shouldLoadVideo ? videoUrl : undefined}
         autoPlay
         loop
         muted

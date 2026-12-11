@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import { skillsApi } from "@/src/lib/api/skills";
-import { toast } from "sonner";
 import type { SoftSkillDB, HardSkillDB, TechnicalSkillDB } from "@/src/types";
 
 export function useSkills() {
@@ -10,23 +9,24 @@ export function useSkills() {
     [],
   );
   const [isLoading, setIsLoading] = useState(true);
+  const [errors, setErrors] = useState({ soft: false, hard: false, technical: false });
 
   const fetchAllSkills = async () => {
     setIsLoading(true);
-    try {
-      const [soft, hard, tech] = await Promise.all([
-        skillsApi.getSoftSkills(),
-        skillsApi.getHardSkills(),
-        skillsApi.getTechnicalSkills(),
-      ]);
-      setSoftSkills(soft || []);
-      setHardSkills(hard || []);
-      setTechnicalSkills(tech || []);
-    } catch (err) {
-      toast.error("Gagal memuat data keahlian");
-    } finally {
-      setIsLoading(false);
-    }
+    const [soft, hard, technical] = await Promise.allSettled([
+      skillsApi.getSoftSkills(),
+      skillsApi.getHardSkills(),
+      skillsApi.getTechnicalSkills(),
+    ]);
+    if (soft.status === "fulfilled") setSoftSkills(soft.value);
+    if (hard.status === "fulfilled") setHardSkills(hard.value);
+    if (technical.status === "fulfilled") setTechnicalSkills(technical.value);
+    setErrors({
+      soft: soft.status === "rejected",
+      hard: hard.status === "rejected",
+      technical: technical.status === "rejected",
+    });
+    setIsLoading(false);
   };
 
   useEffect(() => {
@@ -41,6 +41,7 @@ export function useSkills() {
     technicalSkills,
     setTechnicalSkills,
     isLoading,
+    errors,
     fetchAllSkills,
   };
 }

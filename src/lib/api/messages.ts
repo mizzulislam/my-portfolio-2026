@@ -22,7 +22,9 @@ export const messagesApi = {
     const { error } = await supabase
       .from("messages")
       .update({ is_read: true })
-      .eq("id", id);
+      .eq("id", id)
+      .select("id")
+      .single();
     if (error) throw error;
     auditLogger.log("Mark Message Read", "messages", `Pesan ID ${id} ditandai telah dibaca.`);
   },

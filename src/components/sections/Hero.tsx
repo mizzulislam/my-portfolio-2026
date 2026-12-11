@@ -6,10 +6,12 @@ import { InteractiveGrid } from "../ui";
 import { AssetImage } from "../ui/creative-ledger/AssetImage";
 import { SectionProps } from "../../types";
 import { cn } from "../../lib/utils";
+import { lockPageScroll } from "../../lib/pageScrollLock";
 import { useSiteSettings } from "../../hooks/useSiteSettings";
 import { DEFAULT_LANDING_CONTENT, Bilingual } from "../../types/siteSettings";
 
 interface HeroProps extends SectionProps {
+  skipIntro?: boolean;
   lang?: "en" | "id";
   mode?: "analyst" | "creator";
   setMode?: (mode: "analyst" | "creator") => void;
@@ -23,6 +25,7 @@ export function Hero({
   lang = "id",
   mode = "analyst",
   setMode,
+  skipIntro = false,
 }: HeroProps) {
   const { landing_content } = useSiteSettings();
   const hero = landing_content.hero;
@@ -121,14 +124,12 @@ export function Hero({
   // Lock page scroll completely while Hero sequence hasn't reached maxStep
   // Prevents trackpad sub-pixel inertia (0 < deltaY <= 2) from leaking to Lenis/native scroll
   useEffect(() => {
-    if (step >= maxStep) {
-      document.documentElement.style.overflow = "";
-      document.body.style.overflow = "";
+    if (skipIntro) {
+      setStep(maxStep);
       return;
     }
-
-    document.documentElement.style.overflow = "hidden";
-    document.body.style.overflow = "hidden";
+    if (step >= maxStep) return;
+    const releaseScroll = lockPageScroll();
 
     const handleWheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -179,8 +180,7 @@ export function Hero({
     window.addEventListener("hashchange", handleHashChange);
 
     return () => {
-      document.documentElement.style.overflow = "";
-      document.body.style.overflow = "";
+      releaseScroll();
       window.removeEventListener("wheel", handleWheel, { capture: true });
       window.removeEventListener("touchstart", handleTouchStart);
       window.removeEventListener("touchmove", handleTouchMove, {
@@ -189,7 +189,7 @@ export function Hero({
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("hashchange", handleHashChange);
     };
-  }, [step, maxStep, advanceStep]);
+  }, [step, maxStep, advanceStep, skipIntro]);
 
   const visibleWordCount = Math.min(step + 1, words.length);
   const isShrunk = step >= shrinkStep;

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import * as Dialog from "@radix-ui/react-dialog";
 import {
   ArrowUpAZ,
   BriefcaseBusiness,
@@ -23,6 +24,9 @@ import { cn } from "../../lib/utils";
 import type { WorkItem } from "../../types";
 import { WorkDialogScrollArea } from "./WorkDialogScrollArea";
 import { StickyNotesGameDialog } from "./StickyNotesGameDialog";
+import { deskAssetPlacement } from "@/src/features/work-experience/deskAssets";
+import { DEFAULT_WORK_DESK } from "@/src/features/work-experience/workDeskContent";
+import type { LandingContent } from "@/src/types/siteSettings";
 import { WorkIdCard } from "./WorkIdCard";
 
 function WorkDialogButton({ className, children, ...props }: ComponentProps<"button">) {
@@ -38,45 +42,6 @@ function WorkDialogButton({ className, children, ...props }: ComponentProps<"but
   );
 }
 
-const organizationStickerAssets = [
-  {
-    src: "/assets/creative-ledger/work/org-hmpsaks-sticker.webp",
-    alt: "Stiker HMPS AKS",
-    className: "left-[21.6%] top-[52.5%] w-[43.3%] rotate-[0deg]",
-    label: "HMPS",
-    companyMatch: "hmps",
-    logoMatch: "hmpsaks",
-    fallbackIndex: 1,
-  },
-  {
-    src: "/assets/creative-ledger/work/org-saf-sticker.webp",
-    alt: "Stiker SAF",
-    className: "left-[8%] top-[22.5%] w-[36%] rotate-[-5deg]",
-    label: "SAF",
-    companyMatch: "sharia accounting fair",
-    logoMatch: "6th-saf",
-    fallbackIndex: 3,
-  },
-  {
-    src: "/assets/creative-ledger/work/org-tax-center-sticker.webp",
-    alt: "Stiker Tax Center",
-    className: "left-[47.3%] top-[54.5%] w-[41.3%] rotate-[6deg]",
-    label: "Tax Center",
-    companyMatch: "tax center",
-    logoMatch: "tcuin",
-    fallbackIndex: 0,
-  },
-  {
-    src: "/assets/creative-ledger/work/org-fertilizer-sticker.webp",
-    alt: "Stiker Fertilizer Fest 2023",
-    className: "left-[31.3%] top-[11.5%] w-[54.7%] rotate-[1deg]",
-    label: "Fertilizer Fest",
-    companyMatch: "febillionaire",
-    logoMatch: "9th-fbl",
-    fallbackIndex: 2,
-  },
-] as const;
-
 interface WorkExperienceDeskShowcaseProps {
   isDark: boolean;
   lang?: "en" | "id";
@@ -84,6 +49,9 @@ interface WorkExperienceDeskShowcaseProps {
   workExperience: WorkItem[];
   organizationExperience: WorkItem[];
   isExperienceLoading: boolean;
+  experienceFailed: boolean;
+  content: LandingContent;
+  fullName: string;
   onPrevSection?: () => void;
   onNextSection?: () => void;
 }
@@ -95,11 +63,21 @@ export function WorkExperienceDeskShowcase({
   workExperience,
   organizationExperience,
   isExperienceLoading,
+  experienceFailed,
+  content,
+  fullName,
   onPrevSection,
   onNextSection,
 }: WorkExperienceDeskShowcaseProps) {
+  const { assets, labels, stickers, notes } = content.work_desk;
+  const txt = (key: keyof typeof labels) => labels[key][lang];
+  const accessible = (key: keyof typeof labels) => txt(key) || DEFAULT_WORK_DESK.labels[key][lang];
+  const artwork = stickers.filter((sticker) => sticker.image);
+  const backdrop = isDark ? assets.backdropDark : assets.backdropLight;
+  const deskMask = `url(${JSON.stringify(assets.desk)})`;
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [dialogKind, setDialogKind] = useState<"work" | "organization">("work");
+  const titleKey = dialogKind === "organization" ? "organizationTitle" : "workTitle";
   const [isLaptopOpen, setIsLaptopOpen] = useState(false);
   const [isPanelWiped, setIsPanelWiped] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
@@ -112,6 +90,9 @@ export function WorkExperienceDeskShowcase({
   const [openMenu, setOpenMenu] = useState<"filters" | "sort" | null>(null);
   const [selectedExperienceId, setSelectedExperienceId] = useState<WorkItem["id"] | null>(null);
   const openTimerRef = useRef<number | null>(null);
+  const dialogTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const boxCloseTimerRef = useRef<number | null>(null);
   const panelWipeTimerRef = useRef<number | null>(null);
   const closeTimerRef = useRef<number | null>(null);
   const laptopCloseTimerRef = useRef<number | null>(null);
@@ -182,10 +163,11 @@ export function WorkExperienceDeskShowcase({
   const closeDialog = () => {
     if (openTimerRef.current) window.clearTimeout(openTimerRef.current);
     if (!isDialogOpen || isClosing) return;
+    dialogRef.current?.focus({ preventScroll: true });
     setIsClosing(true);
     setIsPanelWiped(false);
     setIsBoxClosing(false);
-    window.setTimeout(() => setIsBoxClosing(true), 280);
+    boxCloseTimerRef.current = window.setTimeout(() => setIsBoxClosing(true), 280);
     closeTimerRef.current = window.setTimeout(() => {
       setIsDialogOpen(false);
       setIsClosing(false);
@@ -194,8 +176,10 @@ export function WorkExperienceDeskShowcase({
     }, 1060);
   };
 
-  const handleLaptopTrigger = () => {
+  const handleLaptopTrigger = (trigger: HTMLButtonElement) => {
     if (!isActive || isDialogOpen || isLaptopOpen) return;
+    if (openTimerRef.current) window.clearTimeout(openTimerRef.current);
+    dialogTriggerRef.current = trigger;
     setDialogKind("work");
     setSelectedExperienceId(null);
     setIsClosing(false);
@@ -206,10 +190,12 @@ export function WorkExperienceDeskShowcase({
     }, 1000);
   };
 
-  const handleOrganizationTrigger = (itemId: WorkItem["id"]) => {
+  const handleOrganizationTrigger = (trigger: HTMLButtonElement) => {
     if (!isActive || isDialogOpen || isLaptopOpen) return;
+    if (openTimerRef.current) window.clearTimeout(openTimerRef.current);
+    dialogTriggerRef.current = trigger;
     setDialogKind("organization");
-    setSelectedExperienceId(itemId);
+    setSelectedExperienceId(organizationExperience[0]?.id ?? null);
     setSearchQuery("");
     setLocationFilter("all");
     setRoleFilter("all");
@@ -227,6 +213,7 @@ export function WorkExperienceDeskShowcase({
       if (openTimerRef.current) window.clearTimeout(openTimerRef.current);
       if (panelWipeTimerRef.current) window.clearTimeout(panelWipeTimerRef.current);
       if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
+      if (boxCloseTimerRef.current) window.clearTimeout(boxCloseTimerRef.current);
       if (laptopCloseTimerRef.current) window.clearTimeout(laptopCloseTimerRef.current);
     };
   }, []);
@@ -247,23 +234,8 @@ export function WorkExperienceDeskShowcase({
   useEffect(() => {
     if (!isDialogOpen) return;
 
-    const previousBodyOverflow = document.body.style.overflow;
-    const previousHtmlOverflow = document.documentElement.style.overflow;
-    document.body.style.overflow = "hidden";
-    document.documentElement.style.overflow = "hidden";
     document.body.classList.add("work-experience-dialog-open");
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeDialog();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      document.body.style.overflow = previousBodyOverflow;
-      document.documentElement.style.overflow = previousHtmlOverflow;
-      document.body.classList.remove("work-experience-dialog-open");
-      window.removeEventListener("keydown", handleKeyDown);
-    };
+    return () => document.body.classList.remove("work-experience-dialog-open");
   }, [isDialogOpen]);
 
   return (
@@ -281,12 +253,8 @@ export function WorkExperienceDeskShowcase({
           isDark ? "bg-[#0F192E]" : "bg-[#CBD4E1]",
         )}
       >
-        <img
-          src={
-            isDark
-              ? "/assets/creative-ledger/work/office-backdrop.webp"
-              : "/assets/creative-ledger/work/office-backdrop-light.webp"
-          }
+        <AssetImage
+          src={backdrop}
           alt=""
           className={cn(
             "w-full h-[175%] object-cover object-top -translate-y-[31.25%] transition-all duration-300",
@@ -317,10 +285,24 @@ export function WorkExperienceDeskShowcase({
                 : "text-slate-900/90 drop-shadow-[0_1px_4px_rgba(255,255,255,0.75)]",
             )}
           >
-            {lang === "id"
-              ? "PENGALAMAN KERJA & ORGANISASI"
-              : "WORK & ORGANIZATION EXPERIENCE"}
+            {txt("heading")}
           </motion.span>
+          {isActive && ((!assets.laptopClosed && workExperience.length > 0) || (artwork.length === 0 && organizationExperience.length > 0)) && (
+            <div className="flex flex-wrap justify-end gap-2">
+              {!assets.laptopClosed && workExperience.length > 0 && (
+                <WorkDialogButton type="button" aria-haspopup="dialog" onClick={(event) => handleLaptopTrigger(event.currentTarget)}
+                  className="rounded-xl border border-white/20 bg-slate-950/80 px-3 py-2 text-xs text-white">
+                  {accessible("workTitle")}
+                </WorkDialogButton>
+              )}
+              {artwork.length === 0 && organizationExperience.length > 0 && (
+                <WorkDialogButton type="button" aria-haspopup="dialog" onClick={(event) => handleOrganizationTrigger(event.currentTarget)}
+                  className="rounded-xl border border-white/20 bg-slate-950/80 px-3 py-2 text-xs text-white">
+                  {accessible("organizationTitle")}
+                </WorkDialogButton>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -331,22 +313,14 @@ export function WorkExperienceDeskShowcase({
             {onPrevSection ? (
               <div className="pointer-events-auto">
                 <Tooltip
-                  label={
-                    lang === "id"
-                      ? "Kembali ke Pendidikan Saya"
-                      : "Back to My Education"
-                  }
+                  label={txt("backToEducation")}
                   side="top"
                   delay={60}
                 >
                   <button
                     type="button"
                     onClick={onPrevSection}
-                    aria-label={
-                      lang === "id"
-                        ? "Kembali ke Pendidikan Saya"
-                        : "Back to My Education"
-                    }
+                    aria-label={accessible("backToEducation")}
                     className={cn(
                       "group relative inline-flex items-center justify-center size-10 sm:size-11 rounded-full border backdrop-blur-md shadow-sm transition-all duration-300 cursor-pointer",
                       isDark
@@ -384,22 +358,14 @@ export function WorkExperienceDeskShowcase({
             {onNextSection ? (
               <div className="pointer-events-auto">
                 <Tooltip
-                  label={
-                    lang === "id"
-                      ? "Kembali ke Pendidikan Saya"
-                      : "Back to My Education"
-                  }
+                  label={txt("backToEducation")}
                   side="top"
                   delay={60}
                 >
                   <button
                     type="button"
                     onClick={onNextSection}
-                    aria-label={
-                      lang === "id"
-                        ? "Kembali ke Pendidikan Saya"
-                        : "Back to My Education"
-                    }
+                    aria-label={accessible("backToEducation")}
                     className={cn(
                       "group relative inline-flex items-center justify-center size-10 sm:size-11 rounded-full border backdrop-blur-md shadow-sm transition-all duration-300 cursor-pointer",
                       isDark
@@ -442,30 +408,25 @@ export function WorkExperienceDeskShowcase({
         <div
           className={cn(
             "relative w-full transition-[filter] duration-300",
+            !assets.desk && "aspect-[2067/737]",
             isDark
               ? "brightness-[0.84] contrast-[1.06] saturate-[0.88]"
               : "brightness-[1.02] saturate-[1.04]",
           )}
         >
           <AssetImage
-            src="/assets/creative-ledger/work/office-desk.webp"
-            alt={
-              lang === "id"
-                ? "Meja Kantor Partisi Modern"
-                : "Modern Partitioned Office Desk"
-            }
+            src={assets.desk}
+            alt=""
             className="w-full h-auto block select-none drop-shadow-[0_-18px_36px_rgba(2,6,23,0.65)]"
           />
 
           {/* Masked directional light & ambient shadow matching EducationDeskShowcase */}
-          <div
+          {assets.desk && <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 z-10"
             style={{
-              WebkitMaskImage:
-                "url('/assets/creative-ledger/work/office-desk.webp')",
-              maskImage:
-                "url('/assets/creative-ledger/work/office-desk.webp')",
+              WebkitMaskImage: deskMask,
+              maskImage: deskMask,
               WebkitMaskSize: "100% 100%",
               maskSize: "100% 100%",
               WebkitMaskRepeat: "no-repeat",
@@ -475,88 +436,80 @@ export function WorkExperienceDeskShowcase({
                 : "linear-gradient(245deg, rgba(255, 248, 214, 0.3) 0%, rgba(254, 240, 138, 0.12) 32%, transparent 62%, rgba(120, 53, 15, 0.1) 100%)",
               mixBlendMode: "soft-light",
             }}
-          />
+          />}
 
           {/* 1. Sticky Notes attached on the vertical white desk partition */}
-          <StickyNotesGameDialog lang={lang} disabled={!isActive || isDialogOpen || isLaptopOpen} />
+          {assets.stickyNotes && notes.length > 0 && (
+            <StickyNotesGameDialog lang={lang} content={content.work_desk} disabled={!isActive || isDialogOpen || isLaptopOpen} />
+          )}
 
           {/* 2. One interactive organization-sticker cluster on the right side of the partition */}
-          <Tooltip
-            label="Lihat Pengalaman Organisasi"
+          {artwork.length > 0 && <Tooltip
+            label={txt("organizationTooltip")}
             side="top"
             delay={60}
-            triggerClassName="absolute left-[65%] top-[4%] z-20 block h-[20%] w-[15%]"
+            triggerClassName={deskAssetPlacement.stickerGroup}
           >
             <motion.button
               type="button"
-              onClick={() => {
-                const firstOrganization = organizationExperience[0];
-                if (firstOrganization) handleOrganizationTrigger(firstOrganization.id);
-              }}
+              onClick={(event) => handleOrganizationTrigger(event.currentTarget)}
+              aria-haspopup="dialog"
+              disabled={!isActive || isDialogOpen || isLaptopOpen}
               whileHover={{ y: -3, scale: 1.03 }}
               transition={{ type: "spring", stiffness: 480, damping: 28 }}
-              aria-label="Lihat Pengalaman Organisasi"
+              aria-label={accessible("organizationTooltip")}
               className="group relative block h-full w-full cursor-pointer appearance-none border-0 bg-transparent p-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
             >
-              {organizationStickerAssets.map((sticker) => {
-                const organization = organizationExperience.find((item) => {
-                  const searchableIdentity = (item.company + " " + item.logo).toLowerCase();
-                  return searchableIdentity.includes(sticker.companyMatch) ||
-                    searchableIdentity.includes(sticker.logoMatch);
-                }) ?? organizationExperience[sticker.fallbackIndex];
-                if (!organization) return null;
-
-                return (
+              {artwork.map((sticker) => (
                   <AssetImage
-                    key={sticker.src}
-                    src={sticker.src}
-                    alt={sticker.alt}
+                    key={sticker.id}
+                    src={sticker.image}
+                    alt=""
+                    style={{ left: `${sticker.left}%`, top: `${sticker.top}%`, width: `${sticker.width}%`, rotate: `${sticker.rotation}deg` }}
                     className={cn(
                       "absolute block h-auto select-none",
-                      sticker.className,
                     )}
                   />
-                );
-              })}
+              ))}
             </motion.button>
-          </Tooltip>
+          </Tooltip>}
 
           {/* 3. Pen Holder Cup at back-left corner of center workstation */}
-          <div className="pointer-events-none absolute left-[26.5%] top-[19.57%] w-[7.6%] z-20">
+          <div className={cn("pointer-events-none absolute z-20", deskAssetPlacement.penHolder)}>
             <AssetImage
-              src="/assets/creative-ledger/work/pen-holder.webp"
-              alt={lang === "id" ? "Tempat Pensil" : "Pen Holder"}
+              src={assets.penHolder}
+              alt=""
               className="w-full h-auto block select-none drop-shadow-[0_8px_14px_rgba(2,6,23,0.38)]"
             />
           </div>
 
           {/* 4. Notebook & Lanyard ID Card on left side of desktop */}
-          <div className="pointer-events-none absolute left-[17.5%] top-[33.5%] z-20 w-[12.1%] rotate-[-10deg]">
+          <div className={cn("pointer-events-none absolute z-20", deskAssetPlacement.notebook)}>
             <AssetImage
-              src="/assets/creative-ledger/work/notebook.webp"
+              src={assets.notebook}
               alt=""
               draggable={false}
               className="block h-auto w-full select-none drop-shadow-[0_12px_18px_rgba(2,6,23,0.42)]"
             />
-            <WorkIdCard
+            {assets.lanyard && <WorkIdCard
               lang={lang}
+              content={content}
+              fullName={fullName}
               disabled={!isActive || isDialogOpen || isLaptopOpen}
-            />
+            />}
           </div>
 
           {/* 5. Laptop trigger: closed -> open for 1.5s -> dialog */}
-          <button
+          {assets.laptopClosed && <button
             type="button"
             disabled={!isActive || isDialogOpen}
-            onClick={handleLaptopTrigger}
-            aria-label={
-              lang === "id"
-                ? "Buka laptop dan lihat pengalaman kerja"
-                : "Open laptop and view work experience"
-            }
+            onClick={(event) => handleLaptopTrigger(event.currentTarget)}
+            aria-haspopup="dialog"
+            aria-label={accessible("workTooltip")}
             className={cn(
-              "group absolute left-[47.5%] -translate-x-1/2 z-20 appearance-none border-0 bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
-              isLaptopOpen ? "top-[5.35%] w-[22.35%]" : "top-[25.55%] w-[20.65%]",
+              "group absolute z-20 appearance-none border-0 bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+              deskAssetPlacement.laptop,
+              isLaptopOpen ? deskAssetPlacement.laptopOpen : deskAssetPlacement.laptopClosed,
               isDialogOpen ? "pointer-events-none" : "cursor-pointer",
             )}
           >
@@ -570,36 +523,24 @@ export function WorkExperienceDeskShowcase({
               )}
             />
             <Tooltip
-              label={
-                isLaptopOpen
-                  ? lang === "id"
-                    ? "Laptop terbuka"
-                    : "Laptop open"
-                  : lang === "id"
-                    ? "Lihat pengalaman kerja"
-                    : "View work experience"
-              }
+              label={txt(isLaptopOpen ? "laptopOpenTooltip" : "workTooltip")}
               side="top"
               offset={isLaptopOpen ? 10 : -10}
               delay={60}
             >
               <AssetImage
-                src={
-                  isLaptopOpen
-                    ? "/assets/creative-ledger/work/laptop-open.webp"
-                    : "/assets/creative-ledger/work/laptop-closed.webp"
-                }
+                src={isLaptopOpen && assets.laptopOpen ? assets.laptopOpen : assets.laptopClosed}
                 alt=""
                 className="relative w-full h-auto block select-none drop-shadow-[0_14px_22px_rgba(2,6,23,0.45)] transition-[filter] duration-500 group-hover:drop-shadow-[0_0_16px_rgba(125,211,252,0.56)]"
               />
             </Tooltip>
-          </button>
+          </button>}
 
           {/* 6. Mousepad & Wireless Mouse on right side of laptop */}
-          <div className="pointer-events-none absolute left-[62.5%] top-[39.5%] w-[13.5%] z-20">
+          <div className={cn("pointer-events-none absolute z-20", deskAssetPlacement.mousepad)}>
             <AssetImage
-              src="/assets/creative-ledger/work/mousepad.webp"
-              alt={lang === "id" ? "Mouse & Mousepad" : "Mouse & Mousepad"}
+              src={assets.mousepad}
+              alt=""
               className="w-full h-auto block select-none drop-shadow-[0_6px_12px_rgba(2,6,23,0.34)]"
             />
           </div>
@@ -616,7 +557,6 @@ export function WorkExperienceDeskShowcase({
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.24 }}
-                onClick={isDialogOpen ? closeDialog : undefined}
                 className={cn(
                   "fixed inset-0 z-[998] overscroll-none flex items-stretch justify-start p-0",
                   isDark
@@ -625,8 +565,22 @@ export function WorkExperienceDeskShowcase({
                   isDialogOpen ? "cursor-pointer" : "cursor-wait",
                 )}
               >
-                {isDialogOpen ? (
+                  <Dialog.Root open>
+                  <Dialog.Overlay className="absolute inset-0 cursor-pointer" onClick={closeDialog} />
+                  <Dialog.Content
+                    asChild
+                    aria-describedby={undefined}
+                    onPointerDownOutside={(event) => event.preventDefault()}
+                    onEscapeKeyDown={(event) => { event.preventDefault(); closeDialog(); }}
+                    onCloseAutoFocus={(event) => {
+                      event.preventDefault();
+                      dialogTriggerRef.current?.focus({ preventScroll: true });
+                    }}
+                  >
                   <motion.div
+                    ref={dialogRef}
+                    tabIndex={-1}
+                    data-lenis-prevent
                     initial={{ width: "0%" }}
                     animate={{ width: isBoxClosing ? "0%" : "100%" }}
                     exit={{ width: "0%" }}
@@ -641,47 +595,47 @@ export function WorkExperienceDeskShowcase({
                     data-work-dialog-theme={isDark ? "dark" : "light"}
                     data-glow-theme={isDark ? "dark" : "light"}
                   >
+                    <Dialog.Title className="sr-only">
+                      {accessible(titleKey)}
+                    </Dialog.Title>
                     {isPanelWiped && !isClosing && (
                       <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         transition={{ duration: 0.38, ease: "easeOut" }}
-                        className="flex h-full min-h-0"
+                        className="flex h-full min-h-0 flex-col md:flex-row"
                       >
                         <aside className={cn(
-                          "flex w-[min(340px,32vw)] min-w-[240px] shrink-0 flex-col border-r p-5 sm:p-7",
+                          "flex max-h-[35%] w-full shrink-0 flex-col border-b px-4 pt-3 md:max-h-none md:w-[min(340px,32vw)] md:min-w-[240px] md:border-b-0 md:border-r md:p-7",
                           isDark ? "border-white/10" : "border-slate-900/10",
                         )}>
-                          <div className={cn("-mx-5 flex items-start justify-between gap-3 border-b px-5 pb-5 sm:-mx-7 sm:px-7", isDark ? "border-white/10" : "border-slate-900/12")}>
-                            <div>
+                          <div className={cn("-mx-4 flex shrink-0 items-center justify-between gap-3 border-b px-4 pb-2 md:-mx-7 md:items-start md:px-7 md:pb-5", isDark ? "border-white/10" : "border-slate-900/12")}>
+                            <div className="min-w-0">
                               <p
                                 className={cn(
-                                  "font-bold tracking-tight",
+                                  "break-words font-bold tracking-tight",
                                   dialogKind === "organization"
-                                    ? "whitespace-nowrap text-lg sm:text-xl"
+                                    ? "text-lg sm:text-xl"
                                     : "text-xl sm:text-2xl",
                                 )}
                               >
-                                {dialogKind === "organization"
-                                  ? lang === "id"
-                                    ? "Pengalaman Organisasi"
-                                    : "Organization Experience"
-                                  : lang === "id"
-                                    ? "Pengalaman Kerja"
-                                    : "Work Experience"}
+                                {txt(titleKey)}
                               </p>
+                              {dialogKind === "work" && txt("workSubtitle") && (
+                                <p className="mt-2 text-xs leading-relaxed text-current/65">{txt("workSubtitle")}</p>
+                              )}
                             </div>
                             <WorkDialogButton
                               type="button"
                               onClick={closeDialog}
-                              aria-label={lang === "id" ? "Tutup pengalaman kerja" : "Close work experience"}
+                              aria-label={accessible("close")}
                               className="flex size-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/8 text-current/70 transition-colors hover:bg-white/15 hover:text-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                             >
                               <X className="size-4" />
                             </WorkDialogButton>
                           </div>
 
-                          <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pt-6 px-1 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                          <div className="flex min-h-0 flex-1 gap-1.5 overflow-auto px-1 py-2 md:block md:space-y-1.5 md:pt-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                             {filteredWorkExperience.map((item) => {
                               const isSelected = activeExperience?.id === item.id;
                               const FolderIcon = isSelected ? FolderOpen : Folder;
@@ -692,7 +646,7 @@ export function WorkExperienceDeskShowcase({
                                   aria-pressed={isSelected}
                                   onClick={() => setSelectedExperienceId(item.id)}
                                   className={cn(
-                                    "flex w-full items-center gap-2.5 rounded-xl border-transparent px-3 py-2.5 text-left text-sm",
+                                    "flex w-auto shrink-0 items-center gap-2.5 rounded-xl border-transparent px-3 py-2.5 text-left text-sm md:w-full",
                                     isSelected
                                       ? "bg-primary/15 font-semibold text-primary"
                                       : "text-current/60 hover:bg-white/8 hover:text-current",
@@ -706,26 +660,27 @@ export function WorkExperienceDeskShowcase({
                           </div>
                         </aside>
 
-                        <main className="relative flex min-w-0 flex-1 flex-col">
-                          <div className="flex shrink-0 flex-col gap-3 border-b border-white/10 px-5 py-5 sm:px-8">
+                        <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+                          <div className="flex shrink-0 flex-col gap-3 border-b border-white/10 px-4 py-3 md:px-8 md:py-5">
                             <div className="flex flex-wrap items-center gap-2">
-                              <label className="relative min-w-[220px] flex-1">
+                              <label className="relative min-w-0 basis-full md:min-w-[220px] md:flex-1">
                               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-current/45" />
                               <input
+                                aria-label={accessible("searchLabel")}
                                 value={searchQuery}
                                 onChange={(event) => setSearchQuery(event.target.value)}
-                                placeholder={lang === "id" ? "Cari jabatan, instansi, atau keahlian..." : "Search role, company, or skill..."}
+                                placeholder={txt("searchHint")}
                                 className="h-11 w-full rounded-xl border border-white/12 bg-white/8 pl-10 pr-4 text-sm text-current outline-none placeholder:text-current/40 focus:border-primary/65 focus:ring-2 focus:ring-primary/15"
                               />
                               </label>
 
                             <div className="relative">
                               <WorkDialogButton type="button" onClick={() => setOpenMenu(openMenu === "filters" ? null : "filters")} className="flex h-11 items-center gap-2 rounded-xl border border-white/12 bg-white/8 px-3 text-sm text-current/75 transition-colors hover:bg-white/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-expanded={openMenu === "filters"}>
-                                <SlidersHorizontal className="size-4 text-primary" /><span>{lang === "id" ? "Filter" : "Filters"}</span><ChevronDown className="size-4 text-current/45" />
+                                <SlidersHorizontal className="size-4 text-primary" /><span>{accessible("filter")}</span><ChevronDown className="size-4 text-current/45" />
                               </WorkDialogButton>
                               {openMenu === "filters" && (
                                 <div className={cn(
-                                  "absolute right-0 top-[calc(100%+8px)] z-[1001] flex max-h-[calc(78vh-110px)] w-72 flex-col overflow-hidden rounded-2xl border p-2 shadow-2xl backdrop-blur-xl",
+                                  "absolute left-0 top-[calc(100%+8px)] z-[1001] flex max-h-[min(48dvh,26rem)] w-[min(18rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border p-2 shadow-2xl backdrop-blur-xl md:left-auto md:right-0",
                                   isDark ? "border-white/12 bg-slate-900/95" : "border-slate-900/10 bg-[#f7f8fa]/98",
                                 )}>
                                   <WorkDialogScrollArea
@@ -733,40 +688,40 @@ export function WorkExperienceDeskShowcase({
                                     thumbClassName="bg-primary/65"
                                   >
                                     <p className="px-2 text-xs font-semibold text-current/65">
-                                      {lang === "id" ? "Saring pengalaman" : "Filter experience"}
+                                      {txt("filterHeading")}
                                     </p>
                                     {[
                                       {
-                                        label: lang === "id" ? "Lokasi" : "Location",
+                                        label: txt("location"),
                                         selected: locationFilter,
                                         onSelect: setLocationFilter,
                                         options: [
-                                          ["all", lang === "id" ? "Semua lokasi" : "All locations"],
+                                          ["all", accessible("allLocations")],
                                           ...locations.map((location) => [location, location]),
                                         ],
                                       },
                                       {
-                                        label: "Role",
+                                        label: txt("role"),
                                         selected: roleFilter,
                                         onSelect: setRoleFilter,
                                         options: [
-                                          ["all", lang === "id" ? "Semua role" : "All roles"],
+                                          ["all", accessible("allRoles")],
                                           ...roles.map((role) => [role, role]),
                                         ],
                                       },
                                       {
-                                        label: lang === "id" ? "Lama bekerja" : "Duration",
+                                        label: txt("duration"),
                                         selected: durationFilter,
                                         onSelect: setDurationFilter,
                                         options: [
-                                          ["all", lang === "id" ? "Semua durasi" : "All durations"],
-                                          ["short", lang === "id" ? "≤ 6 bulan" : "≤ 6 months"],
-                                          ["medium", lang === "id" ? "7–12 bulan" : "7–12 months"],
-                                          ["long", lang === "id" ? "> 1 tahun" : "> 1 year"],
+                                          ["all", accessible("allDurations")],
+                                          ["short", accessible("short")],
+                                          ["medium", accessible("medium")],
+                                          ["long", accessible("long")],
                                         ],
                                       },
-                                    ].map(({ label, selected, onSelect, options }) => (
-                                      <div key={label} className="space-y-1">
+                                    ].map(({ label, selected, onSelect, options }, index) => (
+                                      <div key={index} className="space-y-1">
                                         <p className="px-2 text-xs font-semibold text-current/65">{label}</p>
                                         {options.map(([value, optionLabel]) => (
                                           <WorkDialogButton
@@ -798,7 +753,7 @@ export function WorkExperienceDeskShowcase({
                                       onClick={() => setOpenMenu(null)}
                                       className="w-full rounded-lg border-primary/20 px-2 py-2 text-sm font-semibold text-primary"
                                     >
-                                      {lang === "id" ? "Terapkan filter" : "Apply filters"}
+                                      {accessible("applyFilters")}
                                     </WorkDialogButton>
                                   </div>
                                 </div>
@@ -807,10 +762,10 @@ export function WorkExperienceDeskShowcase({
 
                             <div className="relative">
                               <WorkDialogButton type="button" onClick={() => setOpenMenu(openMenu === "sort" ? null : "sort")} className="flex h-11 items-center gap-2 rounded-xl border border-white/12 bg-white/8 px-3 text-sm text-current/75 transition-colors hover:bg-white/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-expanded={openMenu === "sort"}>
-                                <ArrowUpAZ className="size-4 text-primary" /><span>{sortOrder === "recent" ? (lang === "id" ? "Terbaru" : "Recent") : sortOrder === "oldest" ? (lang === "id" ? "Terlama" : "Oldest") : "A–Z"}</span><ChevronDown className="size-4 text-current/45" />
+                                <ArrowUpAZ className="size-4 text-primary" /><span>{accessible(sortOrder === "az" ? "alphabet" : sortOrder)}</span><ChevronDown className="size-4 text-current/45" />
                               </WorkDialogButton>
-                              {openMenu === "sort" && <div className={cn("absolute right-0 top-[calc(100%+8px)] z-[1001] w-44 rounded-xl border p-1.5 shadow-2xl", isDark ? "border-white/12 bg-slate-900/95" : "border-slate-900/10 bg-white/95")}>
-                                {([["recent", lang === "id" ? "Terbaru" : "Recent"], ["oldest", lang === "id" ? "Terlama" : "Oldest"], ["az", "A–Z"]] as const).map(([value, label]) => <WorkDialogButton type="button" key={value} onClick={() => { setSortOrder(value); setOpenMenu(null); }} className={cn("w-full rounded-lg border-transparent px-3 py-2 text-left text-sm", sortOrder === value ? "bg-primary/15 text-primary" : "text-current/70 hover:bg-white/10 hover:text-current")}>{label}</WorkDialogButton>)}
+                              {openMenu === "sort" && <div className={cn("absolute left-0 top-[calc(100%+8px)] z-[1001] w-44 rounded-xl border p-1.5 shadow-2xl md:left-auto md:right-0", isDark ? "border-white/12 bg-slate-900/95" : "border-slate-900/10 bg-white/95")}>
+                                {(["recent", "oldest", "az"] as const).map((value) => <WorkDialogButton type="button" key={value} onClick={() => { setSortOrder(value); setOpenMenu(null); }} className={cn("w-full rounded-lg border-transparent px-3 py-2 text-left text-sm", sortOrder === value ? "bg-primary/15 text-primary" : "text-current/70 hover:bg-white/10 hover:text-current")}>{accessible(value === "az" ? "alphabet" : value)}</WorkDialogButton>)}
                               </div>}
                             </div>
                           </div>
@@ -826,14 +781,14 @@ export function WorkExperienceDeskShowcase({
                             {isExperienceLoading ? (
                               <div className="flex flex-1 items-center justify-center"><div className="size-9 animate-spin rounded-full border-2 border-primary/25 border-t-primary" /></div>
                             ) : filteredWorkExperience.length === 0 ? (
-                              <div className="flex flex-1 flex-col items-center justify-center text-center text-current/60"><Search className="mb-3 size-8" /><p className="font-semibold">{lang === "id" ? "Pengalaman tidak ditemukan" : "No experience found"}</p><p className="mt-1 text-sm">{lang === "id" ? "Coba ubah kata kunci atau filter." : "Try another search or filter."}</p></div>
+                              <div className="flex flex-1 flex-col items-center justify-center text-center text-current/60"><Search className="mb-3 size-8" /><p className="font-semibold">{txt(experienceFailed ? "loadError" : "emptyTitle")}</p>{!experienceFailed && dialogExperience.length > 0 && <p className="mt-1 text-sm">{txt("emptyHint")}</p>}</div>
                             ) : activeExperience ? (
                               <article className="mx-auto max-w-4xl pb-10">
                                 <div className="flex flex-col gap-5 border-b border-white/10 pb-7 sm:flex-row sm:items-start">
                                   <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-white p-3 shadow-sm">{activeExperience.logo ? <img src={activeExperience.logo} alt={activeExperience.company} className="size-full object-contain" referrerPolicy="no-referrer" /> : <BriefcaseBusiness className="size-8 text-primary" />}</div>
                                   <div className="min-w-0 flex-1"><h2 className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl">{activeExperience.company}</h2><p className="mt-2 text-lg font-semibold text-current/75 sm:text-xl">{activeExperience.title}</p><div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-current/60"><span className="inline-flex items-center gap-2"><CalendarDays className="size-4 text-primary" />{activeExperience.period}</span>{activeExperience.location && <span className="inline-flex items-center gap-2"><MapPin className="size-4 text-primary" />{activeExperience.location}</span>}</div></div>
                                 </div>
-                                <div className="pt-7"><p className="mb-4 text-sm font-semibold text-current/55">{lang === "id" ? "Kontribusi utama" : "Key contributions"}</p><ul className="space-y-4">{activeExperience.details.map((detail, detailIndex) => <li key={`${activeExperience.id}-${detailIndex}`} className="flex items-start gap-3 text-base leading-relaxed text-current/78 sm:text-lg"><CheckCircle2 className="mt-1 size-5 shrink-0 text-primary" /><span>{detail}</span></li>)}</ul></div>
+                                {activeExperience.details.length > 0 && <div className="pt-7">{txt("contributions") && <p className="mb-4 text-sm font-semibold text-current/55">{txt("contributions")}</p>}<ul className="space-y-4">{activeExperience.details.map((detail, detailIndex) => <li key={`${activeExperience.id}-${detailIndex}`} className="flex items-start gap-3 text-base leading-relaxed text-current/78 sm:text-lg"><CheckCircle2 className="mt-1 size-5 shrink-0 text-primary" /><span>{detail}</span></li>)}</ul></div>}
                               </article>
                              ) : null}
                           </WorkDialogScrollArea>
@@ -841,11 +796,8 @@ export function WorkExperienceDeskShowcase({
                       </motion.div>
                     )}
                   </motion.div>
-                ) : (
-                  <div className="flex w-full items-center justify-center text-sm text-current/60">
-                    {lang === "id" ? "Membuka pengalaman kerja..." : "Opening work experience..."}
-                  </div>
-                )}
+                  </Dialog.Content>
+                  </Dialog.Root>
               </motion.div>
             )}
           </AnimatePresence>,

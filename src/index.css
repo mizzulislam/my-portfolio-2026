@@ -340,6 +340,44 @@ body.work-experience-dialog-open [data-overlay-scrollbar] {
   background: color-mix(in srgb, var(--primary) 68%, transparent);
 }
 
+/* CMS fields and scrollable panels use the active theme's thumb color. */
+:is(.admin-main :not(.no-scrollbar), .admin-scrollbar) {
+  --admin-scroll-thumb: color-mix(in srgb, var(--muted-foreground) 58%, transparent);
+}
+
+@supports selector(::-webkit-scrollbar) {
+  :is(.admin-main :not(.no-scrollbar), .admin-scrollbar)::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  :is(.admin-main :not(.no-scrollbar), .admin-scrollbar)::-webkit-scrollbar-track,
+  :is(.admin-main :not(.no-scrollbar), .admin-scrollbar)::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  :is(.admin-main :not(.no-scrollbar), .admin-scrollbar)::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 9999px;
+    background: var(--admin-scroll-thumb) padding-box;
+  }
+
+  :is(.admin-main :not(.no-scrollbar), .admin-scrollbar)::-webkit-scrollbar-thumb:hover {
+    background-color: var(--muted-foreground);
+  }
+
+  :is(.admin-main :not(.no-scrollbar), .admin-scrollbar)::-webkit-scrollbar-button {
+    display: none;
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  :is(.admin-main :not(.no-scrollbar), .admin-scrollbar) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--admin-scroll-thumb) transparent;
+  }
+}
+
 /* Case Study Content Styles */
 .case-study-content {
   font-size: 1rem;

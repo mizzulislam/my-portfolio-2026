@@ -1,3 +1,5 @@
+import { DEFAULT_WORK_DESK, normalizeWorkDeskContent, type WorkDeskContent } from "@/src/features/work-experience/workDeskContent";
+
 export type Bilingual = { id: string; en: string };
 
 /** Editable content for the landing page Hero (Section 1). */
@@ -35,7 +37,9 @@ export interface EducationDeskEntry {
   logo?: string;
   level: Bilingual;
   institution: string;
+  institutionEn?: string;
   location: string;
+  locationEn?: string;
   period: string;
   drawerSub: Bilingual;
   major?: Bilingual;
@@ -72,6 +76,7 @@ export interface NonFormalCertEntry {
 export interface LandingContent {
   hero: HeroContent;
   showcase: ShowcaseContent;
+  work_desk: WorkDeskContent;
   work_id_card_image_url?: string;
   work_id_card_holder_url?: string;
   education_desk?: EducationDeskEntry[];
@@ -291,6 +296,7 @@ export interface SiteSettings {
 }
 
 export const DEFAULT_LANDING_CONTENT: LandingContent = {
+  work_desk: DEFAULT_WORK_DESK,
   hero: {
     intro: {
       id: "Hai, Saya Muhammad Izzul Islam",
@@ -670,6 +676,7 @@ export function normalizeLandingContent(raw: unknown): LandingContent {
   const src = (raw ?? {}) as {
     hero?: any;
     showcase?: any;
+    work_desk?: unknown;
     work_id_card_image_url?: unknown;
     work_id_card_holder_url?: unknown;
     education_desk?: unknown;
@@ -682,8 +689,7 @@ export function normalizeLandingContent(raw: unknown): LandingContent {
     ? src.education_desk
     : DEFAULT_EDUCATION_DESK;
   const education_desk: EducationDeskEntry[] =
-    rawDesk.length > 0
-      ? rawDesk.map((item: any, idx: number) => ({
+    rawDesk.map((item: any, idx: number) => ({
           id: pickString(item?.id, `edu-desk-${idx + 1}`),
           image: pickString(
             item?.image,
@@ -696,7 +702,9 @@ export function normalizeLandingContent(raw: unknown): LandingContent {
             en: "Education",
           }),
           institution: pickString(item?.institution, "Instansi"),
+          institutionEn: pickString(item?.institutionEn, ""),
           location: pickString(item?.location, ""),
+          locationEn: pickString(item?.locationEn, ""),
           period: pickString(item?.period, ""),
           drawerSub: pickBilingual(item?.drawerSub, {
             id: pickString(item?.location, ""),
@@ -736,14 +744,12 @@ export function normalizeLandingContent(raw: unknown): LandingContent {
               ? item.courses.en.filter((x: unknown) => typeof x === "string")
               : [],
           },
-        }))
-      : DEFAULT_EDUCATION_DESK;
+        }));
   const rawNonFormal = Array.isArray(src.non_formal_certs)
     ? src.non_formal_certs
     : DEFAULT_NON_FORMAL_CERTS;
   const non_formal_certs: NonFormalCertEntry[] =
-    rawNonFormal.length > 0
-      ? rawNonFormal.map((item: any, idx: number) => ({
+    rawNonFormal.map((item: any, idx: number) => ({
           id: pickString(item?.id, `non-formal-${idx + 1}`),
           category: pickBilingual(item?.category, {
             id: "Sertifikasi & Pelatihan",
@@ -800,8 +806,7 @@ export function normalizeLandingContent(raw: unknown): LandingContent {
                 ? item.spreadPos.zIndex
                 : 27 + idx,
           },
-        }))
-      : DEFAULT_NON_FORMAL_CERTS;
+        }));
   const non_formal_prompt_template = pickString(
     src.non_formal_prompt_template,
     DEFAULT_NON_FORMAL_PROMPT_TEMPLATE,
@@ -824,6 +829,7 @@ export function normalizeLandingContent(raw: unknown): LandingContent {
       video_url: pickString(s.video_url, d.showcase.video_url),
       cv_label: pickBilingual(s.cv_label, d.showcase.cv_label),
     },
+    work_desk: normalizeWorkDeskContent(src.work_desk),
     work_id_card_image_url: pickString(src.work_id_card_image_url, ""),
     work_id_card_holder_url: pickString(src.work_id_card_holder_url, ""),
     education_desk,
@@ -838,7 +844,7 @@ export function normalizeAboutPageContent(raw: unknown): AboutPageContent {
   const src = (raw ?? {}) as Partial<AboutPageContent>;
 
   const chapters =
-    Array.isArray(src.chapters) && src.chapters.length > 0
+    Array.isArray(src.chapters)
       ? src.chapters.map((ch, idx) => ({
           id: typeof ch?.id === "string" && ch.id ? ch.id : `ch-${idx + 1}`,
           title: pickBilingual(ch?.title, { id: "Bab Baru", en: "New Chapter" }),

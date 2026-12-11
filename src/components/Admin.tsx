@@ -1,53 +1,83 @@
-import { useState, useEffect } from "react";
+import { lazy, Suspense, useState, useEffect } from "react";
 import React from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { Link, useParams, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
-import { User } from "@supabase/supabase-js";
+import type { User } from "@supabase/supabase-js";
+import { cmsAdminRoleMessage, hasPortfolioAdminAccess } from "../lib/adminAccess";
 import { motion, AnimatePresence } from "motion/react";
-import CertificateManager from "./admin/managers/CertificateManager";
-import ExperienceManager from "./admin/managers/ExperienceManager";
-import ProjectManager from "./admin/managers/ProjectManager";
-import ProjectDetailManager from "./admin/managers/ProjectDetailManager";
-import SkillManager from "./admin/managers/SkillManager";
-import AboutPhotoManager from "./admin/managers/AboutPhotoManager";
-import MessageManager from "./admin/managers/messagemanager";
-import OverviewManager from "./admin/managers/OverviewManager";
-import SiteSettingsManager from "./admin/managers/SiteSettingsManager";
-import SystemManager from "./admin/managers/SystemManager";
-import EducationManager from "./admin/managers/EducationManager";
 import AdminLayout from "./admin/AdminLayout";
 import { User as UserIcon } from "lucide-react";
 import { Button } from "./ui/button";
 import { Spinner } from "./ui/empty";
 
+const CertificateManager = lazy(() => import("./admin/managers/CertificateManager"));
+const ExperienceManager = lazy(() => import("./admin/managers/ExperienceManager"));
+const ProjectManager = lazy(() => import("./admin/managers/ProjectManager"));
+const ProjectDetailManager = lazy(() => import("./admin/managers/ProjectDetailManager"));
+const SkillManager = lazy(() => import("./admin/managers/SkillManager"));
+const AboutPhotoManager = lazy(() => import("./admin/managers/AboutPhotoManager"));
+const MessageManager = lazy(() => import("./admin/managers/messagemanager"));
+const OverviewManager = lazy(() => import("./admin/managers/OverviewManager"));
+const SiteSettingsManager = lazy(() => import("./admin/managers/SiteSettingsManager"));
+const SystemManager = lazy(() => import("./admin/managers/SystemManager"));
+const EducationManager = lazy(() => import("./admin/managers/EducationManager"));
+
+const accessMessages = {
+  anonymous: { title: "Login diperlukan", message: "Masuk dengan akun administrator untuk membuka CMS." },
+  forbidden: { title: "Izin administrator belum aktif", message: cmsAdminRoleMessage },
+  unavailable: { title: "Izin CMS belum bisa diperiksa", message: "Layanan autentikasi belum bisa memverifikasi akun Anda. Silakan coba lagi." },
+};
+
+type AccessState =
+  | { status: "checking" | keyof typeof accessMessages }
+  | { status: "ready"; user: User };
+
 export default function Admin() {
-  const [user, setUser] = useState<User | null>(null);
+  const [access, setAccess] = useState<AccessState>({ status: "checking" });
+  const [accessAttempt, setAccessAttempt] = useState(0);
   const [activeMenu, setActiveMenu] = useState("overview");
-  const [isLoading, setIsLoading] = useState(true);
+  const [hasVisitedSettings, setHasVisitedSettings] = useState(false);
   const { id: editDetailId } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
   useEffect(() => {
-    supabase.auth
-      .getSession()
-      .then(
-        ({
-          data: { session },
-        }: {
-          data: { session: import("@supabase/supabase-js").Session | null };
-        }) => {
-          setUser(session?.user ?? null);
-          setIsLoading(false);
-        },
-      );
-  }, []);
+    let active = true;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (event === "SIGNED_OUT") {
+        active = false;
+        setAccess({ status: "anonymous" });
+      } else if (event === "TOKEN_REFRESHED" && session && !hasPortfolioAdminAccess(session.user)) {
+        active = false;
+        setAccess({ status: "forbidden" });
+      }
+    });
+    void supabase.auth.getUser().then(({ data, error }) => {
+      if (!active) return;
+      if (error) {
+        setAccess({ status: error.name === "AuthSessionMissingError" ? "anonymous" : "unavailable" });
+      } else if (!data.user) {
+        setAccess({ status: "anonymous" });
+      } else if (hasPortfolioAdminAccess(data.user)) {
+        setAccess({ status: "ready", user: data.user });
+      } else {
+        setAccess({ status: "forbidden" });
+      }
+    }, () => {
+      if (active) setAccess({ status: "unavailable" });
+    });
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [accessAttempt]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
-    window.location.href = "/login";
+    navigate("/login", { replace: true });
   };
 
-  if (isLoading) {
+  if (access.status === "checking") {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <Spinner className="size-10 text-primary" />
@@ -55,38 +85,67 @@ export default function Admin() {
     );
   }
 
-  if (!user) {
+  if (access.status !== "ready") {
+    const { title, message } = accessMessages[access.status];
     return (
       <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center">
         <div className="size-20 rounded-2xl bg-primary/10 flex items-center justify-center mb-6 border border-primary/20">
           <UserIcon className="text-primary size-9" />
         </div>
         <h1 className="text-2xl font-bold text-foreground mb-2 tracking-tight">
-          Access Denied
+          {title}
         </h1>
         <p className="text-muted-foreground text-sm mb-8 max-w-sm leading-relaxed">
-          Please login with your administrator credentials to access the panel.
+          {message}
         </p>
-        <Button asChild size="lg">
-          <a href="/login">Return to Login</a>
-        </Button>
+        {access.status === "unavailable" ? (
+          <Button size="lg" onClick={() => {
+            setAccess({ status: "checking" });
+            setAccessAttempt((attempt) => attempt + 1);
+          }}>
+            Coba lagi
+          </Button>
+        ) : (
+          <Button asChild size="lg">
+            <Link to="/login">Kembali ke login</Link>
+          </Button>
+        )}
       </div>
     );
   }
+
+  const { user } = access;
+  const editorMode = !editDetailId && (
+    activeMenu === "hero" || activeMenu === "about-me" ||
+    activeMenu === "experience" || activeMenu === "settings"
+  ) ? activeMenu : null;
+  const handleMenuChange = (menu: string) => {
+    if (menu === "settings" || menu === "hero" || menu === "about-me" || menu === "experience") {
+      setHasVisitedSettings(true);
+    }
+    if (editDetailId) navigate("/admin");
+    setActiveMenu(menu === "education" ? "education-formal" : menu);
+  };
+
+  const loadingPanel = <div className="flex justify-center py-20" role="status" aria-label="Memuat halaman CMS"><Spinner /></div>;
 
   return (
     <AdminLayout
       user={user}
       onLogout={handleLogout}
       activeMenu={editDetailId ? "project-detail" : activeMenu}
-      setActiveMenu={(menu) => {
-        if (editDetailId) {
-          navigate("/admin");
-        }
-        setActiveMenu(menu);
-      }}
+      setActiveMenu={handleMenuChange}
     >
+      {hasVisitedSettings && (
+        <div hidden={!editorMode} className="max-w-7xl mx-auto pb-20">
+          <Suspense fallback={loadingPanel}>
+            <SiteSettingsManager mode={editorMode ?? "settings"} />
+          </Suspense>
+        </div>
+      )}
+      <div hidden={Boolean(editorMode)}>
       <AnimatePresence mode="wait">
+        {!editorMode && (
         <motion.div
           key={editDetailId ? `detail-${editDetailId}` : activeMenu}
           initial={{ opacity: 0 }}
@@ -95,32 +154,37 @@ export default function Admin() {
           transition={{ duration: 0.15, ease: "easeOut" }}
           className="max-w-7xl mx-auto pb-20"
         >
+          <Suspense fallback={loadingPanel}>
           {editDetailId ? (
             <ProjectDetailManager
               projectId={editDetailId}
-              onBack={() => navigate("/admin")}
+              onBack={() => handleMenuChange("projects")}
             />
           ) : (
             <>
               {activeMenu === "overview" && (
                 <OverviewManager
-                  onNavigate={(menu) => setActiveMenu(menu)}
+                  onNavigate={handleMenuChange}
                   userEmail={user.email}
                 />
               )}
               {activeMenu === "projects" && <ProjectManager />}
               {activeMenu === "messages" && <MessageManager />}
               {activeMenu === "certifications" && <CertificateManager />}
-              {activeMenu === "education" && <EducationManager />}
-              {activeMenu === "experience" && <ExperienceManager />}
+              {activeMenu === "education-formal" && <EducationManager kind="formal" />}
+              {activeMenu === "education-nonformal" && <EducationManager kind="nonformal" />}
+              {activeMenu === "experience-work" && <ExperienceManager type="work" onOpenDesk={() => handleMenuChange("experience")} />}
+              {activeMenu === "experience-org" && <ExperienceManager type="org" onOpenDesk={() => handleMenuChange("experience")} />}
               {activeMenu === "skills" && <SkillManager />}
               {activeMenu === "about" && <AboutPhotoManager />}
-              {activeMenu === "settings" && <SiteSettingsManager />}
               {activeMenu === "system" && <SystemManager userEmail={user.email} />}
             </>
           )}
+          </Suspense>
         </motion.div>
+        )}
       </AnimatePresence>
+      </div>
     </AdminLayout>
   );
 }

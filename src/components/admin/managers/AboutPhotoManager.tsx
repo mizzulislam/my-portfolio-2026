@@ -1,3 +1,7 @@
+import { BilingualInput } from "../AdminBilingualInput";
+import { AdminDraftActions, translateBilingual } from "../AdminDraftActions";
+import { AdminListSearch, matchesListSearch } from "../AdminListControls";
+import { AdminDraftPreview, DraftContentCard } from "../AdminDraftPreview";
 import React, { useEffect, useState } from "react";
 import {
   Image,
@@ -8,10 +12,8 @@ import {
   BookOpen,
   UserCheck,
   Plus,
-  Languages,
   ArrowUp,
   ArrowDown,
-  RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -38,58 +40,13 @@ import {
   AboutChapterItem,
   AboutMetricItem,
   AboutPageContent,
-  Bilingual,
 } from "@/src/types/siteSettings";
 import type { AboutPhoto } from "@/src/types";
 
 type AboutTab = "photos" | "chapters" | "profile";
 
-function BilingualInline({
-  label,
-  required,
-  value,
-  onChange,
-  multiline = false,
-  rows = 3,
-}: {
-  label: string;
-  required?: boolean;
-  value: Bilingual;
-  onChange: (next: Bilingual) => void;
-  multiline?: boolean;
-  rows?: number;
-}) {
-  return (
-    <div>
-      <AdminFieldLabel required={required}>{label}</AdminFieldLabel>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {(["id", "en"] as const).map((lng) => (
-          <div key={lng} className="relative">
-            <span className="pointer-events-none absolute right-2.5 top-2.5 z-10 text-[9px] font-bold uppercase tracking-widest text-muted-foreground/70">
-              {lng}
-            </span>
-            {multiline ? (
-              <AdminTextArea
-                rows={rows}
-                value={value[lng]}
-                onChange={(e) => onChange({ ...value, [lng]: e.target.value })}
-                className="pr-9"
-              />
-            ) : (
-              <AdminInput
-                value={value[lng]}
-                onChange={(e) => onChange({ ...value, [lng]: e.target.value })}
-                className="pr-9"
-              />
-            )}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 export default function AboutPhotoManager() {
+  const [photoSearch, setPhotoSearch] = useState("");
   const [activeTab, setActiveTab] = useState<AboutTab>("photos");
 
   // ── 1. About Photos CRUD ────────────────────────────────────────────────
@@ -109,7 +66,6 @@ export default function AboutPhotoManager() {
     DEFAULT_ABOUT_PAGE_CONTENT,
   );
   const [isSavingContent, setIsSavingContent] = useState(false);
-  const [translatingKey, setTranslatingKey] = useState<string | null>(null);
 
   // Chapter draft form
   const [editChapterIdx, setEditChapterIdx] = useState<number | null>(null);
@@ -341,57 +297,51 @@ export default function AboutPhotoManager() {
 
   // ── Auto-translate helpers ──────────────────────────────────────────────
   const translateChapterForm = async (from: TranslateLang, to: TranslateLang) => {
-    setTranslatingKey(`ch-${from}-${to}`);
     try {
       const [t, s] = await Promise.all([
         translateText(chapterForm.title[from], from, to),
         translateText(chapterForm.story[from], from, to),
       ]);
-      setChapterForm((f) => ({
+      setChapterForm((f) => f === chapterForm ? ({
         ...f,
         title: { ...f.title, [to]: t || f.title[to] },
         story: { ...f.story, [to]: s || f.story[to] },
-      }));
+      }) : f);
       toast.success(`Terjemahan ${from.toUpperCase()} → ${to.toUpperCase()} selesai!`);
     } catch {
       toast.error("Gagal menerjemahkan teks.");
-    } finally {
-      setTranslatingKey(null);
     }
   };
 
   const translateProfile = async (from: TranslateLang, to: TranslateLang) => {
-    setTranslatingKey(`prof-${from}-${to}`);
     try {
-      const [k, h, b, ...metricLabels] = await Promise.all([
+      const [k, h, b] = await Promise.all([
         translateText(aboutContent.profile_kicker[from], from, to),
         translateText(aboutContent.profile_heading[from], from, to),
         translateText(aboutContent.bio[from], from, to),
-        ...aboutContent.metrics.map((m) => translateText(m.label[from], from, to)),
       ]);
-      setAboutContent((c) => ({
+      setAboutContent((c) => c === aboutContent ? ({
         ...c,
         profile_kicker: { ...c.profile_kicker, [to]: k || c.profile_kicker[to] },
         profile_heading: { ...c.profile_heading, [to]: h || c.profile_heading[to] },
         bio: { ...c.bio, [to]: b || c.bio[to] },
-        metrics: c.metrics.map((m, idx) => ({
-          ...m,
-          label: { ...m.label, [to]: metricLabels[idx] || m.label[to] },
-        })),
-      }));
+      }) : c);
       toast.success(`Terjemahan ${from.toUpperCase()} → ${to.toUpperCase()} selesai!`);
     } catch {
       toast.error("Gagal menerjemahkan teks.");
-    } finally {
-      setTranslatingKey(null);
     }
   };
+
+  const saveProfile = () => persistAboutContent(aboutContent, "Profil, metrik & tag Tentang Saya berhasil disimpan!");
 
   const tabs: { key: AboutTab; label: string; icon: React.ElementType }[] = [
     { key: "photos", label: "Galeri Foto", icon: Image },
     { key: "chapters", label: "Bab Cerita 3D", icon: BookOpen },
     { key: "profile", label: "Profil, Metrik & Tag", icon: UserCheck },
   ];
+
+  const photoQuery = photoSearch.trim().toLocaleLowerCase();
+  const visiblePhotos = items.filter((item) => !photoQuery || matchesListSearch(photoQuery, item.alt, item.caption));
 
   return (
     <div className="flex flex-col gap-6">
@@ -424,10 +374,37 @@ export default function AboutPhotoManager() {
         <>
           <AdminCard
             title={editPhotoId ? "Edit Photo Entry" : "Add New Photo"}
-            description="Unggah foto dokumentasi dan lengkapi teks alternatif untuk galeri Tentang Saya."
-            icon={Image}
+            compactHeader
+            preview={
+              <AdminDraftPreview
+                fill
+                controls={
+                  <ImageUpload
+                    value={photoForm.image_url}
+                    onChange={(url) =>
+                      setPhotoForm({ ...photoForm, image_url: url })
+                    }
+                    label="Unggah Foto"
+                    previewClassName="h-[3.875rem]"
+                  />
+                }
+              >
+                <DraftContentCard title={photoForm.alt} detail={photoForm.caption} image={photoForm.image_url} imagePlaceholder="Unggah foto untuk melihat tampilan galeri." />
+              </AdminDraftPreview>
+            }
+            actions={<AdminDraftActions onReset={resetPhotoForm} disabled={isSubmittingPhoto} />}
+            footer={<>
+              <AdminBtn onClick={handleSavePhoto} disabled={isSubmittingPhoto}>
+                {isSubmittingPhoto ? (
+                  <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+                ) : (
+                  <Save size={16} />
+                )}
+                Simpan Foto
+              </AdminBtn>
+            </>}
           >
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2">
+            <div className="grid gap-4">
               <div>
                 <AdminFieldLabel required>Alt Text</AdminFieldLabel>
                 <AdminInput
@@ -449,49 +426,24 @@ export default function AboutPhotoManager() {
                 />
               </div>
 
-              <div className="col-span-full">
-                <AdminFieldLabel required>Image URL</AdminFieldLabel>
-                <ImageUpload
-                  value={photoForm.image_url}
-                  onChange={(url) =>
-                    setPhotoForm({ ...photoForm, image_url: url })
-                  }
-                  label="Upload About Photo"
-                />
-              </div>
             </div>
 
-            <div className="flex justify-end gap-3 mt-4 pt-4 border-t border-border/70">
-              {editPhotoId && (
-                <AdminBtn variant="secondary" onClick={resetPhotoForm}>
-                  <X size={16} /> Batal
-                </AdminBtn>
-              )}
-              <AdminBtn onClick={handleSavePhoto} disabled={isSubmittingPhoto}>
-                {isSubmittingPhoto ? (
-                  <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-                ) : (
-                  <Save size={16} />
-                )}
-                Simpan Foto
-              </AdminBtn>
-            </div>
           </AdminCard>
 
           <AdminCard
-            title="Saved About Photos"
-            description="Daftar foto yang sudah tersimpan dan tampil pada halaman Tentang Saya."
-            icon={Image}
+            title={`Saved About Photos (${visiblePhotos.length})`}
+            compactHeader
+            actions={<AdminListSearch label="Cari foto About" placeholder="Cari teks alternatif atau keterangan" value={photoSearch} onChange={setPhotoSearch} className="sm:w-64 sm:flex-none" />}
           >
             <div className="grid gap-3">
-              {items.length === 0 ? (
+              {visiblePhotos.length === 0 ? (
                 <AdminEmptyState
                   icon={Image}
-                  title="Belum Ada Foto About"
-                  description="Unggah foto profil dan dokumentasi terbaik Anda untuk ditampilkan pada galeri sub halaman Tentang Saya."
+                  title={items.length ? "Foto tidak ditemukan" : "Belum Ada Foto About"}
+                  description={items.length ? "Coba kata kunci lain." : "Unggah foto melalui formulir di atas."}
                 />
               ) : (
-                items.map((item, index) => (
+                visiblePhotos.map((item, index) => (
                   <div
                     key={item.id || `${item.image_url}-${index}`}
                     className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 rounded-2xl border border-border/80 bg-muted/20 hover:border-primary/40 transition-colors"
@@ -555,8 +507,15 @@ export default function AboutPhotoManager() {
         <>
           <AdminCard
             title={editChapterIdx !== null ? "Edit Bab Cerita" : "Tambah Bab Cerita"}
-            description="Atur judul navigasi bawah, rentang tahun, dan kalimat cerita utama pada galeri 3D."
-            icon={BookOpen}
+            compactHeader
+            preview={<AdminDraftPreview fill bilingual>{(lang) => <DraftContentCard title={chapterForm.title[lang] || chapterForm.title.id} subtitle={chapterForm.year_range} detail={chapterForm.story[lang] || chapterForm.story.id} />}</AdminDraftPreview>}
+            bilingual
+            actions={<AdminDraftActions onTranslate={translateChapterForm} onReset={resetChapterForm} disabled={isSavingContent} />}
+            footer={<>
+              <AdminBtn onClick={handleSaveChapter} disabled={isSavingContent}>
+                <Save size={16} /> Simpan Bab Cerita
+              </AdminBtn>
+            </>}
           >
             <div className="space-y-4">
               <div>
@@ -570,14 +529,16 @@ export default function AboutPhotoManager() {
                 />
               </div>
 
-              <BilingualInline
+              <BilingualInput
+                id="about-chapter-title"
                 label="Judul Bab (Navigasi Bawah)"
                 required
                 value={chapterForm.title}
                 onChange={(title) => setChapterForm({ ...chapterForm, title })}
               />
 
-              <BilingualInline
+              <BilingualInput
+                id="about-chapter-story"
                 label="Kalimat Cerita Utama"
                 required
                 value={chapterForm.story}
@@ -587,35 +548,6 @@ export default function AboutPhotoManager() {
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 mt-4 pt-4 border-t border-border/70">
-              <div className="flex items-center gap-2">
-                <AdminBtn
-                  variant="secondary"
-                  disabled={translatingKey !== null}
-                  onClick={() => translateChapterForm("en", "id")}
-                >
-                  <Languages size={15} /> EN → ID
-                </AdminBtn>
-                <AdminBtn
-                  variant="secondary"
-                  disabled={translatingKey !== null}
-                  onClick={() => translateChapterForm("id", "en")}
-                >
-                  <Languages size={15} /> ID → EN
-                </AdminBtn>
-              </div>
-
-              <div className="flex items-center gap-2 ml-auto">
-                {editChapterIdx !== null && (
-                  <AdminBtn variant="secondary" onClick={resetChapterForm}>
-                    <X size={16} /> Batal
-                  </AdminBtn>
-                )}
-                <AdminBtn onClick={handleSaveChapter} disabled={isSavingContent}>
-                  <Save size={16} /> Simpan Bab Cerita
-                </AdminBtn>
-              </div>
-            </div>
           </AdminCard>
 
           <AdminCard
@@ -713,11 +645,24 @@ export default function AboutPhotoManager() {
         <>
           <AdminCard
             title="Profil Ringkas & Bio"
-            description="Ubah label kecil, judul utama, dan paragraf bio pada Section 2 sub halaman Tentang Saya."
-            icon={UserCheck}
+            compactHeader
+            preview={<AdminDraftPreview fill bilingual>{(lang) => <DraftContentCard subtitle={aboutContent.profile_kicker[lang]} title={aboutContent.profile_heading[lang]} detail={aboutContent.bio[lang]} />}</AdminDraftPreview>}
+            bilingual
+            actions={<AdminDraftActions
+              onTranslate={translateProfile}
+              onReset={() => setAboutContent((current) => ({
+                ...current,
+                profile_kicker: DEFAULT_ABOUT_PAGE_CONTENT.profile_kicker,
+                profile_heading: DEFAULT_ABOUT_PAGE_CONTENT.profile_heading,
+                bio: DEFAULT_ABOUT_PAGE_CONTENT.bio,
+              }))}
+              disabled={isSavingContent}
+            />}
+            footer={<AdminBtn onClick={saveProfile} disabled={isSavingContent}><Save size={16} /> Simpan Profil</AdminBtn>}
           >
             <div className="space-y-4">
-              <BilingualInline
+              <BilingualInput
+                id="about-profile-kicker"
                 label="Label Kecil (Kicker)"
                 required
                 value={aboutContent.profile_kicker}
@@ -725,7 +670,8 @@ export default function AboutPhotoManager() {
                   setAboutContent({ ...aboutContent, profile_kicker })
                 }
               />
-              <BilingualInline
+              <BilingualInput
+                id="about-profile-title"
                 label="Judul Utama"
                 required
                 value={aboutContent.profile_heading}
@@ -733,7 +679,8 @@ export default function AboutPhotoManager() {
                   setAboutContent({ ...aboutContent, profile_heading })
                 }
               />
-              <BilingualInline
+              <BilingualInput
+                id="about-profile-bio"
                 label="Paragraf Bio Lengkap"
                 required
                 value={aboutContent.bio}
@@ -743,38 +690,22 @@ export default function AboutPhotoManager() {
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 mt-4 pt-4 border-t border-border/70">
-              <div className="flex items-center gap-2">
-                <AdminBtn
-                  variant="secondary"
-                  disabled={translatingKey !== null}
-                  onClick={() => translateProfile("en", "id")}
-                >
-                  <Languages size={15} /> EN → ID
-                </AdminBtn>
-                <AdminBtn
-                  variant="secondary"
-                  disabled={translatingKey !== null}
-                  onClick={() => translateProfile("id", "en")}
-                >
-                  <Languages size={15} /> ID → EN
-                </AdminBtn>
-              </div>
-              <AdminBtn
-                variant="ghost"
-                onClick={() => setAboutContent(DEFAULT_ABOUT_PAGE_CONTENT)}
-              >
-                <RotateCcw size={15} /> Reset Default
-              </AdminBtn>
-            </div>
           </AdminCard>
 
           <AdminCard
             title="Metrik Angka"
-            description="Tambah, ubah, atau hapus metrik pencapaian yang tampil di sisi kiri Section 2."
-            icon={UserCheck}
+            compactHeader
+            preview={<AdminDraftPreview fill bilingual>{(lang) => <DraftContentCard title={metricForm.value} detail={metricForm.label[lang] || metricForm.label.id} />}</AdminDraftPreview>}
+            bilingual
+            actions={<AdminDraftActions onReset={resetMetricForm} onTranslate={async (from, to) => {
+              const label = await translateBilingual(metricForm.label, from, to);
+              setMetricForm((current) => current === metricForm ? { ...current, label } : current);
+            }} disabled={isSavingContent} />}
+            footer={<AdminBtn onClick={handleAddOrUpdateMetric} disabled={isSavingContent}>
+              <Plus size={15} /> {editMetricIdx !== null ? "Perbarui Baris Metrik" : "Tambah Metrik"}
+            </AdminBtn>}
           >
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-x-4 gap-y-2 mb-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <AdminFieldLabel required>Angka / Nilai</AdminFieldLabel>
                 <AdminInput
@@ -785,46 +716,12 @@ export default function AboutPhotoManager() {
                   }
                 />
               </div>
-              <div>
-                <AdminFieldLabel required>Label (ID)</AdminFieldLabel>
-                <AdminInput
-                  placeholder="Retur Faktur Pajak"
-                  value={metricForm.label.id}
-                  onChange={(e) =>
-                    setMetricForm({
-                      ...metricForm,
-                      label: { ...metricForm.label, id: e.target.value },
-                    })
-                  }
-                />
-              </div>
-              <div>
-                <AdminFieldLabel>Label (EN)</AdminFieldLabel>
-                <AdminInput
-                  placeholder="Tax Invoice Returns"
-                  value={metricForm.label.en}
-                  onChange={(e) =>
-                    setMetricForm({
-                      ...metricForm,
-                      label: { ...metricForm.label, en: e.target.value },
-                    })
-                  }
-                />
-              </div>
+              <BilingualInput id="about-metric-label" label="Label Metrik" required value={metricForm.label} onChange={(label) => setMetricForm({ ...metricForm, label })} />
             </div>
 
-            <div className="flex justify-end gap-2 mb-5">
-              {editMetricIdx !== null && (
-                <AdminBtn variant="secondary" onClick={resetMetricForm}>
-                  <X size={15} /> Batal
-                </AdminBtn>
-              )}
-              <AdminBtn variant="secondary" onClick={handleAddOrUpdateMetric}>
-                <Plus size={15} />
-                {editMetricIdx !== null ? "Perbarui Baris Metrik" : "Tambah Metrik"}
-              </AdminBtn>
-            </div>
+          </AdminCard>
 
+          <AdminCard title="Daftar Metrik" compactHeader>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {aboutContent.metrics.map((m, idx) => (
                 <div
@@ -881,8 +778,29 @@ export default function AboutPhotoManager() {
 
           <AdminCard
             title="Tag Keahlian"
-            description="Tambah, ubah, atau hapus tag yang tampil di bawah paragraf bio Section 2."
-            icon={UserCheck}
+            compactHeader
+            preview={<AdminDraftPreview fill><div className="flex flex-wrap gap-2 p-4">{[...aboutContent.tags, ...(newTag.trim() && editTagIdx === null ? [newTag] : [])].map((tag, index) => <span className="rounded-md border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary" key={index}>{editTagIdx === index && newTag.trim() ? newTag : tag}</span>)}</div></AdminDraftPreview>}
+            actions={<AdminDraftActions
+              onReset={() => {
+                setAboutContent((current) => ({ ...current, tags: DEFAULT_ABOUT_PAGE_CONTENT.tags }));
+                setNewTag("");
+                setEditTagIdx(null);
+              }}
+              disabled={isSavingContent}
+            />}
+            footer={<>
+              <AdminBtn
+                onClick={saveProfile}
+                disabled={isSavingContent}
+              >
+                {isSavingContent ? (
+                  <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+                ) : (
+                  <Save size={16} />
+                )}
+                Simpan Profil
+              </AdminBtn>
+            </>}
           >
             <div className="flex flex-col sm:flex-row gap-3 mb-4">
               <div className="flex-1">
@@ -893,7 +811,7 @@ export default function AboutPhotoManager() {
                   onChange={(e) => setNewTag(e.target.value)}
                 />
               </div>
-              <div className="flex items-end gap-2 pb-3">
+              <div className="flex items-end justify-end gap-2 pb-3">
                 {editTagIdx !== null && (
                   <AdminBtn
                     variant="secondary"
@@ -912,6 +830,9 @@ export default function AboutPhotoManager() {
               </div>
             </div>
 
+          </AdminCard>
+
+          <AdminCard title="Daftar Tag Keahlian" compactHeader>
             <div className="flex flex-wrap gap-2">
               {aboutContent.tags.map((tag, idx) => (
                 <div
@@ -947,24 +868,6 @@ export default function AboutPhotoManager() {
               ))}
             </div>
 
-            <div className="flex justify-end mt-6 pt-4 border-t border-border/70">
-              <AdminBtn
-                onClick={() =>
-                  persistAboutContent(
-                    aboutContent,
-                    "Profil, metrik & tag Tentang Saya berhasil disimpan!",
-                  )
-                }
-                disabled={isSavingContent}
-              >
-                {isSavingContent ? (
-                  <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-                ) : (
-                  <Save size={16} />
-                )}
-                Simpan Profil
-              </AdminBtn>
-            </div>
           </AdminCard>
         </>
       )}

@@ -16,6 +16,7 @@ export function Navbar({
   setIsMenuOpen,
   t,
   navEnKeys,
+  onNavigateSection,
 }: NavbarProps) {
   const [headerOffsetY, setHeaderOffsetY] = useState(0);
   const [smoothSlide, setSmoothSlide] = useState(false);
@@ -118,6 +119,7 @@ export function Navbar({
       return;
     }
 
+    if (onNavigateSection(targetId)) return;
     const targetEl = document.getElementById(targetId);
     if (targetEl) {
       const targetTop =

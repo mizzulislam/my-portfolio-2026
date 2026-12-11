@@ -1,13 +1,16 @@
+import { BilingualInput } from "../AdminBilingualInput";
+import { AdminDraftActions, translateDraftFields } from "../AdminDraftActions";
+import { AdminDraftPreview, DraftContentCard } from "../AdminDraftPreview";
+import { PeriodCalendarField } from "./EducationPeriodField";
 import { useState, useEffect, useRef } from "react";
 import React from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Experience } from "@/src/types/experience";
-import { translateToIndonesian } from "@/src/lib/translate";
-import { translateArrayToIndonesian } from "@/src/lib/translate";
 import { toast } from "sonner";
 import { experienceApi } from "@/src/lib/api/experience";
 import { useExperience } from "@/src/hooks/useExperience";
 import { cn } from "@/src/lib/utils";
+import { formatEducationDate, parseEducationDate } from "@/src/features/education/educationPeriod";
 import {
   DndContext,
   closestCenter,
@@ -43,16 +46,13 @@ import {
 } from "lucide-react";
 import {
   AdminCard,
-  AdminFieldLabel,
-  AdminInput,
   AdminBtn,
-  AdminTextArea,
-  AdminSelect,
   ImageUpload,
   AdminConfirmModal,
   AdminEmptyState,
   AdminPageHeader,
 } from "../AdminSharedUI";
+import { AdminListFilter, AdminListSearch, matchesListSearch } from "../AdminListControls";
 import AdminSortDropdown, { SortOption } from "../AdminSortDropdown";
 import { Tooltip } from "@/src/components/ui/Tooltip";
 
@@ -185,8 +185,11 @@ function SortableExperienceCard({
     </div>
   );
 }
-export default function ExperienceManager() {
-  const { items, setItems, isLoading, fetchItems } = useExperience();
+export default function ExperienceManager({ type, onOpenDesk }: { type: Experience["type"]; onOpenDesk: () => void }) {
+  const { items, isLoading, fetchItems } = useExperience(type);
+  const pageTitle = type === "work" ? "Work Experience" : "Organizational Experience";
+  const entityLabel = type === "work" ? "Perusahaan / instansi" : "Organisasi";
+  const periodLabel = type === "work" ? "Periode Kerja" : "Periode Organisasi";
   const [isReordering, setIsReordering] = useState(false);
   const [pendingOrder, setPendingOrder] = useState<Experience[]>([]);
   const [confirmModal, setConfirmModal] = useState<{
@@ -199,7 +202,7 @@ export default function ExperienceManager() {
   const [form, setForm] = useState<Experience>({
     company: "",
     role: "",
-    type: "work",
+    type,
     start_date: "",
     end_date: "",
     location: "",
@@ -213,18 +216,34 @@ export default function ExperienceManager() {
   });
   const [editId, setEditId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [locationFilter, setLocationFilter] = useState("all");
   const [sortBy, setSortBy] = useState<string>("order");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
 
   const expSortOptions: SortOption[] = [
-    { label: "Urutan Kustom (Default)", value: "order" },
-    { label: "Role / Jabatan", value: "role" },
-    { label: "Company / Organisasi", value: "company" },
-    { label: "Tipe Pengalaman", value: "type" },
-    { label: "Periode (Start Date)", value: "start_date" },
+    { label: "Urutan kustom", value: "order" },
+    { label: "Jabatan", value: "role" },
+    { label: entityLabel, value: "company" },
+    { label: "Tanggal Mulai", value: "start_date" },
   ];
 
-  const sortedExperiences = [...items].sort((a, b) => {
+  const query = searchQuery.trim().toLocaleLowerCase();
+  const locationOptions = [
+    { value: "all", label: "Semua lokasi" },
+    ...[...new Set(items.map((item) => item.location?.trim() || item.location_id?.trim()).filter((location): location is string => Boolean(location)))]
+      .sort((a, b) => a.localeCompare(b))
+      .map((location) => ({ value: location, label: location })),
+  ];
+  const activeLocation = locationOptions.some((option) => option.value === locationFilter) ? locationFilter : "all";
+  const filteredItems = items.filter((item) => {
+    const location = item.location?.trim() || item.location_id?.trim();
+    return (activeLocation === "all" || location === activeLocation) && (!query || matchesListSearch(query,
+      item.role, item.role_id, item.company, item.company_id, item.location, item.location_id,
+      ...(item.details ?? []), ...(item.details_id ?? []),
+    ));
+  });
+  const sortedExperiences = filteredItems.sort((a, b) => {
     if (sortBy === "role") {
       const valA = (a.role || "").toLowerCase();
       const valB = (b.role || "").toLowerCase();
@@ -235,20 +254,19 @@ export default function ExperienceManager() {
       const valB = (b.company || "").toLowerCase();
       return sortOrder === "asc" ? valA.localeCompare(valB) : valB.localeCompare(valA);
     }
-    if (sortBy === "type") {
-      const valA = (a.type || "").toLowerCase();
-      const valB = (b.type || "").toLowerCase();
-      return sortOrder === "asc" ? valA.localeCompare(valB) : valB.localeCompare(valA);
-    }
     if (sortBy === "start_date") {
-      const valA = (a.start_date || "").toLowerCase();
-      const valB = (b.start_date || "").toLowerCase();
+      const valA = parseEducationDate(a.start_date ?? "") || (a.start_date ?? "").toLowerCase();
+      const valB = parseEducationDate(b.start_date ?? "") || (b.start_date ?? "").toLowerCase();
       return sortOrder === "asc" ? valA.localeCompare(valB) : valB.localeCompare(valA);
     }
     const orderA = a.order ?? 0;
     const orderB = b.order ?? 0;
     return sortOrder === "asc" ? orderA - orderB : orderB - orderA;
   });
+  const reorderItems = pendingOrder.length > 0
+    ? pendingOrder
+    : [...items].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const visibleItems = isReordering ? reorderItems : sortedExperiences;
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -260,11 +278,10 @@ export default function ExperienceManager() {
   const handleDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
-    const oldIndex = items.findIndex((i) => i.id === active.id);
-    const newIndex = items.findIndex((i) => i.id === over.id);
-    const newItems = arrayMove(items, oldIndex, newIndex);
-    setPendingOrder(newItems);
-    setItems(newItems);
+    const oldIndex = reorderItems.findIndex((item) => item.id === active.id);
+    const newIndex = reorderItems.findIndex((item) => item.id === over.id);
+    if (oldIndex < 0 || newIndex < 0) return;
+    setPendingOrder(arrayMove(reorderItems, oldIndex, newIndex));
   };
 
   const handleConfirmOrder = async () => {
@@ -288,7 +305,6 @@ export default function ExperienceManager() {
   };
 
   const handleDiscardOrder = () => {
-    fetchItems();
     setPendingOrder([]);
     setIsReordering(false);
   };
@@ -297,7 +313,7 @@ export default function ExperienceManager() {
     setForm({
       company: "",
       role: "",
-      type: "work",
+      type,
       start_date: "",
       end_date: "",
       location: "",
@@ -313,20 +329,25 @@ export default function ExperienceManager() {
   };
 
   const handleSave = async () => {
-    if (!form.role || !form.company)
-      return toast.error("Role dan Company wajib diisi");
+    if (!form.role.trim() || !form.company.trim())
+      return toast.error("Jabatan dan instansi wajib diisi.");
+    if (!editId && !form.start_date?.trim())
+      return toast.error("Pilih tanggal mulai pengalaman.");
     setIsSubmitting(true);
     try {
-      const [role_id, company_id, details_id] = await Promise.all([
-        translateToIndonesian(form.role),
-        translateToIndonesian(form.company),
-        translateArrayToIndonesian(form.details),
-      ]);
-
-      const dataToSave = { ...form, role_id, company_id, details_id };
+      const dataToSave = {
+        ...form,
+        type,
+        company: form.company.trim(),
+        role: form.role.trim(),
+        company_id: (form.company_id ?? "").trim(),
+        role_id: (form.role_id ?? "").trim(),
+        location_id: (form.location_id ?? "").trim(),
+        details: (form.details ?? []).map((point) => point.trim()).filter(Boolean),
+        details_id: (form.details_id ?? []).map((point) => point.trim()).filter(Boolean),
+      };
 
       if (editId) {
-        // Zul, pastikan di src/lib/api/experience.ts kamu sudah menambahkan fungsi update ya!
         await experienceApi.update(editId, dataToSave);
         toast.success("Perubahan berhasil disimpan!");
       } else {
@@ -373,133 +394,68 @@ export default function ExperienceManager() {
     <div className="flex flex-col gap-6">
       {/* ── Page Header ── */}
       <AdminPageHeader
-        title="Career & Experience"
-        subtitle="Kelola riwayat karir profesional, pengalaman organisasi, dan rekam jejak kepemimpinan."
+        title={pageTitle}
+        subtitle={type === "work" ? "Kelola riwayat kerja, magang, dan kontribusi profesional." : "Kelola jabatan, kegiatan, dan kontribusi organisasi."}
         icon={Briefcase}
+        actions={<AdminBtn variant="secondary" onClick={onOpenDesk}>Meja Kerja &amp; Dialog</AdminBtn>}
       />
 
       <AdminCard
-        title={editId ? "Edit Operational Role" : "Add Operational Role"}
-        description="Kelola riwayat pengalaman kerja, organisasi, durasi, dan poin pencapaian."
-        icon={Briefcase}
-      >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2">
-          <div>
-            <AdminFieldLabel required>Company / Organization</AdminFieldLabel>
-            <AdminInput
-              placeholder="Entity name..."
-              value={form.company}
-              onChange={(e) => setForm({ ...form, company: e.target.value })}
-            />
-          </div>
-          <div>
-            <AdminFieldLabel required>Role / Position</AdminFieldLabel>
-            <AdminInput
-              placeholder="System Architect..."
-              value={form.role}
-              onChange={(e) => setForm({ ...form, role: e.target.value })}
-            />
-          </div>
-          <div>
-            <AdminFieldLabel required>Type</AdminFieldLabel>
-            <AdminSelect
-              value={form.type}
-              onChange={(e) =>
-                setForm({ ...form, type: e.target.value as "work" | "org" })
-              }
-            >
-              <option value="work">Professional Experience</option>
-              <option value="org">Organizational Record</option>
-            </AdminSelect>
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <AdminFieldLabel required>Start</AdminFieldLabel>
-              <AdminInput
-                placeholder="Jan 2023"
-                value={form.start_date}
-                onChange={(e) =>
-                  setForm({ ...form, start_date: e.target.value })
-                }
+        title={editId ? "Edit Pengalaman" : "Tambah Pengalaman"}
+        compactHeader
+        preview={
+          <AdminDraftPreview
+            fill
+            bilingual
+            controls={
+              <ImageUpload
+                value={form.logo_url ?? ""}
+                onChange={(url) => setForm({ ...form, logo_url: url })}
+                label="Unggah Logo"
+                previewClassName="h-[3.875rem]"
               />
-            </div>
-            <div>
-              <AdminFieldLabel>End</AdminFieldLabel>
-              <AdminInput
-                placeholder="Present"
-                value={form.end_date}
-                onChange={(e) =>
-                  setForm({ ...form, end_date: e.target.value })
-                }
-              />
-            </div>
-          </div>
+            }
+          >
+            {(lang) => {
+              const company = (lang === "id" && form.company_id) || form.company;
+              const role = (lang === "id" && form.role_id) || form.role;
+              const location = (lang === "id" && form.location_id) || form.location;
+              const translatedPoints = form.details_id?.filter((point) => point.trim()) ?? [];
+              const points = lang === "id" && translatedPoints.length
+                ? translatedPoints
+                : (form.details ?? []).filter((point) => point.trim());
+              const period = [form.start_date, form.end_date].filter(Boolean).map((date) => {
+                const parsed = parseEducationDate(date);
+                if (parsed) return formatEducationDate(parsed, lang);
+                if (lang === "id" && /^(now|present|current)$/i.test(date)) return "Sekarang";
+                return date;
+              }).join(" – ");
 
-          <div className="col-span-full">
-            <AdminFieldLabel>Location</AdminFieldLabel>
-            <AdminInput
-              placeholder="Bogor City, ID"
-              value={form.location}
-              onChange={(e) => setForm({ ...form, location: e.target.value })}
-            />
-          </div>
-
-          <div>
-            <AdminFieldLabel>Detail Points (Satu Baris = Satu Poin)</AdminFieldLabel>
-            <textarea
-              placeholder={
-                "Managed tax calculations\nProcessed invoices\nFiled reports"
+              if (!company && !role && !period && !location && !form.logo_url && !points.length) {
+                return <p className="grid flex-1 place-items-center p-5 text-center text-sm text-muted-foreground">Isi formulir untuk melihat pratinjau pengalaman.</p>;
               }
-              value={form.details.join("\n")}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  details: e.target.value
-                    .split("\n")
-                    .map((s) => s.trim())
-                    .filter((s) => s !== ""),
-                })
-              }
-              rows={5}
-              className="w-full h-32 bg-field-bg border border-border rounded-2xl px-4 py-3 text-xs sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/15 transition-all resize-none"
-            />
-          </div>
 
-          <div>
-            <AdminFieldLabel>Logo</AdminFieldLabel>
-            <ImageUpload
-              value={form.logo_url}
-              onChange={(url) => setForm({ ...form, logo_url: url })}
-              label="Upload Logo"
-            />
-          </div>
-        </div>
-
-        <div className="flex justify-end gap-3 mt-4 pt-4 border-t border-border">
-          {editId && (
-            <AdminBtn
-              variant="secondary"
-              onClick={() => {
-                setEditId(null);
-                setForm({
-                  company: "",
-                  role: "",
-                  type: "work",
-                  start_date: "",
-                  end_date: "",
-                  location: "",
-                  logo_url: "",
-                  details: [],
-                  role_id: "",
-                  company_id: "",
-                  location_id: "",
-                  details_id: [],
-                });
-              }}
-            >
-              Batal
-            </AdminBtn>
-          )}
+              return (
+                <DraftContentCard title={company} subtitle={role} image={form.logo_url} imageStyle="icon" iconFill detail={period}>
+                  {location && <p className="text-sm text-muted-foreground">{location}</p>}
+                  {points.length > 0 && (
+                    <ul className="list-disc space-y-1 pl-4 text-sm">
+                      {points.map((point, index) => <li key={index}>{point}</li>)}
+                    </ul>
+                  )}
+                </DraftContentCard>
+              );
+            }}
+          </AdminDraftPreview>
+        }
+        bilingual
+        defaultLanguage="en"
+        actions={<AdminDraftActions
+            onTranslate={translateDraftFields(form, setForm, [["role_id", "role"], ["company_id", "company"], ["location_id", "location"], ["details_id", "details"]])}
+            onReset={resetForm}
+            disabled={isSubmitting}
+          />}
+        footer={<>
           <AdminBtn onClick={handleSave} disabled={isSubmitting}>
             {isSubmitting ? (
               <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
@@ -508,22 +464,59 @@ export default function ExperienceManager() {
             )}
             Simpan Pengalaman
           </AdminBtn>
+        </>}
+      >
+        <div className="flex flex-col gap-4 lg:h-full">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <BilingualInput id="exp-company" label={entityLabel} required requiredLanguage="en" value={{ id: form.company_id ?? "", en: form.company }} onChange={({ id, en }) => setForm({ ...form, company_id: id, company: en })} />
+            <BilingualInput id="exp-role" label="Jabatan" required requiredLanguage="en" value={{ id: form.role_id ?? "", en: form.role }} onChange={({ id, en }) => setForm({ ...form, role_id: id, role: en })} />
+            <PeriodCalendarField
+              id="experience-period"
+              label={periodLabel}
+              value={[form.start_date, form.end_date].filter(Boolean).join(" – ")}
+              savedStart={parseEducationDate(form.start_date ?? "")}
+              savedEnd={parseEducationDate(form.end_date ?? "")}
+              ongoingLabel="Masih berlangsung"
+              onSelect={(start, end) => setForm((current) => ({
+                ...current,
+                start_date: formatEducationDate(start, "en"),
+                end_date: end ? formatEducationDate(end, "en") : "Present",
+              }))}
+            />
+            <BilingualInput id="exp-location" label="Lokasi" value={{ id: form.location_id ?? "", en: form.location ?? "" }} onChange={({ id, en }) => setForm({ ...form, location_id: id, location: en })} />
+          </div>
+          <BilingualInput
+            id="exp-details"
+            className="lg:flex-1"
+            label="Kontribusi"
+            placeholder={{ id: "Satu poin per baris.", en: "Satu poin per baris." }}
+            multiline
+            rows={9}
+            fill
+            value={{ id: (form.details_id ?? []).join("\n"), en: (form.details ?? []).join("\n") }}
+            onChange={({ id, en }) => setForm({ ...form, details_id: id.split(/\r?\n/), details: en.split(/\r?\n/) })}
+          />
         </div>
+
       </AdminCard>
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h3 className="text-foreground font-black uppercase tracking-widest text-sm">
-          {items.length} Experiences
-        </h3>
-        <div className="flex flex-wrap items-center gap-3">
+      <AdminCard
+        title={`Daftar Pengalaman (${visibleItems.length})`}
+        compactHeader
+        actions={
+        <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 lg:w-auto lg:flex-1">
           {!isReordering && (
-            <AdminSortDropdown
-              options={expSortOptions}
-              sortBy={sortBy}
-              onSortByChange={setSortBy}
-              sortOrder={sortOrder}
-              onSortOrderChange={setSortOrder}
-            />
+            <>
+              <AdminListSearch label="Cari pengalaman" placeholder="Cari jabatan, instansi, atau kontribusi…" value={searchQuery} onChange={setSearchQuery} className="lg:max-w-xs" />
+              {locationOptions.length > 1 && <AdminListFilter label="Filter lokasi pengalaman" heading="Lokasi" options={locationOptions} value={activeLocation} onChange={setLocationFilter} />}
+              <AdminSortDropdown
+                options={expSortOptions}
+                sortBy={sortBy}
+                onSortByChange={setSortBy}
+                sortOrder={sortOrder}
+                onSortOrderChange={setSortOrder}
+              />
+            </>
           )}
           {isReordering ? (
             <>
@@ -552,38 +545,41 @@ export default function ExperienceManager() {
             </AdminBtn>
           )}
         </div>
-      </div>
+        }
+      >
 
-      {items.length === 0 ? (
-        <AdminEmptyState
-          icon={Briefcase}
-          title="Belum Ada Pengalaman"
-          description="Tambahkan riwayat pengalaman kerja Anda melalui formulir di atas untuk menampilkannya pada portfolio."
-        />
-      ) : (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={isReordering ? handleDragEnd : () => {}}
-        >
-          <SortableContext
-            items={(isReordering ? items : sortedExperiences).map((i) => i.id!)}
-            strategy={rectSortingStrategy}
+        {visibleItems.length === 0 ? (
+          <AdminEmptyState
+            icon={Briefcase}
+            title={items.length ? "Pengalaman tidak ditemukan" : "Belum Ada Pengalaman"}
+            description={items.length ? "Ubah kata kunci atau filter lokasi." : "Tambahkan pengalaman melalui formulir di atas."}
+          />
+        ) : (
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={isReordering ? handleDragEnd : () => {}}
           >
-            <div className="space-y-6">
-              {(isReordering ? items : sortedExperiences).map((item) => (
-                <SortableExperienceCard
-                  key={item.id}
-                  item={item}
-                  onEdit={handleEdit}
-                  onDelete={handleDelete}
-                  isDraggable={isReordering}
-                />
-              ))}
-            </div>
-          </SortableContext>
-        </DndContext>
-      )}
+            <SortableContext
+              items={visibleItems.map((item) => item.id!)}
+              strategy={rectSortingStrategy}
+            >
+              <div className="space-y-2.5">
+                {visibleItems.map((item) => (
+                  <SortableExperienceCard
+                    key={item.id}
+                    item={item}
+                    onEdit={handleEdit}
+                    onDelete={handleDelete}
+                    isDraggable={isReordering}
+                  />
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
+        )}
+      </AdminCard>
+
       {/* Custom Confirmation Modal */}
       <AdminConfirmModal
         isOpen={confirmModal?.isOpen || false}

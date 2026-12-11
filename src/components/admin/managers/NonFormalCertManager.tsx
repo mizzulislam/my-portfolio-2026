@@ -1,33 +1,49 @@
+import { BilingualInput } from "../AdminBilingualInput";
+import { AdminDraftActions, translateDraftFields } from "../AdminDraftActions";
+import { AdminDraftPreview } from "../AdminDraftPreview";
+import { AdminListSearch, matchesListSearch } from "../AdminListControls";
 import React, { useEffect, useState } from "react";
 import {
   Award,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  Copy,
   Edit3,
-  Plus,
+  MapPin,
   RotateCcw,
   Save,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   AdminCard,
   AdminConfirmModal,
+  AdminEmptyState,
   AdminFieldLabel,
   AdminInput,
   ImageUpload,
 } from "../AdminSharedUI";
+import { Button } from "@/src/components/ui/button";
+import { AssetImage } from "@/src/components/ui/creative-ledger/AssetImage";
+import { educationDateBoundary, formatEducationDate, parseEducationDate } from "@/src/features/education/educationPeriod";
+import { educationDeskAssets, openEducationAlbumPosition } from "@/src/features/education/educationScene";
+import { getSafeImageUrl } from "@/src/lib/imageHelper";
+import { cn } from "@/src/lib/utils";
+import { EducationDeskPreviewScene } from "./EducationDeskPreviewScene";
+import { EducationPeriodField } from "./EducationPeriodField";
+import { siteSettingsApi } from "@/src/lib/api/siteSettings";
+import {
+  DEFAULT_NON_FORMAL_CERTS,
+  NonFormalCertEntry,
+  SiteSettings,
+} from "@/src/types/siteSettings";
 
 function FormField({
+  id,
   label,
   value,
   onChange,
   placeholder,
   required,
 }: {
+  id: string;
   label: string;
   value: string;
   onChange: (v: string) => void;
@@ -36,8 +52,9 @@ function FormField({
 }) {
   return (
     <div>
-      <AdminFieldLabel>{label}</AdminFieldLabel>
+      <AdminFieldLabel htmlFor={id} required={required}>{label}</AdminFieldLabel>
       <AdminInput
+        id={id}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
@@ -46,13 +63,6 @@ function FormField({
     </div>
   );
 }
-import { siteSettingsApi } from "@/src/lib/api/siteSettings";
-import {
-  DEFAULT_NON_FORMAL_CERTS,
-  DEFAULT_NON_FORMAL_PROMPT_TEMPLATE,
-  NonFormalCertEntry,
-  SiteSettings,
-} from "@/src/types/siteSettings";
 
 interface FormState {
   id: string;
@@ -98,8 +108,8 @@ const EMPTY_FORM: FormState = {
   detailsEn: "",
   competenciesId: "",
   competenciesEn: "",
-  shelfImage: "/assets/creative-ledger/certificates/cert-bnsp.webp",
-  fullImage: "/assets/creative-ledger/certificates/cert-bnsp-full.webp",
+  shelfImage: "",
+  fullImage: "",
   stackedLeft: "22%",
   stackedTop: "10%",
   stackedWidth: "12%",
@@ -127,14 +137,12 @@ export default function NonFormalCertManager() {
   const [items, setItems] = useState<NonFormalCertEntry[]>(
     DEFAULT_NON_FORMAL_CERTS,
   );
-  const [promptTemplate, setPromptTemplate] = useState<string>(
-    DEFAULT_NON_FORMAL_PROMPT_TEMPLATE,
-  );
-  const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [previewMode, setPreviewMode] = useState<"shelf" | "detail">("shelf");
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
     title: string;
@@ -148,11 +156,7 @@ export default function NonFormalCertManager() {
       const s = await siteSettingsApi.get();
       setSettings(s);
       const list = s.landing_content.non_formal_certs;
-      setItems(list && list.length > 0 ? list : DEFAULT_NON_FORMAL_CERTS);
-      setPromptTemplate(
-        s.landing_content.non_formal_prompt_template ||
-          DEFAULT_NON_FORMAL_PROMPT_TEMPLATE,
-      );
+      setItems(list ?? DEFAULT_NON_FORMAL_CERTS);
     } catch {
       toast.error("Gagal memuat data Pendidikan Non-Formal.");
     } finally {
@@ -165,10 +169,7 @@ export default function NonFormalCertManager() {
   }, []);
 
   const persistUpdate = async (
-    patch: Partial<{
-      non_formal_certs: NonFormalCertEntry[];
-      non_formal_prompt_template: string;
-    }>,
+    patch: { non_formal_certs: NonFormalCertEntry[] },
     successMsg: string,
   ) => {
     setIsSaving(true);
@@ -185,35 +186,26 @@ export default function NonFormalCertManager() {
       if (updated.landing_content.non_formal_certs) {
         setItems(updated.landing_content.non_formal_certs);
       }
-      if (updated.landing_content.non_formal_prompt_template) {
-        setPromptTemplate(updated.landing_content.non_formal_prompt_template);
-      }
       toast.success(successMsg);
+      return true;
     } catch (err: any) {
       toast.error(err?.message || "Gagal menyimpan data Pendidikan Non-Formal.");
+      return false;
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleCopyPrompt = async () => {
-    try {
-      await navigator.clipboard.writeText(promptTemplate);
-      setCopiedPrompt(true);
-      toast.success("Template prompt berhasil disalin ke clipboard.");
-      window.setTimeout(() => setCopiedPrompt(false), 2000);
-    } catch {
-      toast.error("Gagal menyalin ke clipboard.");
-    }
-  };
 
   const resetForm = () => {
     setForm(EMPTY_FORM);
     setEditId(null);
+    setPreviewMode("shelf");
   };
 
   const handleEdit = (entry: NonFormalCertEntry) => {
     setEditId(entry.id);
+    setPreviewMode("shelf");
     setForm({
       id: entry.id,
       categoryId: entry.category.id,
@@ -248,6 +240,10 @@ export default function NonFormalCertManager() {
     e.preventDefault();
     if (!form.titleId.trim() || !form.issuer.trim()) {
       toast.error("Judul sertifikat (ID) dan penerbit wajib diisi.");
+      return;
+    }
+    if (!form.shelfImage.trim()) {
+      toast.error("Unggah gambar sertifikat untuk rak meja.");
       return;
     }
 
@@ -288,13 +284,8 @@ export default function NonFormalCertManager() {
             ? commaToArray(form.competenciesEn)
             : commaToArray(form.competenciesId),
       },
-      shelfImage:
-        form.shelfImage.trim() ||
-        "/assets/creative-ledger/certificates/cert-bnsp.webp",
-      fullImage:
-        form.fullImage.trim() ||
-        form.shelfImage.trim() ||
-        "/assets/creative-ledger/certificates/cert-bnsp-full.webp",
+      shelfImage: form.shelfImage.trim(),
+      fullImage: form.fullImage.trim() || form.shelfImage.trim(),
       stackedPos: {
         left: form.stackedLeft.trim() || "22%",
         top: form.stackedTop.trim() || "10%",
@@ -313,13 +304,13 @@ export default function NonFormalCertManager() {
       ? items.map((it) => (it.id === editId ? entry : it))
       : [...items, entry];
 
-    await persistUpdate(
+    const saved = await persistUpdate(
       { non_formal_certs: nextList },
       editId
         ? "Sertifikat non-formal berhasil diperbarui."
         : "Sertifikat non-formal baru berhasil ditambahkan.",
     );
-    resetForm();
+    if (saved) resetForm();
   };
 
   const handleDelete = (entry: NonFormalCertEntry) => {
@@ -330,25 +321,13 @@ export default function NonFormalCertManager() {
       onConfirm: async () => {
         setConfirmModal(null);
         const nextList = items.filter((it) => it.id !== entry.id);
-        await persistUpdate(
+        const deleted = await persistUpdate(
           { non_formal_certs: nextList },
           "Sertifikat berhasil dihapus.",
         );
-        if (editId === entry.id) resetForm();
+        if (deleted && editId === entry.id) resetForm();
       },
     });
-  };
-
-  const handleMove = async (index: number, delta: -1 | 1) => {
-    const target = index + delta;
-    if (target < 0 || target >= items.length) return;
-    const nextList = [...items];
-    const [moved] = nextList.splice(index, 1);
-    nextList.splice(target, 0, moved);
-    await persistUpdate(
-      { non_formal_certs: nextList },
-      "Urutan sertifikat diperbarui.",
-    );
   };
 
   const handleResetDefaults = () => {
@@ -356,391 +335,210 @@ export default function NonFormalCertManager() {
       isOpen: true,
       title: "Reset ke Data Default",
       message:
-        "Kembalikan seluruh daftar sertifikat non-formal & template prompt ke bawaan awal?",
+        "Kembalikan seluruh daftar sertifikat non-formal ke bawaan awal?",
       onConfirm: async () => {
         setConfirmModal(null);
-        await persistUpdate(
+        const restored = await persistUpdate(
           {
-            non_formal_certs: DEFAULT_NON_FORMAL_CERTS,
-            non_formal_prompt_template: DEFAULT_NON_FORMAL_PROMPT_TEMPLATE,
+            non_formal_certs: DEFAULT_NON_FORMAL_CERTS.map((entry) => {
+              const existing = items.find((item) => item.id === entry.id);
+              return existing ? { ...entry, stackedPos: existing.stackedPos, spreadPos: existing.spreadPos } : entry;
+            }),
           },
           "Data Pendidikan Non-Formal dikembalikan ke default.",
         );
-        resetForm();
+        if (restored) resetForm();
       },
     });
   };
 
+  const query = searchQuery.trim().toLocaleLowerCase();
+  const sortedItems = items
+    .filter((item) => !query || matchesListSearch(query, item.title.id, item.title.en, item.issuer, item.category.id, item.category.en, item.credentialNo))
+    .map((item) => ({ item, date: educationDateBoundary(parseEducationDate(item.date), true) }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+
   return (
     <div className="space-y-6">
-      {/* ── Field Khusus: Template Prompt AI Asset Generator ── */}
       <AdminCard
-        title="Template Prompt Generator Aset (Mood, Style & Angle Konsisten)"
-        description="Gunakan template prompt ini saat men-generate aset sertifikat/dokumen baru agar warna, ketebalan outline, mood cel-shaded 2D, dan sudut perspektif rak meja tetap 100% konsisten."
-        icon={Sparkles}
-      >
-        <div className="space-y-3">
-          <textarea
-            rows={4}
-            value={promptTemplate}
-            onChange={(e) => setPromptTemplate(e.target.value)}
-            placeholder="Masukkan template prompt..."
-            className="w-full rounded-xl bg-[#070b15] border border-white/10 px-4 py-3 text-xs sm:text-sm font-mono text-slate-200 leading-relaxed focus:outline-none focus:border-blue-500/60"
+        title={editId ? "Section 4 — Edit Pendidikan Non-Formal" : "Section 4 — Pendidikan Non-Formal"}
+        compactHeader
+        bilingual
+        actions={
+          <AdminDraftActions
+            onTranslate={translateDraftFields(form, setForm, [
+              ["categoryId", "categoryEn"],
+              ["titleId", "titleEn"],
+              ["fieldId", "fieldEn"],
+              ["detailsId", "detailsEn"],
+              ["competenciesId", "competenciesEn"],
+            ])}
+            onReset={resetForm}
+            disabled={isSaving}
           />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[11px] text-slate-400">
-              Tips: Lampirkan gambar trapesium referensi + gambar dokumen asli saat generate, lalu ganti{" "}
-              <code className="text-blue-400">[NAMA DOKUMEN / SERTIFIKAT]</code>.
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={handleCopyPrompt}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors cursor-pointer"
-              >
-                {copiedPrompt ? (
-                  <Check className="w-3.5 h-3.5" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5" />
-                )}
-                {copiedPrompt ? "Tersalin!" : "Salin Prompt"}
-              </button>
-              <button
-                type="button"
-                disabled={isSaving}
-                onClick={() =>
-                  persistUpdate(
-                    { non_formal_prompt_template: promptTemplate },
-                    "Template prompt berhasil disimpan.",
-                  )
-                }
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-slate-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <Save className="w-3.5 h-3.5" />
-                Simpan Template
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setPromptTemplate(DEFAULT_NON_FORMAL_PROMPT_TEMPLATE)
-                }
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-400 hover:text-slate-200 text-xs transition-colors cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Default
-              </button>
-            </div>
-          </div>
-        </div>
-      </AdminCard>
-
-      {/* ── Form Tambah / Edit Sertifikat Non-Formal ── */}
-      <AdminCard
-        title={
-          editId
-            ? "Edit Sertifikat Non-Formal"
-            : "Tambah Sertifikat Non-Formal"
         }
-        description="Kelola sertifikat yang tampil di galeri buku rak atas meja beserta detail informasinya di modal sebelah kanan."
-        icon={Award}
+        preview={
+          <AdminDraftPreview
+            bilingual
+            fill
+            controls={
+              <div className="grid gap-3 sm:grid-cols-2 [&>div]:mb-0">
+                <ImageUpload label="Unggah Aset Rak" value={form.shelfImage} previewClassName="h-[3.875rem]" onChange={(shelfImage) => {
+                  setForm((current) => ({ ...current, shelfImage }));
+                  setPreviewMode("shelf");
+                }} />
+                <ImageUpload label="Unggah Aset Modal" value={form.fullImage} previewClassName="h-[3.875rem]" onChange={(fullImage) => {
+                  setForm((current) => ({ ...current, fullImage }));
+                  setPreviewMode("detail");
+                }} />
+              </div>
+            }
+          >
+            {(language) => {
+              const title = language === "en" ? form.titleEn || form.titleId : form.titleId;
+              const alt = title || (language === "en" ? "Certificate" : "Sertifikat");
+              const detailImage = form.fullImage || form.shelfImage;
+              const showDetail = previewMode === "detail";
+              const date = parseEducationDate(form.date);
+              const metadata = [date ? formatEducationDate(date, language) : form.date, form.location, form.credentialNo].filter(Boolean);
+
+              return (
+                <div className="isolate grid flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_auto] bg-background">
+                  {showDetail ? (
+                    <div className="col-start-1 row-start-1 flex flex-col">
+                      <div className="relative grid min-h-48 flex-1 place-items-center p-4 lg:contain-size">
+                        {detailImage ? (
+                          <AssetImage src={getSafeImageUrl(detailImage)} alt={alt} className="h-auto max-h-80 w-full object-contain lg:absolute lg:inset-0 lg:h-full lg:max-h-none lg:p-4" />
+                        ) : (
+                          <p className="text-center text-sm text-muted-foreground">Unggah gambar untuk melihat detail sertifikat.</p>
+                        )}
+                      </div>
+                      {(title || form.issuer || metadata.length > 0) && (
+                        <div className="space-y-1 break-words border-t border-border px-4 py-3">
+                          {title && <h5 className="text-sm font-semibold">{title}</h5>}
+                          {form.issuer && <p className="text-xs text-foreground">{form.issuer}</p>}
+                          {metadata.length > 0 && <p className="text-xs text-muted-foreground">{metadata.join(" · ")}</p>}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="col-start-1 row-span-2 row-start-1 flex">
+                      <EducationDeskPreviewScene
+                        language={language}
+                        shelf={
+                          <>
+                            <AssetImage src={educationDeskAssets.openAlbum} alt="" className={cn(openEducationAlbumPosition, "drop-shadow-lg")} />
+                            {form.shelfImage && (
+                              <AssetImage
+                                src={getSafeImageUrl(form.shelfImage)}
+                                alt={alt}
+                                className="absolute h-auto drop-shadow-md"
+                                style={{ left: form.spreadLeft, top: form.spreadTop, width: form.spreadWidth, zIndex: form.spreadZ }}
+                              />
+                            )}
+                          </>
+                        }
+                      />
+                    </div>
+                  )}
+                  <div role="group" aria-label="Tampilan sertifikat" className="z-10 col-start-1 row-start-2 flex flex-wrap justify-end gap-2 p-3">
+                    <Button type="button" size="sm" variant={showDetail ? "outline" : "default"} aria-pressed={!showDetail} onClick={() => setPreviewMode("shelf")}>
+                      Di Rak
+                    </Button>
+                    <Button type="button" size="sm" variant={showDetail ? "default" : "outline"} aria-pressed={showDetail} onClick={() => setPreviewMode("detail")}>
+                      Detail Sertifikat
+                    </Button>
+                  </div>
+                </div>
+              );
+            }}
+          </AdminDraftPreview>
+        }
+        footer={
+          <Button form="nonformal-content-form" type="submit" disabled={isLoading || isSaving}>
+            <Save aria-hidden="true" />
+            {isSaving ? "Menyimpan..." : editId ? "Simpan Perubahan" : "Tambah Sertifikat"}
+          </Button>
+        }
       >
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <FormField
-              label="Kategori Sertifikasi (ID)"
-              value={form.categoryId}
-              onChange={(v) => setForm({ ...form, categoryId: v })}
-              placeholder="Sertifikasi Kompetensi Nasional"
-            />
-            <FormField
-              label="Certification Category (EN)"
-              value={form.categoryEn}
-              onChange={(v) => setForm({ ...form, categoryEn: v })}
-              placeholder="National Competency Certification"
-            />
-            <FormField
-              label="Judul Sertifikat (ID)"
-              value={form.titleId}
-              onChange={(v) => setForm({ ...form, titleId: v })}
-              placeholder="Sertifikat Kompetensi Teknisi Akuntansi"
-              required
-            />
-            <FormField
-              label="Certificate Title (EN)"
-              value={form.titleEn}
-              onChange={(v) => setForm({ ...form, titleEn: v })}
-              placeholder="Certificate of Competence"
-            />
-            <FormField
-              label="Instansi / Penerbit"
-              value={form.issuer}
-              onChange={(v) => setForm({ ...form, issuer: v })}
-              placeholder="Badan Nasional Sertifikasi Profesi (BNSP)"
-              required
-            />
-            <FormField
-              label="Nomor Kredensial"
-              value={form.credentialNo}
-              onChange={(v) => setForm({ ...form, credentialNo: v })}
-              placeholder="0000.N69.0.3..."
-            />
-            <FormField
-              label="Bidang / Program (ID)"
-              value={form.fieldId}
-              onChange={(v) => setForm({ ...form, fieldId: v })}
-              placeholder="Menyusun Laporan Keuangan"
-            />
-            <FormField
-              label="Field / Program (EN)"
-              value={form.fieldEn}
-              onChange={(v) => setForm({ ...form, fieldEn: v })}
-              placeholder="Preparing Financial Statements"
-            />
-            <FormField
-              label="Tanggal Terbit"
-              value={form.date}
-              onChange={(v) => setForm({ ...form, date: v })}
-              placeholder="Jul 2026"
-            />
-            <FormField
-              label="Lokasi / Platform"
-              value={form.location}
-              onChange={(v) => setForm({ ...form, location: v })}
-              placeholder="Surakarta, Jawa Tengah / Coursera"
-            />
+        <form id="nonformal-content-form" onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <BilingualInput id="nonformal-category" label="Kategori Sertifikasi" value={{ id: form.categoryId, en: form.categoryEn }} onChange={({ id, en }) => setForm({ ...form, categoryId: id, categoryEn: en })} />
+            <BilingualInput id="nonformal-title" label="Judul Sertifikat" required value={{ id: form.titleId, en: form.titleEn }} onChange={({ id, en }) => setForm({ ...form, titleId: id, titleEn: en })} />
+            <FormField id="nonformal-issuer" label="Instansi / Penerbit" value={form.issuer} onChange={(issuer) => setForm({ ...form, issuer })} placeholder="Contoh: BNSP" required />
+            <EducationPeriodField single value={form.date} onChange={(date) => setForm({ ...form, date })} />
+            <FormField id="nonformal-location" label="Lokasi / Platform" value={form.location} onChange={(location) => setForm({ ...form, location })} placeholder="Contoh: Surakarta / Coursera" />
+            <FormField id="nonformal-credential" label="Nomor Kredensial" value={form.credentialNo} onChange={(credentialNo) => setForm({ ...form, credentialNo })} placeholder="Contoh: 0000.N69.0.3" />
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <AdminFieldLabel>
-                Aset Perspektif di Rak & Buku (shelfImage)
-              </AdminFieldLabel>
-              <ImageUpload
-                label="Unggah Aset Perspektif"
-                value={form.shelfImage}
-                onChange={(url) => setForm({ ...form, shelfImage: url })}
-              />
-            </div>
-            <div>
-              <AdminFieldLabel>
-                Aset Datar Resolusi Penuh di Modal (fullImage)
-              </AdminFieldLabel>
-              <ImageUpload
-                label="Unggah Aset Modal"
-                value={form.fullImage}
-                onChange={(url) => setForm({ ...form, fullImage: url })}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                Ringkasan & Pencapaian (ID — 1 poin per baris)
-              </label>
-              <textarea
-                rows={4}
-                value={form.detailsId}
-                onChange={(e) => setForm({ ...form, detailsId: e.target.value })}
-                placeholder="Poin pencapaian pertama&#10;Poin pencapaian kedua"
-                className="w-full rounded-xl bg-[#070b15] border border-white/10 px-3.5 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500/60"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                Highlights & Achievements (EN — 1 bullet per line)
-              </label>
-              <textarea
-                rows={4}
-                value={form.detailsEn}
-                onChange={(e) => setForm({ ...form, detailsEn: e.target.value })}
-                placeholder="First highlight&#10;Second highlight"
-                className="w-full rounded-xl bg-[#070b15] border border-white/10 px-3.5 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500/60"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <FormField
-              label="Materi & Kompetensi Utama (ID — pisahkan koma)"
-              value={form.competenciesId}
-              onChange={(v) => setForm({ ...form, competenciesId: v })}
-              placeholder="Siklus Akuntansi, Jurnal, Rekonsiliasi Bank"
-            />
-            <FormField
-              label="Key Competencies (EN — comma-separated)"
-              value={form.competenciesEn}
-              onChange={(v) => setForm({ ...form, competenciesEn: v })}
-              placeholder="Accounting Cycle, Journal, Bank Reconciliation"
-            />
-          </div>
-
-          {/* Koordinat Rak & Buku */}
-          <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4 space-y-3">
-            <p className="text-xs font-semibold text-slate-300">
-              Koordinat di Buku Terbuka & Rak Atas Meja (%)
-            </p>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <FormField
-                label="Stacked Left"
-                value={form.stackedLeft}
-                onChange={(v) => setForm({ ...form, stackedLeft: v })}
-              />
-              <FormField
-                label="Stacked Top"
-                value={form.stackedTop}
-                onChange={(v) => setForm({ ...form, stackedTop: v })}
-              />
-              <FormField
-                label="Stacked Width"
-                value={form.stackedWidth}
-                onChange={(v) => setForm({ ...form, stackedWidth: v })}
-              />
-              <FormField
-                label="Stacked z-index"
-                value={String(form.stackedZ)}
-                onChange={(v) =>
-                  setForm({ ...form, stackedZ: Number(v) || 28 })
-                }
-              />
-              <FormField
-                label="Spread Left"
-                value={form.spreadLeft}
-                onChange={(v) => setForm({ ...form, spreadLeft: v })}
-              />
-              <FormField
-                label="Spread Top"
-                value={form.spreadTop}
-                onChange={(v) => setForm({ ...form, spreadTop: v })}
-              />
-              <FormField
-                label="Spread Width"
-                value={form.spreadWidth}
-                onChange={(v) => setForm({ ...form, spreadWidth: v })}
-              />
-              <FormField
-                label="Spread z-index"
-                value={String(form.spreadZ)}
-                onChange={(v) =>
-                  setForm({ ...form, spreadZ: Number(v) || 28 })
-                }
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-            >
-              {editId ? (
-                <Save className="w-4 h-4" />
-              ) : (
-                <Plus className="w-4 h-4" />
-              )}
-              {isSaving
-                ? "Menyimpan..."
-                : editId
-                  ? "Simpan Perubahan"
-                  : "Tambah Sertifikat"}
-            </button>
-            {editId && (
-              <button
-                type="button"
-                onClick={resetForm}
-                className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 text-xs font-semibold transition-colors cursor-pointer"
-              >
-                Batal Edit
-              </button>
-            )}
-          </div>
+          <BilingualInput id="nonformal-field" label="Bidang / Program" value={{ id: form.fieldId, en: form.fieldEn }} onChange={({ id, en }) => setForm({ ...form, fieldId: id, fieldEn: en })} />
+          <BilingualInput id="nonformal-details" label="Ringkasan & Pencapaian" hint="Satu poin per baris." multiline rows={4} value={{ id: form.detailsId, en: form.detailsEn }} onChange={({ id, en }) => setForm({ ...form, detailsId: id, detailsEn: en })} />
+          <BilingualInput id="nonformal-competencies" label="Materi & Kompetensi Utama" hint="Pisahkan dengan koma." value={{ id: form.competenciesId, en: form.competenciesEn }} onChange={({ id, en }) => setForm({ ...form, competenciesId: id, competenciesEn: en })} />
         </form>
       </AdminCard>
 
-      {/* ── Daftar Sertifikat Non-Formal ── */}
       <AdminCard
-        title={`Daftar Sertifikat Non-Formal (${items.length})`}
-        description="Atur urutan, edit detail, atau hapus sertifikat yang tampil di galeri rak meja."
-        icon={Award}
+        title={`Daftar Sertifikat Non-Formal (${sortedItems.length})`}
+        compactHeader
+        actions={
+          <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 md:w-auto md:flex-1">
+            <AdminListSearch label="Cari sertifikat non-formal" placeholder="Cari sertifikat, penerbit, atau kredensial…" value={searchQuery} onChange={setSearchQuery} className="sm:min-w-40 lg:max-w-xs" />
+            <Button type="button" variant="outline" disabled={isLoading || isSaving} onClick={handleResetDefaults}>
+              <RotateCcw aria-hidden="true" />
+              Reset Data Default
+            </Button>
+          </div>
+        }
       >
-        <div className="flex justify-end mb-3">
-          <button
-            type="button"
-            onClick={handleResetDefaults}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-slate-300 transition-colors cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Reset Default
-          </button>
-        </div>
+        {items.length > 1 && !isLoading && (
+          <p className="mb-4 text-xs text-muted-foreground">Diurutkan dari tanggal terbit terbaru ke terlama.</p>
+        )}
         {isLoading ? (
-          <p className="text-xs text-slate-400 py-4">Memuat data...</p>
+          <p className="py-10 text-center text-sm text-muted-foreground">Memuat data sertifikat...</p>
+        ) : sortedItems.length === 0 ? (
+          <AdminEmptyState icon={Award} title={items.length ? "Sertifikat non-formal tidak ditemukan" : "Belum ada sertifikat non-formal"} description={items.length ? "Coba kata kunci lain." : "Gunakan formulir di atas untuk menambahkan sertifikat."} />
         ) : (
-          <div className="space-y-3">
-            {items.map((item, idx) => (
-              <div
+          <ol className="space-y-2.5">
+            {sortedItems.map(({ item }) => (
+              <li
                 key={item.id}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-white/10 bg-white/[0.02] p-3.5"
+                className={cn(
+                  "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 rounded-xl border p-3 transition-colors sm:px-4 lg:grid-cols-[minmax(0,1fr)_20rem_auto] lg:gap-x-5",
+                  editId === item.id ? "border-primary/50 bg-primary/5" : "border-border bg-muted/20 hover:border-primary/25 hover:bg-muted/40",
+                )}
               >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <img
-                    src={item.fullImage || item.shelfImage}
-                    alt={item.title.id}
-                    className="w-16 h-12 object-contain rounded-lg bg-black/40 border border-white/10 p-1 shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-blue-400 truncate">
-                      {item.issuer} • {item.date}
-                    </p>
-                    <h4 className="text-sm font-bold text-white truncate">
-                      {item.title.id}
-                    </h4>
-                    <p className="text-[11px] font-mono text-slate-400 truncate">
-                      {item.credentialNo}
-                    </p>
+                <div className="col-span-2 flex min-w-0 items-center gap-3 sm:gap-4 lg:col-span-1 lg:self-start">
+                  <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg border border-border bg-background p-1.5 sm:size-14">
+                    <AssetImage src={getSafeImageUrl(item.fullImage || item.shelfImage)} alt="" className="size-full object-contain" />
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <p className="break-words text-[11px] font-semibold uppercase leading-4 tracking-wide text-primary lg:truncate" title={item.category.id}>{item.category.id}</p>
+                    <h4 className="break-words text-sm font-semibold leading-snug sm:text-base lg:truncate" title={item.title.id}>{item.title.id}</h4>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-4 text-muted-foreground">
+                      <span>{item.issuer}</span>
+                      {item.location && (
+                        <span className="inline-flex min-w-0 items-center gap-1">
+                          <MapPin aria-hidden="true" className="size-3 shrink-0 text-primary" />
+                          <span className="break-words">{item.location}</span>
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    disabled={idx === 0 || isSaving}
-                    onClick={() => handleMove(idx, -1)}
-                    className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 disabled:opacity-30 cursor-pointer"
-                    title="Pindah ke atas"
-                  >
-                    <ChevronUp className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={idx === items.length - 1 || isSaving}
-                    onClick={() => handleMove(idx, 1)}
-                    className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 disabled:opacity-30 cursor-pointer"
-                    title="Pindah ke bawah"
-                  >
-                    <ChevronDown className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleEdit(item)}
-                    className="p-2 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 cursor-pointer"
-                    title="Edit"
-                  >
-                    <Edit3 className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(item)}
-                    className="p-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 cursor-pointer"
-                    title="Hapus"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                <div className="relative min-w-0 space-y-1 lg:self-start lg:pl-5 lg:pt-5 lg:before:absolute lg:before:top-3 lg:before:left-0 lg:before:h-10 lg:before:w-px lg:before:bg-border">
+                  <p title={item.credentialNo} className="truncate text-sm font-semibold leading-snug tabular-nums sm:text-base lg:min-h-[1.375rem]">{item.credentialNo}</p>
+                  <p className="break-words text-xs leading-4 tabular-nums text-muted-foreground">{item.date}</p>
                 </div>
-              </div>
+                <div role="group" aria-label={`Aksi untuk ${item.title.id}`} className="flex items-center justify-end gap-1 sm:gap-1.5">
+                  <Button type="button" variant="ghost" size="table-action" title="Edit" aria-label="Edit" disabled={isSaving} onClick={() => handleEdit(item)} className="text-primary hover:bg-primary/10 hover:text-primary">
+                    <Edit3 aria-hidden="true" />
+                  </Button>
+                  <Button type="button" variant="ghost" size="table-action" title="Hapus" aria-label="Hapus" disabled={isSaving} onClick={() => handleDelete(item)} className="text-destructive hover:bg-destructive/10 hover:text-destructive">
+                    <Trash2 aria-hidden="true" />
+                  </Button>
+                </div>
+              </li>
             ))}
-          </div>
+          </ol>
         )}
       </AdminCard>
 

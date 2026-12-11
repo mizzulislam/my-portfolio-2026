@@ -6,6 +6,7 @@ import TextAlign from "@tiptap/extension-text-align";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Tooltip } from "@/src/components/ui/Tooltip";
+import { sanitizeRichText } from "@/src/lib/sanitizeRichText";
 
 // ── Toolbar button helper ────────────────────────────────────────────────────
 function ToolBtn({
@@ -26,10 +27,8 @@ function ToolBtn({
   const btn = (
     <button
       type="button"
-      onMouseDown={(e) => {
-        e.preventDefault(); // keep editor focus
-        onClick();
-      }}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
       disabled={disabled}
       aria-label={title}
       className={`flex items-center justify-center w-7 h-7 rounded-lg text-xs font-bold transition-all duration-150 select-none ${
@@ -86,6 +85,8 @@ export default function RichTextEditor({
         bold: {},
         italic: {},
         strike: {},
+        link: false,
+        underline: false,
         code: false,
         codeBlock: false,
       }),
@@ -101,7 +102,7 @@ export default function RichTextEditor({
       }),
       Placeholder.configure({ placeholder }),
     ],
-    content: value || "",
+    content: sanitizeRichText(value),
     onUpdate({ editor }) {
       onChange(editor.getHTML());
     },
@@ -117,7 +118,10 @@ export default function RichTextEditor({
     if (!editor) return;
     const current = editor.getHTML();
     if (current !== value) {
-      editor.commands.setContent(value || "", false as any);
+      const safeValue = sanitizeRichText(value);
+      if (safeValue !== current) {
+        editor.commands.setContent(safeValue, { emitUpdate: false });
+      }
     }
   }, [value, editor]);
 

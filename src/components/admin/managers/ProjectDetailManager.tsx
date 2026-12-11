@@ -2,39 +2,30 @@ import { useState, useEffect, useRef } from "react";
 import React from "react";
 import { motion } from "motion/react";
 import { 
-  ArrowLeft, Check, Trash2, Image as ImageIcon, Plus, GripVertical, 
+  ArrowLeft, Check, Trash2, Image as ImageIcon, Plus,
   FileText, Columns, Table, Film, AlignLeft, Eye, ChevronDown, ChevronUp, Link as LinkIcon, Layers,
   ChevronLeft, ChevronRight, Folder, FolderPlus, Upload, Search, Music, Video, Play, Edit3, Settings, EyeOff
 } from "lucide-react";
 import { toast } from "sonner";
 import { Project } from "@/src/types/project";
 import { projectsApi } from "@/src/lib/api/projects";
-import { AdminCard, AdminBtn, ImageUpload, AdminConfirmModal, AdminDropdown } from "../AdminSharedUI";
+import { AdminBtn, AdminPageHeader, ImageUpload, AdminConfirmModal, AdminDropdown } from "../AdminSharedUI";
+import { CustomColorPicker } from "@/src/features/projects/CustomColorPicker";
+import { ProjectVideoFrame } from "@/src/features/projects/ProjectVideoFrame";
 import RichTextEditor from "../RichTextEditor";
 import { supabase } from "@/src/lib/supabase";
-import { translateToIndonesian, translateArrayToIndonesian } from "@/src/lib/translate";
+import { CanvasBlockWrapper } from "@/src/features/projects/CanvasBlockWrapper";
+import type { BlockItem, BlockType } from "@/src/features/projects/editorBlockTypes";
+import { translateProjectBlocks } from "@/src/features/projects/translateProjectBlocks";
+import type { TranslateLang } from "@/src/lib/translate";
+import { AdminDraftActions } from "../AdminDraftActions";
+import { AdminEditorLanguage } from "../AdminEditorLanguage";
 import { Tooltip } from "@/src/components/ui/Tooltip";
+import { sanitizeRichText } from "@/src/lib/sanitizeRichText";
 
 interface ProjectDetailManagerProps {
   projectId: string;
   onBack: () => void;
-}
-
-type BlockType = "text" | "divider" | "media" | "table" | "grid" | "carousel" | "accordion" | "split-banner";
-
-interface BlockPosition {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-interface BlockItem {
-  id: string;
-  type: BlockType;
-  position?: BlockPosition;
-  isHidden?: boolean;
-  data: any;
 }
 
 interface UploadedMediaItem {
@@ -53,524 +44,36 @@ interface MediaFolder {
 }
 
 const generateId = () => Math.random().toString(36).substr(2, 9);
+type SpecsLayout = "right" | "left" | "hidden";
+type ProjectDrafts = { en: BlockItem[]; id: BlockItem[] | null };
 
-// Custom Color Picker component (Premium style)
-function CustomColorPicker({ value, onChange }: { value: string; onChange: (val: string) => void }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [hsv, setHsv] = useState({ h: 0, s: 0, v: 100, a: 1.0 });
-
-  const hsvToRgb = (h: number, s: number, v: number) => {
-    s = s / 100;
-    v = v / 100;
-    let r = 0, g = 0, b = 0;
-    const i = Math.floor(h / 60) % 6;
-    const f = h / 60 - Math.floor(h / 60);
-    const p = v * (1 - s);
-    const q = v * (1 - f * s);
-    const t = v * (1 - (1 - f) * s);
-    switch (i) {
-      case 0: r = v; g = t; b = p; break;
-      case 1: r = q; g = v; b = p; break;
-      case 2: r = p; g = v; b = t; break;
-      case 3: r = p; g = q; b = v; break;
-      case 4: r = t; g = p; b = v; break;
-      case 5: r = v; g = p; b = q; break;
-    }
-    return {
-      r: Math.round(r * 255),
-      g: Math.round(g * 255),
-      b: Math.round(b * 255),
-    };
-  };
-
-  const rgbToHsv = (r: number, g: number, b: number) => {
-    r = r / 255;
-    g = g / 255;
-    b = b / 255;
-    const max = Math.max(r, g, b);
-    const min = Math.min(r, g, b);
-    const d = max - min;
-    let h = 0;
-    if (d !== 0) {
-      if (max === r) {
-        h = ((g - b) / d) % 6;
-      } else if (max === g) {
-        h = (b - r) / d + 2;
-      } else if (max === b) {
-        h = (r - g) / d + 4;
-      }
-      h = Math.round(h * 60);
-      if (h < 0) h += 360;
-    }
-    const s = max === 0 ? 0 : Math.round((d / max) * 100);
-    const v = Math.round(max * 100);
-    return { h, s, v };
-  };
-
-  const rgbToHex = (r: number, g: number, b: number) => {
-    const hexR = Math.max(0, Math.min(255, r)).toString(16).padStart(2, '0');
-    const hexG = Math.max(0, Math.min(255, g)).toString(16).padStart(2, '0');
-    const hexB = Math.max(0, Math.min(255, b)).toString(16).padStart(2, '0');
-    return `#${hexR}${hexG}${hexB}`;
-  };
-
-  const parseColor = (colorStr: string) => {
-    let r = 255, g = 255, b = 255, a = 1.0;
-    const trimmed = (colorStr || "").trim().toLowerCase();
-
-    if (trimmed.startsWith("#")) {
-      let hex = trimmed.substring(1);
-      if (hex.length === 3) {
-        hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
-      }
-      if (hex.length === 6) {
-        r = parseInt(hex.substring(0, 2), 16) || 0;
-        g = parseInt(hex.substring(2, 4), 16) || 0;
-        b = parseInt(hex.substring(4, 6), 16) || 0;
-      } else if (hex.length === 8) {
-        r = parseInt(hex.substring(0, 2), 16) || 0;
-        g = parseInt(hex.substring(2, 4), 16) || 0;
-        b = parseInt(hex.substring(4, 6), 16) || 0;
-        a = Math.round((parseInt(hex.substring(6, 8), 16) / 255) * 100) / 100;
-      }
-    } else {
-      const match = trimmed.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
-      if (match) {
-        r = parseInt(match[1]);
-        g = parseInt(match[2]);
-        b = parseInt(match[3]);
-        a = match[4] !== undefined ? parseFloat(match[4]) : 1.0;
-      }
-    }
-    return { r, g, b, a };
-  };
-
-  useEffect(() => {
-    const { r: pr, g: pg, b: pb, a: pa } = parseColor(value);
-    const currentRgb = hsvToRgb(hsv.h, hsv.s, hsv.v);
-    if (currentRgb.r !== pr || currentRgb.g !== pg || currentRgb.b !== pb || hsv.a !== pa) {
-      const newHsv = rgbToHsv(pr, pg, pb);
-      setHsv({ h: newHsv.h, s: newHsv.s, v: newHsv.v, a: pa });
-    }
-  }, [value]);
-
-  useEffect(() => {
-    const handleOutsideClick = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    if (isOpen) {
-      document.addEventListener("mousedown", handleOutsideClick);
-    }
-    return () => document.removeEventListener("mousedown", handleOutsideClick);
-  }, [isOpen]);
-
-  const sbRef = useRef<HTMLDivElement>(null);
-
-  const handleSBDrag = (clientX: number, clientY: number) => {
-    if (!sbRef.current) return;
-    const rect = sbRef.current.getBoundingClientRect();
-    const x = Math.max(0, Math.min(rect.width, clientX - rect.left));
-    const y = Math.max(0, Math.min(rect.height, clientY - rect.top));
-    const s = Math.round((x / rect.width) * 100);
-    const v = Math.round((1 - y / rect.height) * 100);
-    
-    setHsv((prev) => {
-      const next = { ...prev, s, v };
-      const rgb = hsvToRgb(next.h, next.s, next.v);
-      const output = next.a === 1.0 
-        ? rgbToHex(rgb.r, rgb.g, rgb.b) 
-        : `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${next.a})`;
-      onChange(output);
-      return next;
-    });
-  };
-
-  const handleSBStart = (e: React.MouseEvent<HTMLDivElement> | React.TouchEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const isTouch = 'touches' in e;
-    const clientX = isTouch ? e.touches[0].clientX : e.clientX;
-    const clientY = isTouch ? e.touches[0].clientY : e.clientY;
-    handleSBDrag(clientX, clientY);
-
-    const handleMove = (moveEvent: MouseEvent | TouchEvent) => {
-      const mIsTouch = 'touches' in moveEvent;
-      const mClientX = mIsTouch ? (moveEvent as TouchEvent).touches[0].clientX : (moveEvent as MouseEvent).clientX;
-      const mClientY = mIsTouch ? (moveEvent as TouchEvent).touches[0].clientY : (moveEvent as MouseEvent).clientY;
-      handleSBDrag(mClientX, mClientY);
-    };
-
-    const handleEnd = () => {
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('mouseup', handleEnd);
-      window.removeEventListener('touchmove', handleMove);
-      window.removeEventListener('touchend', handleEnd);
-    };
-
-    window.addEventListener('mousemove', handleMove);
-    window.addEventListener('mouseup', handleEnd);
-    window.addEventListener('touchmove', handleMove);
-    window.addEventListener('touchend', handleEnd);
-  };
-
-  const { r: curR, g: curG, b: curB } = hsvToRgb(hsv.h, hsv.s, hsv.v);
-  const hexString = rgbToHex(curR, curG, curB);
-  const rgbaString = `rgba(${curR}, ${curG}, ${curB}, ${hsv.a})`;
-
-  const presets = [
-    { name: "Blue", value: "#3b82f6" },
-    { name: "Purple", value: "#8b5cf6" },
-    { name: "Cyan", value: "#06b6d4" },
-    { name: "Emerald", value: "#10b981" },
-    { name: "Rose", value: "#f43f5e" },
-    { name: "White 10%", value: "rgba(255,255,255,0.1)" },
-  ];
-
-  return (
-    <div ref={containerRef} className="relative inline-block text-left">
-      <button
-        type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-11 h-11 rounded-xl bg-slate-950 hover:bg-slate-900 border border-white/5 flex items-center justify-center shrink-0 transition-all relative overflow-hidden group shadow-md"
-        style={{
-          backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 8 8'%3E%3Crect width='4' height='4' fill='%23475569'/%3E%3Crect x='4' y='4' width='4' height='4' fill='%23475569'/%3E%3Crect x='4' width='4' height='4' fill='%231e293b'/%3E%3Crect y='4' width='4' height='4' fill='%231e293b'/%3E%3C/svg%3E")`
-        }}
-      >
-        <span
-          className="absolute inset-0.5 rounded-lg border border-white/10 transition-all group-hover:scale-95 shadow-sm block"
-          style={{ background: value || "#ffffff" }}
-        />
-      </button>
-
-      {isOpen && (
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 5 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          className="absolute left-0 mt-3 p-4 rounded-2xl bg-slate-950/95 backdrop-blur-xl border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.6)] z-[100] w-[260px] space-y-4 text-left text-slate-350"
-        >
-          <div 
-            ref={sbRef}
-            onMouseDown={handleSBStart}
-            onTouchStart={handleSBStart}
-            className="w-full h-28 rounded-xl relative overflow-hidden cursor-crosshair border border-white/5 select-none"
-            style={{ backgroundColor: `hsl(${hsv.h}, 100%, 50%)` }}
-          >
-            <div className="absolute inset-0 bg-gradient-to-r from-white to-transparent" />
-            <div className="absolute inset-0 bg-gradient-to-t from-black to-transparent" />
-            <div 
-              className="w-3.5 h-3.5 rounded-full border-2 border-white shadow-[0_0_4px_rgba(0,0,0,0.6)] bg-transparent absolute -translate-x-1/2 -translate-y-1/2"
-              style={{ left: `${hsv.s}%`, top: `${100 - hsv.v}%` }}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[8px] font-bold text-slate-400 font-mono tracking-wider">
-                <span>HUE</span>
-                <span>{hsv.h}°</span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="360"
-                value={hsv.h}
-                onChange={(e) => setHsv(prev => ({ ...prev, h: parseInt(e.target.value) }))}
-                className="w-full h-2.5 rounded-lg appearance-none cursor-pointer border border-white/10 shadow-sm"
-                style={{
-                  background: 'linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%)'
-                }}
-              />
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[8px] font-bold text-slate-400 font-mono tracking-wider">
-                <span>ALPHA</span>
-                <span>{Math.round(hsv.a * 100)}%</span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.01"
-                value={hsv.a}
-                onChange={(e) => setHsv(prev => ({ ...prev, a: parseFloat(e.target.value) }))}
-                className="w-full h-2.5 rounded-lg appearance-none cursor-pointer border border-white/10 shadow-sm"
-                style={{
-                  background: `linear-gradient(to right, rgba(${curR}, ${curG}, ${curB}, 0), rgba(${curR}, ${curG}, ${curB}, 1))`
-                }}
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 pt-1">
-            <div className="grid grid-cols-2 gap-1 text-slate-300 flex-1">
-              <div className="space-y-0.5">
-                <span className="text-[7px] font-bold text-slate-500 uppercase tracking-widest block font-mono">HEX</span>
-                <input
-                  type="text"
-                  value={hexString}
-                  readOnly
-                  className="w-full bg-slate-950 border border-white/5 rounded-lg py-1 px-1.5 text-[9px] text-slate-300 text-center font-mono"
-                />
-              </div>
-              <div className="space-y-0.5">
-                <span className="text-[7px] font-bold text-slate-500 uppercase tracking-widest block font-mono">RGBA</span>
-                <input
-                  type="text"
-                  value={rgbaString}
-                  readOnly
-                  className="w-full bg-slate-950 border border-white/5 rounded-lg py-1 px-1 text-[8px] text-slate-300 text-center font-mono"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-1.5 pt-2 border-t border-white/5">
-            <div className="grid grid-cols-6 gap-1.5">
-              {presets.map((preset) => (
-                <button
-                  key={preset.value}
-                  type="button"
-                  onClick={() => onChange(preset.value)}
-                  className="w-5.5 h-5.5 rounded-md border border-white/10 relative overflow-hidden"
-                >
-                  <span className="absolute inset-0" style={{ backgroundColor: preset.value }} />
-                </button>
-              ))}
-            </div>
-          </div>
-        </motion.div>
-      )}
-    </div>
-  );
-}
-
-// Visual editor draggable/resizable absolute wrapper
-function CanvasBlockWrapper({
-  block,
-  isSelected,
-  onClick,
-  onDragStart,
-  onResizeStart,
-  onDelete,
-  onDuplicate,
-  onToggleHide,
-  children
-}: {
-  block: BlockItem;
-  isSelected: boolean;
-  onClick: (e: React.MouseEvent) => void;
-  onDragStart: (e: React.MouseEvent, blockId: string) => void;
-  onResizeStart: (e: React.MouseEvent, blockId: string) => void;
-  onDelete: () => void;
-  onDuplicate: () => void;
-  onToggleHide: () => void;
-  children: React.ReactNode;
-}) {
-  const pos = block.position || { x: 50, y: 50, w: 700, h: 200 };
-
-  return (
-    <div
-      onClick={onClick}
-      className={`absolute transition-shadow duration-200 select-none bg-white/70 backdrop-blur-sm rounded-[1.5rem] border ${
-        block.isHidden ? "opacity-30 border-dashed border-red-300 bg-red-50/10" : ""
-      } ${
-        isSelected 
-          ? "border-blue-500 shadow-xl ring-2 ring-blue-500/20" 
-          : "border-slate-200/60 hover:border-slate-400"
-      }`}
-      style={{
-        left: `${pos.x}px`,
-        top: `${pos.y}px`,
-        width: `${pos.w}px`,
-        height: `${pos.h}px`,
-        zIndex: isSelected ? 40 : 10
-      }}
-    >
-      {/* Visual Bounding Overlay controls */}
-      {isSelected && (
-        <>
-          {/* Top-Left Drag Button */}
-          <Tooltip label="Seret untuk memindahkan elemen" side="top">
-            <div
-              onMouseDown={(e) => onDragStart(e, block.id)}
-              className="absolute -top-3.5 -left-3.5 w-7 h-7 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full flex items-center justify-center cursor-move shadow-md z-50 text-white transition-all hover:scale-110 active:scale-95"
-            >
-              <GripVertical size={11} />
-            </div>
-          </Tooltip>
-
-          {/* Element Floating Quick Actions Menu */}
-          <div className="absolute -top-9.5 right-2 bg-slate-900 border border-white/10 text-white rounded-lg flex items-center gap-1 p-1 shadow-2xl z-50 animate-fade-in text-[9px] font-bold">
-            <Tooltip label={block.isHidden ? "Tampilkan di frontend" : "Sembunyikan dari frontend"} side="top">
-              <button
-                type="button"
-                onClick={(e) => { e.stopPropagation(); onToggleHide(); }}
-                className="p-1 hover:bg-white/10 rounded text-slate-300 hover:text-white cursor-pointer"
-                aria-label={block.isHidden ? "Tampilkan di frontend" : "Sembunyikan dari frontend"}
-              >
-                {block.isHidden ? <Eye size={12} className="text-red-400" /> : <Eye size={12} />}
-              </button>
-            </Tooltip>
-            <div className="w-[1px] h-3 bg-white/10" />
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onDuplicate(); }}
-              className="px-1.5 py-0.5 hover:bg-white/10 rounded cursor-pointer"
-            >
-              Duplicate
-            </button>
-            <div className="w-[1px] h-3 bg-white/10" />
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onDelete(); }}
-              className="px-1.5 py-0.5 hover:bg-red-500/20 text-red-400 hover:text-red-300 rounded cursor-pointer"
-            >
-              Delete
-            </button>
-          </div>
-        </>
-      )}
-
-      {/* Actual Block editor content area */}
-      <div className="w-full h-full overflow-y-auto no-scrollbar p-5 text-left">
-        {block.isHidden && (
-          <div className="absolute top-1 right-2 flex items-center gap-1 text-[8px] font-black uppercase text-red-500 tracking-wider select-none bg-red-50 px-2 py-0.5 rounded border border-red-200/50">
-            <EyeOff size={8} /> Hidden from Frontend
-          </div>
-        )}
-        {children}
-      </div>
-
-      {/* Bottom-Right Resize Handle */}
-      {isSelected && (
-        <Tooltip label="Tarik untuk memperlebar/tinggi" side="bottom">
-          <div
-            onMouseDown={(e) => onResizeStart(e, block.id)}
-            className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 bg-blue-600 border border-white rounded-full cursor-se-resize z-50 shadow-md hover:scale-125 transition-transform"
-          />
-        </Tooltip>
-      )}
-    </div>
-  );
-}
-
-// Translation helpers
-async function translateBlocksToIndonesian(blocks: BlockItem[]): Promise<BlockItem[]> {
-  const cloned = JSON.parse(JSON.stringify(blocks));
-  const textsToTranslate: { text: string; apply: (translated: string) => void }[] = [];
-
-  for (const block of cloned) {
-    if (block.type === "text") {
-      if (block.data.html && block.data.html.trim() !== "") {
-        textsToTranslate.push({
-          text: block.data.html,
-          apply: (translated) => { block.data.html = translated; }
-        });
-      }
-    } else if (block.type === "media") {
-      if (block.data.caption && block.data.caption.trim() !== "") {
-        textsToTranslate.push({
-          text: block.data.caption,
-          apply: (translated) => { block.data.caption = translated; }
-        });
-      }
-    } else if (block.type === "table") {
-      if (block.data.headers) {
-        block.data.headers.forEach((h: string, idx: number) => {
-          if (h && h.trim() !== "") {
-            textsToTranslate.push({
-              text: h,
-              apply: (translated) => { block.data.headers[idx] = translated; }
-            });
-          }
-        });
-      }
-      if (block.data.rows) {
-        block.data.rows.forEach((row: string[], rowIdx: number) => {
-          row.forEach((cell: string, cellIdx: number) => {
-            if (cell && cell.trim() !== "") {
-              textsToTranslate.push({
-                text: cell,
-                apply: (translated) => { block.data.rows[rowIdx][cellIdx] = translated; }
-              });
-            }
-          });
-        });
-      }
-    } else if (block.type === "grid") {
-      if (block.data.items) {
-        block.data.items.forEach((item: any, idx: number) => {
-          if (item.title && item.title.trim() !== "") {
-            textsToTranslate.push({
-              text: item.title,
-              apply: (translated) => { block.data.items[idx].title = translated; }
-            });
-          }
-          if (item.content && item.content.trim() !== "") {
-            textsToTranslate.push({
-              text: item.content,
-              apply: (translated) => { block.data.items[idx].content = translated; }
-            });
-          }
-        });
-      }
-    } else if (block.type === "accordion") {
-      if (block.data.items) {
-        block.data.items.forEach((item: any, idx: number) => {
-          if (item.title && item.title.trim() !== "") {
-            textsToTranslate.push({
-              text: item.title,
-              apply: (translated) => { block.data.items[idx].title = translated; }
-            });
-          }
-          if (item.content && item.content.trim() !== "") {
-            textsToTranslate.push({
-              text: item.content,
-              apply: (translated) => { block.data.items[idx].content = translated; }
-            });
-          }
-        });
-      }
-    } else if (block.type === "split-banner") {
-      if (block.data.title && block.data.title.trim() !== "") {
-        textsToTranslate.push({
-          text: block.data.title,
-          apply: (translated) => { block.data.title = translated; }
-        });
-      }
-      if (block.data.content && block.data.content.trim() !== "") {
-        textsToTranslate.push({
-          text: block.data.content,
-          apply: (translated) => { block.data.content = translated; }
-        });
-      }
-    }
-  }
-
-  if (textsToTranslate.length === 0) return cloned;
-
-  const rawTexts = textsToTranslate.map(t => t.text);
+function readProjectContent(raw: string): { blocks: BlockItem[]; specsLayout: SpecsLayout } {
   try {
-    const translatedTexts = await translateArrayToIndonesian(rawTexts);
-    textsToTranslate.forEach((t, idx) => {
-      if (translatedTexts[idx]) {
-        t.apply(translatedTexts[idx]);
-      }
-    });
-  } catch (err) {
-    console.error("Failed to translate block contents", err);
+    if (/^[\[{]/.test(raw.trim())) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return { blocks: parsed, specsLayout: "right" };
+      if (Array.isArray(parsed?.blocks)) return {
+        blocks: parsed.blocks,
+        specsLayout: parsed.specsLayout === "left" || parsed.specsLayout === "hidden" ? parsed.specsLayout : "right",
+      };
+    }
+  } catch {
+    // Keep legacy rich text editable when it isn't a block document.
   }
-
-  return cloned;
+  return { blocks: raw ? [{ id: "text-init", type: "text", data: { html: raw } }] : [], specsLayout: "right" };
 }
 
 export default function ProjectDetailManager({ projectId, onBack }: ProjectDetailManagerProps) {
   const [project, setProject] = useState<Project | null>(null);
-  const [blocks, setBlocks] = useState<BlockItem[]>([]);
-  const [specsLayout, setSpecsLayout] = useState<"right" | "left" | "hidden">("right");
+  const [language, setLanguage] = useState<TranslateLang>("en");
+  const [drafts, setDrafts] = useState<ProjectDrafts>({ en: [], id: null });
+  const [savedDrafts, setSavedDrafts] = useState(drafts);
+  const blocks = drafts[language] ?? drafts.en;
+  const setBlocks = (update: React.SetStateAction<BlockItem[]>) => setDrafts((current) => ({
+    ...current,
+    [language]: typeof update === "function" ? update(current[language] ?? current.en) : update,
+  }));
+  const [specsLayout, setSpecsLayout] = useState<SpecsLayout>("right");
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -582,7 +85,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
   const resizeStartRef = useRef<{ blockId: string; startX: number; startY: number; startSize: { w: number; h: number } } | null>(null);
 
   // Tab systems
-  const [rightSidebarOpen, setRightSidebarOpen] = useState(true);
+  const [rightSidebarOpen, setRightSidebarOpen] = useState(() => window.matchMedia("(min-width: 1280px)").matches);
   const [rightSidebarTab, setRightSidebarTab] = useState<"insert" | "uploads" | "properties">("insert");
   const [uploadsSubTab, setUploadsSubTab] = useState<"image" | "video" | "audio" | "folder">("image");
   
@@ -786,39 +289,20 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
     const loadProject = async () => {
       try {
         setIsLoading(true);
-        const data = await projectsApi.getAll();
-        const found = data.find((p) => p.id === projectId);
+        const found = await projectsApi.getById(projectId);
         if (found) {
           setProject(found);
           setGalleryImages(found.gallery_images || []);
           
-          const rawContent = found.detailed_content || "";
-          const trimmed = rawContent.trim();
-          let loadedBlocks: BlockItem[] = [];
-
-          if (trimmed.startsWith("[")) {
-            try {
-              loadedBlocks = JSON.parse(trimmed);
-              setSpecsLayout("right");
-            } catch (err) {
-              loadedBlocks = [{ id: "text-init", type: "text", data: { html: rawContent } }];
-              setSpecsLayout("right");
-            }
-          } else if (trimmed.startsWith("{")) {
-            try {
-              const parsed = JSON.parse(trimmed);
-              loadedBlocks = parsed.blocks || [];
-              setSpecsLayout(parsed.specsLayout || "right");
-            } catch (err) {
-              loadedBlocks = [{ id: "text-init", type: "text", data: { html: rawContent } }];
-              setSpecsLayout("right");
-            }
-          } else {
-            loadedBlocks = [{ id: "text-init", type: "text", data: { html: rawContent } }];
-            setSpecsLayout("right");
-          }
-
-          setBlocks(migrateBlocks(loadedBlocks));
+          const english = readProjectContent(found.detailed_content ?? "");
+          const localized = found.detailed_content_id?.trim() ? readProjectContent(found.detailed_content_id) : null;
+          const nextDrafts = {
+            en: migrateBlocks(english.blocks),
+            id: localized ? migrateBlocks(localized.blocks) : null,
+          };
+          setDrafts(nextDrafts);
+          setSavedDrafts(nextDrafts);
+          setSpecsLayout(english.specsLayout);
         } else {
           toast.error("Proyek tidak ditemukan");
           onBack();
@@ -839,23 +323,19 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      const toastId = toast.loading("Menerjemahkan konten studi kasus secara otomatis...");
-      let translatedBlocks = blocks;
-      try {
-        translatedBlocks = await translateBlocksToIndonesian(blocks);
-      } catch (err) {
-        console.error("Auto translation error:", err);
-      }
-      toast.dismiss(toastId);
-
-      const payloadEn = JSON.stringify({ specsLayout, blocks });
-      const payloadId = JSON.stringify({ specsLayout, blocks: translatedBlocks });
+      const localized = drafts.id ?? await translateProjectBlocks(drafts.en, "en", "id");
+      const payloadEn = JSON.stringify({ specsLayout, blocks: drafts.en });
+      const payloadId = JSON.stringify({ specsLayout, blocks: localized });
 
       await projectsApi.update(projectId, {
         detailed_content: payloadEn,
         detailed_content_id: payloadId,
         gallery_images: galleryImages,
       });
+      const nextDrafts = { ...drafts, id: localized };
+      setSavedDrafts(nextDrafts);
+      setDrafts((current) => current === drafts ? nextDrafts : current);
+      setProject((current) => current && { ...current, detailed_content: payloadEn, detailed_content_id: payloadId, gallery_images: galleryImages });
       toast.success("Tata letak studi kasus berhasil disimpan!");
       setStep("edit");
     } catch (err) {
@@ -1119,6 +599,27 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
   };
 
   // Preview Mode components
+  const editorActions = (
+    <AdminEditorLanguage.Provider value={{ language, setLanguage: (next) => {
+      setLanguage(next);
+      setSelectedBlockId(null);
+    } }}>
+      <AdminDraftActions
+        onTranslate={async (from, to) => {
+          const translated = await translateProjectBlocks(drafts[from] ?? drafts.en, from, to);
+          setDrafts((current) => current === drafts ? { ...current, [to]: translated } : current);
+        }}
+        onReset={() => {
+          setDrafts((current) => ({ ...current, [language]: savedDrafts[language] }));
+          setSpecsLayout(readProjectContent(project?.detailed_content ?? "").specsLayout);
+          setGalleryImages(project?.gallery_images ?? []);
+          setSelectedBlockId(null);
+        }}
+        disabled={isSaving}
+      />
+    </AdminEditorLanguage.Provider>
+  );
+
   if (step === "preview") {
     const previewSpecsCard = () => {
       const displayTags = project?.tags || [];
@@ -1206,7 +707,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
                   }}
                 >
                   {block.type === "text" && (
-                    <div className="case-study-content text-slate-300" dangerouslySetInnerHTML={{ __html: block.data.html }} />
+                    <div className="case-study-content text-slate-300" dangerouslySetInnerHTML={{ __html: sanitizeRichText(block.data.html) }} />
                   )}
                   {block.type === "divider" && (
                     <div className="py-2">
@@ -1218,7 +719,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
                       {block.data.mediaType === "video" ? (
                         <div className="relative aspect-video w-full rounded-2xl overflow-hidden border border-white/10 bg-slate-950">
                           {block.data.url && (
-                            <iframe src={block.data.url.replace("watch?v=", "embed/")} className="w-full h-full" allowFullScreen />
+                            <ProjectVideoFrame url={block.data.url} title="Pratinjau video proyek" className="w-full h-full" />
                           )}
                         </div>
                       ) : (
@@ -1256,7 +757,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
                       {block.data.items.map((item: any, idx: number) => (
                         <div key={idx} className="p-4 rounded-xl border border-white/5 bg-white/[0.02]">
                           <h4 className="text-white font-bold text-xs mb-2">{item.title}</h4>
-                          <p className="text-slate-400 text-[10px] leading-relaxed" dangerouslySetInnerHTML={{ __html: item.content }} />
+                          <div className="text-slate-400 text-[10px] leading-relaxed" dangerouslySetInnerHTML={{ __html: sanitizeRichText(item.content) }} />
                         </div>
                       ))}
                     </div>
@@ -1275,7 +776,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
                       {block.data.items.map((item: any, idx: number) => (
                         <div key={idx} className="rounded-xl border border-white/5 bg-white/[0.01] p-3 text-[10px] text-slate-300">
                           <span className="font-bold block mb-1 uppercase tracking-wide">{item.title}</span>
-                          <p className="text-slate-400" dangerouslySetInnerHTML={{ __html: item.content }} />
+                          <div className="text-slate-400" dangerouslySetInnerHTML={{ __html: sanitizeRichText(item.content) }} />
                         </div>
                       ))}
                     </div>
@@ -1287,7 +788,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
                       </div>
                       <div className="w-1/2 text-left space-y-2">
                         <h4 className="text-white font-bold text-xs">{block.data.title}</h4>
-                        <p className="text-slate-400 text-[10px]" dangerouslySetInnerHTML={{ __html: block.data.content }} />
+                        <div className="text-slate-400 text-[10px]" dangerouslySetInnerHTML={{ __html: sanitizeRichText(block.data.content) }} />
                       </div>
                     </div>
                   )}
@@ -1300,25 +801,15 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
     };
 
     return (
-      <div className="space-y-8 animate-fade-in max-w-7xl mx-auto">
-        <div className="sticky top-0 z-30 flex items-center justify-between p-4 bg-slate-950/85 backdrop-blur-md border border-white/5 rounded-[2rem] shadow-2xl mb-8">
-          <div className="flex items-center gap-4">
+      <div className="mx-auto min-w-0 max-w-7xl space-y-6">
+        <AdminPageHeader title="Pratinjau Studi Kasus" subtitle={project?.title} />
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 sm:px-6">
+          <div className="flex flex-wrap items-center gap-3">
             <AdminBtn variant="secondary" onClick={() => setStep("edit")}>
               <ArrowLeft size={14} /> Kembali ke Edit Konten
             </AdminBtn>
-            <div className="h-4 w-[1px] bg-white/10" />
-            <span className="text-[10px] font-black uppercase tracking-widest text-slate-500 font-mono">Step 2: Preview Mode</span>
           </div>
-          <div className="flex items-center gap-4">
-            <AdminBtn variant="primary" onClick={handleSave} disabled={isSaving}>
-              {isSaving ? (
-                <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-              ) : (
-                <Check size={14} />
-              )}
-              Simpan &amp; Publikasikan
-            </AdminBtn>
-          </div>
+          {editorActions}
         </div>
 
         {specsLayout === "hidden" ? (
@@ -1344,6 +835,11 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
             </aside>
           </div>
         )}
+        <div className="flex justify-end border-t border-border pt-4">
+          <AdminBtn variant="primary" onClick={handleSave} disabled={isSaving}>
+            <Check size={14} /> Simpan &amp; Publikasikan
+          </AdminBtn>
+        </div>
       </div>
     );
   }
@@ -1359,16 +855,12 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
   const selectedBlock = blocks.find(b => b.id === selectedBlockId);
 
   return (
-    <div className={`transition-all duration-300 relative ${rightSidebarOpen ? "md:pr-80" : "pr-0"}`}>
-      <div className="space-y-8 animate-fade-in pb-20">
-        <div className="flex items-center justify-between gap-4 border-b border-white/5 pb-5">
-          <div className="min-w-0 flex-1">
-            <p className="text-[9px] font-bold text-slate-550 uppercase tracking-[0.18em]">Editor Proyek</p>
-            <h3 className="text-white font-black text-xs tracking-wide truncate leading-tight">
-              {project?.title}
-            </h3>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
+    <div className={`relative min-w-0 transition-[padding] duration-300 motion-reduce:transition-none ${rightSidebarOpen ? "xl:pr-80" : "pr-0"}`}>
+      <div className="space-y-6 pb-12">
+        <AdminPageHeader title="Editor Studi Kasus" subtitle={project?.title} />
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 sm:px-6">
+          {editorActions}
+          <div className="flex flex-wrap items-center gap-2">
             <AdminBtn variant="secondary" onClick={onBack}>
               <ArrowLeft size={13} /> Kembali ke Proyek
             </AdminBtn>
@@ -1379,20 +871,20 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
         </div>
 
         {/* Template Presets Composite Selector (MS Word Style) */}
-        <div className="bg-slate-950/40 backdrop-blur-xl border border-white/5 rounded-3xl p-6 mb-8 text-left">
-          <div className="flex items-center gap-2 mb-4 pb-2 border-b border-white/5 text-xs font-black text-slate-400 uppercase tracking-widest">
-            <Layers className="text-blue-500" size={16} />
-            <span>Pilih Template Tata Letak UI (MS Word Preset)</span>
+        <div className="rounded-2xl border border-border bg-card p-4 text-left sm:p-6">
+          <div className="mb-4 flex items-center gap-2 border-b border-border pb-3 text-sm font-semibold">
+            <Layers className="text-primary" size={16} />
+            <span>Template Tata Letak</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+          <div className="grid gap-3 sm:grid-cols-3">
             {/* Template Card 1 (Blank/Standard) */}
             <button
               type="button"
               onClick={() => applyUXLayoutStack("standard")}
-              className="group flex flex-col items-center bg-slate-900/30 hover:bg-slate-900 border border-white/5 hover:border-blue-500/30 rounded-2xl p-4 transition-all duration-300 text-center cursor-pointer"
+              className="group flex min-w-0 cursor-pointer flex-col items-center rounded-xl border border-border bg-muted/20 p-3 text-center transition-colors hover:border-primary/40 hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-primary"
             >
-              <div className="aspect-[4/3] w-full bg-slate-950 rounded-xl mb-3 flex items-center justify-center p-4 border border-white/5 group-hover:border-blue-500/20 overflow-hidden relative">
+              <div className="mb-3 flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg border border-border bg-background p-2">
                 <div className="w-16 h-20 bg-white rounded shadow-md p-2 flex flex-col gap-1.5">
                   <div className="w-full h-2 bg-blue-500 rounded" />
                   <div className="w-10 h-1 bg-slate-200 rounded" />
@@ -1400,10 +892,10 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
                   <div className="w-full h-1 bg-slate-100 rounded" />
                 </div>
               </div>
-              <p className="text-xs font-black uppercase tracking-wider text-slate-350 group-hover:text-white leading-none mb-1">
+              <p className="mb-1 text-sm font-semibold leading-tight text-foreground">
                 Blank / Standar
               </p>
-              <span className="text-[9px] text-slate-500 group-hover:text-slate-400">
+              <span className="text-xs text-muted-foreground">
                 Template Dokumen Dasar
               </span>
             </button>
@@ -1412,9 +904,9 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
             <button
               type="button"
               onClick={() => applyUXLayoutStack("showcase")}
-              className="group flex flex-col items-center bg-slate-900/30 hover:bg-slate-900 border border-white/5 hover:border-blue-500/30 rounded-2xl p-4 transition-all duration-300 text-center cursor-pointer"
+              className="group flex min-w-0 cursor-pointer flex-col items-center rounded-xl border border-border bg-muted/20 p-3 text-center transition-colors hover:border-primary/40 hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-primary"
             >
-              <div className="aspect-[4/3] w-full bg-slate-950 rounded-xl mb-3 flex items-center justify-center p-4 border border-white/5 group-hover:border-blue-500/20 overflow-hidden relative">
+              <div className="mb-3 flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg border border-border bg-background p-2">
                 <div className="w-16 h-20 bg-white rounded shadow-md p-2 flex flex-col gap-2">
                   <div className="w-full h-2 bg-purple-500 rounded" />
                   <div className="grid grid-cols-2 gap-1 flex-1">
@@ -1423,10 +915,10 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
                   </div>
                 </div>
               </div>
-              <p className="text-xs font-black uppercase tracking-wider text-slate-355 group-hover:text-white leading-none mb-1">
+              <p className="mb-1 text-sm font-semibold leading-tight text-foreground">
                 Showcase / Grid Stack
               </p>
-              <span className="text-[9px] text-slate-500 group-hover:text-slate-400">
+              <span className="text-xs text-muted-foreground">
                 Template Grid &amp; Kolom
               </span>
             </button>
@@ -1435,9 +927,9 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
             <button
               type="button"
               onClick={() => applyUXLayoutStack("tech")}
-              className="group flex flex-col items-center bg-slate-900/30 hover:bg-slate-900 border border-white/5 hover:border-blue-500/30 rounded-2xl p-4 transition-all duration-300 text-center cursor-pointer"
+              className="group flex min-w-0 cursor-pointer flex-col items-center rounded-xl border border-border bg-muted/20 p-3 text-center transition-colors hover:border-primary/40 hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-primary"
             >
-              <div className="aspect-[4/3] w-full bg-slate-950 rounded-xl mb-3 flex items-center justify-center p-4 border border-white/5 group-hover:border-blue-500/20 overflow-hidden relative">
+              <div className="mb-3 flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg border border-border bg-background p-2">
                 <div className="w-16 h-20 bg-white rounded shadow-md p-2 flex flex-col gap-1.5">
                   <div className="w-full h-2 bg-emerald-500 rounded" />
                   <div className="w-full h-3 border border-slate-100 rounded flex items-center justify-center text-[5px] font-bold text-slate-300">
@@ -1445,10 +937,10 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
                   </div>
                 </div>
               </div>
-              <p className="text-xs font-black uppercase tracking-wider text-slate-355 group-hover:text-white leading-none mb-1">
+              <p className="mb-1 text-sm font-semibold leading-tight text-foreground">
                 Tech Stack / Carousel
               </p>
-              <span className="text-[9px] text-slate-500 group-hover:text-slate-400">
+              <span className="text-xs text-muted-foreground">
                 Template Tabel &amp; Slider
               </span>
             </button>
@@ -1456,21 +948,22 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
         </div>
 
         {/* Project Specs Layout Selector inside main workspace */}
-        <div className="p-6 rounded-3xl bg-slate-900/40 border border-white/5 mb-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-left">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-card p-4 text-left sm:p-6">
           <div>
-            <h4 className="text-white font-bold text-xs uppercase tracking-wider">Tata Letak Card "Project Specs"</h4>
-            <p className="text-[10px] text-slate-500 mt-1">Mengatur posisi sidebar spesifikasi proyek di halaman detail.</p>
+            <h4 className="text-sm font-semibold text-foreground">Tata Letak Card "Project Specs"</h4>
+            <p className="mt-1 text-xs text-muted-foreground">Mengatur posisi sidebar spesifikasi proyek di halaman detail.</p>
           </div>
-          <div className="flex gap-2 w-full sm:w-auto shrink-0">
+          <div className="flex min-w-0 flex-wrap gap-2">
             {(["right", "left", "hidden"] as const).map((layout) => (
               <button
                 key={layout}
                 type="button"
                 onClick={() => setSpecsLayout(layout)}
-                className={`flex-1 sm:flex-none text-center py-2.5 px-5 rounded-xl font-bold text-[9px] uppercase tracking-wider border transition-all cursor-pointer ${
+                aria-pressed={specsLayout === layout}
+                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary ${
                   specsLayout === layout
-                    ? "border-blue-500/30 text-blue-400 bg-blue-500/10 font-black"
-                    : "border-white/5 text-slate-400 hover:text-white hover:bg-white/5 bg-slate-950/40"
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-background hover:border-primary/40 hover:bg-muted"
                 }`}
               >
                 {layout === "right" ? "Kanan" : layout === "left" ? "Kiri" : "Sembunyi"}
@@ -1567,6 +1060,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
         </div>
 
         {/* Live Canvas Editor (Blank Document Style) - Free Drag Area */}
+        <div className="w-full min-w-0 overflow-x-auto" tabIndex={0} role="region" aria-label="Kanvas editor proyek">
         <div 
           onClick={() => setSelectedBlockId(null)}
           className="bg-white shadow-[0_20px_50px_rgba(0,0,0,0.35)] rounded-b-[2.5rem] border-x border-b border-slate-200 text-slate-900 w-[800px] mx-auto p-12 text-left relative overflow-hidden transition-all select-none"
@@ -1640,7 +1134,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
                       block.data.mediaType === "video" ? (
                         <div className="w-full h-full rounded-lg overflow-hidden border border-slate-200 bg-slate-950 flex items-center justify-center relative">
                           <Play className="text-white absolute z-20 opacity-70" size={32} />
-                          <iframe src={block.data.url.replace("watch?v=", "embed/")} className="w-full h-full pointer-events-none" />
+                          <ProjectVideoFrame url={block.data.url} title="Video pada kanvas proyek" className="w-full h-full pointer-events-none" />
                         </div>
                       ) : (
                         <img src={block.data.url} alt="" className="w-full h-full object-cover rounded-lg border border-slate-200" />
@@ -1814,6 +1308,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
             ))
           )}
         </div>
+        </div>
       </div>
 
       {/* Floating Right Sidebar Toggle Button */}
@@ -1822,9 +1317,11 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
           type="button"
           onClick={() => setRightSidebarOpen(!rightSidebarOpen)}
           className={`fixed right-0 top-1/2 -translate-y-1/2 z-50 w-8 h-16 rounded-l-2xl bg-blue-600 hover:bg-blue-700 text-white border-l border-t border-b border-blue-500/30 flex items-center justify-center shadow-2xl transition-all duration-300 cursor-pointer ${
-            rightSidebarOpen ? "mr-80" : "mr-0"
+            rightSidebarOpen ? "mr-[min(20rem,calc(100vw-3rem))]" : "mr-0"
           }`}
           aria-label={rightSidebarOpen ? "Sembunyikan Toolbar" : "Tampilkan Toolbar"}
+          aria-expanded={rightSidebarOpen}
+          aria-controls="project-editor-inspector"
         >
           {rightSidebarOpen ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
         </button>
@@ -1832,8 +1329,10 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
 
       {/* RIGHT SIDEBAR PANEL */}
       <aside 
-        className={`fixed right-0 top-0 h-screen z-40 bg-[#050a18]/95 backdrop-blur-2xl border-l border-white/5 flex flex-col transition-all duration-300 overflow-y-auto no-scrollbar pt-24 ${
-          rightSidebarOpen ? "w-80 px-6" : "w-0 p-0 overflow-hidden"
+        id="project-editor-inspector"
+        inert={!rightSidebarOpen}
+        className={`fixed right-0 top-12 z-40 flex h-[calc(100dvh-3rem)] flex-col overflow-y-auto border-l border-border bg-card pt-5 text-card-foreground transition-[width,padding] duration-300 motion-reduce:transition-none ${
+          rightSidebarOpen ? "w-[min(20rem,calc(100vw-3rem))] px-6" : "w-0 p-0 overflow-hidden"
         }`}
       >
         {/* Harmonized Symmetrical Header */}
@@ -1842,12 +1341,9 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
             <Layers size={20} />
           </div>
           <div className="flex flex-col justify-center pl-0.5">
-            <h2 className="font-extrabold text-lg tracking-wider text-white uppercase leading-tight">
-              INSERT ELEMENTS
+            <h2 className="text-base font-semibold leading-tight text-foreground">
+              Elemen Studi Kasus
             </h2>
-            <span className="text-[9px] font-black text-blue-500/90 tracking-[0.25em] uppercase whitespace-nowrap leading-none mt-0.5">
-              NO-CODE BLOCKS
-            </span>
           </div>
         </div>
 

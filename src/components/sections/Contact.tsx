@@ -136,13 +136,11 @@ export function Contact({ isDark, t, lang }: ContactProps) {
     try {
       const { error } = await supabase.from("messages").insert([
         {
-          name: formData.name,
-          // Sesuaikan 'lastname' ini dengan nama kolom di database Supabase kamu.
-          // Jika di database tidak ada kolom lastname, kamu bisa gabungkan: name: `${formData.name} ${formData.lastName}`
-          lastname: formData.lastname,
-          email: formData.email,
-          subject: formData.subject,
-          message: formData.message,
+          name: formData.name.trim(),
+          lastname: formData.lastname.trim(),
+          email: formData.email.trim(),
+          subject: formData.subject.trim(),
+          message: formData.message.trim(),
         },
       ]);
 
@@ -247,6 +245,7 @@ export function Contact({ isDark, t, lang }: ContactProps) {
               <div className="flex flex-col gap-1">
                 <Input
                   name="name"
+                  maxLength={100}
                   value={formData.name}
                   onChange={handleChange}
                   onBlur={handleBlur}
@@ -266,6 +265,7 @@ export function Contact({ isDark, t, lang }: ContactProps) {
               <div className="flex flex-col gap-1">
                 <Input
                   name="lastname"
+                  maxLength={100}
                   value={formData.lastname}
                   onChange={handleChange}
                   onBlur={handleBlur}
@@ -288,6 +288,7 @@ export function Contact({ isDark, t, lang }: ContactProps) {
             <div className="flex flex-col gap-1">
               <Input
                 name="email"
+                maxLength={254}
                 type="email"
                 value={formData.email}
                 onChange={handleChange}
@@ -308,6 +309,7 @@ export function Contact({ isDark, t, lang }: ContactProps) {
             <div className="flex flex-col gap-1">
               <Input
                 name="subject"
+                maxLength={180}
                 value={formData.subject}
                 onChange={handleChange}
                 onBlur={handleBlur}
@@ -328,6 +330,7 @@ export function Contact({ isDark, t, lang }: ContactProps) {
             <div className="flex flex-col gap-1">
               <Textarea
                 name="message"
+                maxLength={5000}
                 value={formData.message}
                 onChange={handleChange}
                 onBlur={handleBlur}

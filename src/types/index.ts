@@ -22,6 +22,7 @@ export interface NavbarProps extends SectionProps {
   isMusicPlaying: boolean;
   setIsMenuOpen: (open: boolean) => void;
   navEnKeys: string[];
+  onNavigateSection: (id: string) => boolean;
 }
 
 export interface SidebarProps extends SectionProps {
@@ -33,6 +34,7 @@ export interface SidebarProps extends SectionProps {
   toggleMusic: () => void;
   isMusicPlaying: boolean;
   navEnKeys: string[];
+  onNavigateSection: (id: string) => boolean;
 }
 
 export interface SectionHeaderProps {

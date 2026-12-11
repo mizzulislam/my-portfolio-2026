@@ -5,7 +5,7 @@ import { auditLogger } from "../auditLogger";
 
 const CERT_COLUMNS =
   "id, category_id, title, title_id, issuer, issue_month, issue_year, expiry_month, expiry_year, credential_id, image_url, link, order";
-const CERT_CATEGORY_COLUMNS = "id, name, icon, description";
+const CERT_CATEGORY_COLUMNS = "id, name, name_id, icon, description, description_id";
 
 export const certificationsApi = {
   // Ambil semua sertifikat

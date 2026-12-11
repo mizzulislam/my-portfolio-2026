@@ -16,6 +16,9 @@ import { InteractiveGrid } from "../ui";
 import { AssetImage } from "../ui/creative-ledger/AssetImage";
 import { Tooltip } from "../ui/Tooltip";
 import { cn } from "../../lib/utils";
+import { lockPageScroll } from "../../lib/pageScrollLock";
+import { localizedEducationPeriod } from "@/src/features/education/educationPeriod";
+import { educationBookPosition, educationDeskAssets, getEducationBookSizeClass } from "@/src/features/education/educationScene";
 import { ShelfCertificateGallery } from "./ShelfCertificateGallery";
 import {
   siteSettingsApi,
@@ -34,10 +37,6 @@ interface EducationDeskShowcaseProps {
   onNextSection?: () => void;
 }
 
-const getBookSizeClass = (bookStyle?: "book" | "diploma") =>
-  bookStyle === "diploma"
-    ? "top-[44%] w-[38%] sm:w-[35%]"
-    : "top-[42%] w-[27%] sm:w-[25%]";
 export function EducationDeskShowcase({
   isDark,
   lang = "id",
@@ -48,7 +47,7 @@ export function EducationDeskShowcase({
   const [educationItems, setEducationItems] = useState<EducationDeskEntry[]>(
     () => {
       const cached = siteSettingsApi.getCached().landing_content.education_desk;
-      return cached && cached.length > 0 ? cached : DEFAULT_EDUCATION_DESK;
+      return cached ?? DEFAULT_EDUCATION_DESK;
     },
   );
   const [activeIndex, setActiveIndex] = useState(() =>
@@ -57,7 +56,7 @@ export function EducationDeskShowcase({
   const [direction, setDirection] = useState<1 | -1>(1);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isDrawerRetracted, setIsDrawerRetracted] = useState(true);
-  const isNextSectionLocked = Boolean(onNextSection) && (isDrawerOpen || !isDrawerRetracted);
+  const isSectionNavigationLocked = isDrawerOpen || !isDrawerRetracted;
   const [isDrawerHovered, setIsDrawerHovered] = useState(false);
   const [canShowDrawerTooltip, setCanShowDrawerTooltip] = useState(true);
   const [isPaperModalOpen, setIsPaperModalOpen] = useState(false);
@@ -79,9 +78,14 @@ export function EducationDeskShowcase({
   useEffect(() => {
     let active = true;
     const syncFromSettings = (list?: EducationDeskEntry[]) => {
-      if (!active || !list || list.length === 0) return;
+      if (!active || !list) return;
       setEducationItems(list);
-      setActiveIndex((prev) => Math.min(prev, list.length - 1));
+      setActiveIndex((prev) => Math.max(0, Math.min(prev, list.length - 1)));
+      if (list.length === 0) {
+        setIsDrawerOpen(false);
+        setIsDrawerHovered(false);
+        setIsPaperModalOpen(false);
+      }
     };
 
     siteSettingsApi.get().then((settings) => {
@@ -101,6 +105,9 @@ export function EducationDeskShowcase({
   }, []);
 
   const selected = educationItems[activeIndex] ?? educationItems[0] ?? DEFAULT_EDUCATION_DESK[0];
+  const selectedInstitution = (lang === "en" && selected.institutionEn) || selected.institution;
+  const selectedLocation = (lang === "en" && selected.locationEn) || selected.location;
+  const selectedPeriod = localizedEducationPeriod(selected.period, lang);
 
   const updateScrollMetrics = useCallback(() => {
     const el = scrollContainerRef.current;
@@ -137,6 +144,7 @@ export function EducationDeskShowcase({
     const sectionEl = sectionRef.current;
     const stageEl = stageRef.current;
     let lockTimer: number | null = null;
+    let unlockScroll: (() => void) | undefined;
     let closeTriggered = false;
 
     const triggerCloseFromScroll = () => {
@@ -163,7 +171,7 @@ export function EducationDeskShowcase({
     };
 
     const handleScrollKeys = (e: KeyboardEvent) => {
-      if (isPaperModalOpenRef.current) return;
+      if (e.defaultPrevented || isPaperModalOpenRef.current) return;
       if (
         e.key === "ArrowDown" ||
         e.key === "ArrowUp" ||
@@ -177,8 +185,7 @@ export function EducationDeskShowcase({
     };
 
     const applyFreeze = () => {
-      document.documentElement.style.overflow = "hidden";
-      document.body.style.overflow = "hidden";
+      unlockScroll = lockPageScroll();
       window.addEventListener("wheel", preventBackgroundScroll, {
         passive: false,
       });
@@ -188,17 +195,8 @@ export function EducationDeskShowcase({
       window.addEventListener("keydown", handleScrollKeys, { passive: false });
     };
 
-    const releaseFreeze = () => {
-      document.documentElement.style.overflow = "";
-      document.body.style.overflow = "";
-      window.removeEventListener("wheel", preventBackgroundScroll);
-      window.removeEventListener("touchmove", preventBackgroundScroll);
-      window.removeEventListener("keydown", handleScrollKeys);
-    };
-
     if (isDrawerOpen) {
       if (!wasOpen && sectionEl && stageEl) {
-        releaseFreeze();
         const sectionTop =
           window.scrollY + sectionEl.getBoundingClientRect().top;
         const extraPaddingPx = stageEl.offsetWidth * 0.16;
@@ -213,31 +211,29 @@ export function EducationDeskShowcase({
       } else {
         applyFreeze();
       }
-    } else {
-      releaseFreeze();
-      if (wasOpen && sectionEl) {
-        const sectionTop =
-          window.scrollY + sectionEl.getBoundingClientRect().top;
-        window.scrollTo({ top: sectionTop, behavior: "smooth" });
-      }
+    } else if (wasOpen && sectionEl) {
+      const sectionTop = window.scrollY + sectionEl.getBoundingClientRect().top;
+      window.scrollTo({ top: sectionTop, behavior: "smooth" });
     }
 
     return () => {
       if (lockTimer) window.clearTimeout(lockTimer);
-      releaseFreeze();
+      unlockScroll?.();
+      window.removeEventListener("wheel", preventBackgroundScroll);
+      window.removeEventListener("touchmove", preventBackgroundScroll);
+      window.removeEventListener("keydown", handleScrollKeys);
     };
   }, [isDrawerOpen]);
+
+  useEffect(() => {
+    if (isPaperModalOpen) return lockPageScroll();
+  }, [isPaperModalOpen]);
 
   useEffect(() => {
     if (!isPaperModalOpen) {
       setIsScrolling(false);
       return;
     }
-    const prevHtmlOverflow = document.documentElement.style.overflow;
-    const prevBodyOverflow = document.body.style.overflow;
-    document.documentElement.style.overflow = "hidden";
-    document.body.style.overflow = "hidden";
-
     const raf = window.requestAnimationFrame(() => {
       if (scrollContainerRef.current) {
         scrollContainerRef.current.scrollTop = 0;
@@ -266,13 +262,9 @@ export function EducationDeskShowcase({
       if (scrollTimeoutRef.current) {
         window.clearTimeout(scrollTimeoutRef.current);
       }
-      if (!isDrawerOpen) {
-        document.documentElement.style.overflow = prevHtmlOverflow;
-        document.body.style.overflow = prevBodyOverflow;
-      }
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isPaperModalOpen, isDrawerOpen, selected.id, updateScrollMetrics]);
+  }, [isPaperModalOpen, educationItems.length, selected.id, updateScrollMetrics]);
 
   const handlePrev = () => {
     setDirection(-1);
@@ -304,8 +296,8 @@ export function EducationDeskShowcase({
         <img
           src={
             isDark
-              ? "/assets/creative-ledger/education/backdrop-dark.webp?v=2"
-              : "/assets/creative-ledger/education/backdrop-light.webp?v=2"
+              ? educationDeskAssets.darkRoom
+              : educationDeskAssets.lightRoom
           }
           alt=""
           className="w-full h-[118vh] object-cover object-top transition-opacity duration-300"
@@ -314,7 +306,7 @@ export function EducationDeskShowcase({
 
       <div className="max-w-7xl mx-auto relative z-10 flex flex-col">
         {/* Top-Left Title + Top-Right Segmented Education Level Pill */}
-        <div className="pt-2 mb-4 sm:mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-4 flex min-w-0 flex-col items-start gap-3 pt-2 sm:mb-6 lg:flex-row lg:items-center lg:justify-between">
           <span
             className={cn(
               "inline-block shrink-0 text-xs sm:text-sm font-semibold uppercase tracking-[0.22em]",
@@ -341,15 +333,13 @@ export function EducationDeskShowcase({
             >
               {educationItems.map((entry, idx) => {
                 const isActive = idx === activeIndex;
-                const shortLabel =
-                  entry.institution.length > 22
-                    ? "UIN Sunan Kalijaga"
-                    : entry.institution;
+                const institution = (lang === "en" && entry.institutionEn) || entry.institution;
                 return (
                   <button
                     key={entry.id}
                     type="button"
                     role="tab"
+                    title={institution}
                     aria-selected={isActive}
                     onClick={() => {
                       setDirection(idx > activeIndex ? 1 : -1);
@@ -373,7 +363,7 @@ export function EducationDeskShowcase({
                         isActive ? "opacity-100" : "opacity-0",
                       )}
                     />
-                    <span className="relative z-10">{shortLabel}</span>
+                    <span className="relative z-10 block max-w-44 truncate">{institution}</span>
                   </button>
                 );
               })}
@@ -388,7 +378,9 @@ export function EducationDeskShowcase({
             <div className="pointer-events-auto">
               <Tooltip
                 label={
-                  onPrevSection
+                  onPrevSection && isSectionNavigationLocked
+                    ? lang === "id" ? "Tutup laci untuk lanjut" : "Close the drawer to continue"
+                    : onPrevSection
                     ? lang === "id"
                       ? "Ke Pengalaman Kerja & Organisasi"
                       : "To Work & Organization Experience"
@@ -401,6 +393,7 @@ export function EducationDeskShowcase({
               >
                 <button
                   type="button"
+                  disabled={Boolean(onPrevSection) && isSectionNavigationLocked}
                   onClick={onPrevSection ?? handlePrev}
                   aria-label={
                     onPrevSection
@@ -413,6 +406,7 @@ export function EducationDeskShowcase({
                   }
                   className={cn(
                     "group relative inline-flex items-center justify-center size-10 sm:size-11 rounded-full border backdrop-blur-md shadow-sm transition-all duration-300 cursor-pointer",
+                    "disabled:pointer-events-none disabled:opacity-40",
                     isDark
                       ? "bg-slate-950/50 border-white/15 text-white hover:bg-slate-900/70 hover:border-transparent hover:shadow-[0_0_20px_rgba(96,165,250,0.55)]"
                       : "bg-white/70 border-slate-900/10 text-slate-900 hover:bg-white/90 hover:border-transparent hover:shadow-[0_0_20px_rgba(37,99,235,0.45)]",
@@ -445,7 +439,7 @@ export function EducationDeskShowcase({
             <div className="pointer-events-auto">
               <Tooltip
                 label={
-                  isNextSectionLocked
+                  onNextSection && isSectionNavigationLocked
                     ? lang === "id" ? "Tutup laci untuk lanjut" : "Close the drawer to continue"
                     : onNextSection
                     ? lang === "id"
@@ -460,7 +454,7 @@ export function EducationDeskShowcase({
               >
                 <button
                   type="button"
-                  disabled={isNextSectionLocked}
+                  disabled={Boolean(onNextSection) && isSectionNavigationLocked}
                   onClick={onNextSection ?? handleNext}
                   aria-label={
                     onNextSection
@@ -535,7 +529,7 @@ export function EducationDeskShowcase({
               )}
             >
               <AssetImage
-                src="/assets/creative-ledger/education/desk.webp?v=4"
+                src={educationDeskAssets.desk}
                 alt={lang === "id" ? "Meja Belajar" : "Study Desk"}
                 className={cn(
                   "w-full h-auto block transition-[filter] duration-300",
@@ -547,7 +541,7 @@ export function EducationDeskShowcase({
 
               {/* Tabletop Overlay: sits above the drawer (z-20) and below the books (z-25) so the open drawer emerges naturally from under the desk lip */}
               <AssetImage
-                src="/assets/creative-ledger/education/desk-top-overlay.webp?v=3"
+                src={educationDeskAssets.tabletop}
                 alt=""
                 aria-hidden="true"
                 className="pointer-events-none absolute top-0 left-0 w-full h-auto block z-20"
@@ -598,7 +592,7 @@ export function EducationDeskShowcase({
 
               {/* Single Centered Book/Diploma with 100% full opacity & instant hover */}
               <AnimatePresence mode="wait" custom={direction}>
-                <motion.div
+                {educationItems.length > 0 && <motion.div
                   key={selected.id}
                   custom={direction}
                   initial={{
@@ -614,8 +608,8 @@ export function EducationDeskShowcase({
                   }}
                   transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                   className={cn(
-                    "absolute left-1/2 -translate-x-1/2 z-25",
-                    getBookSizeClass(selected.bookStyle),
+                    educationBookPosition,
+                    getEducationBookSizeClass(selected.bookStyle),
                   )}
                 >
                   <Tooltip
@@ -657,13 +651,13 @@ export function EducationDeskShowcase({
                     >
                       <AssetImage
                         src={selected.image}
-                        alt={selected.institution}
+                        alt={selectedInstitution}
                         draggable={false}
                         className="w-full h-auto block opacity-100 pointer-events-none select-none"
                       />
                     </motion.div>
                   </Tooltip>
-                </motion.div>
+                </motion.div>}
               </AnimatePresence>
 
               {/* Interactive Bottom Drawer Layer (single continuous asset sliding behind desk-top-overlay) */}
@@ -700,7 +694,7 @@ export function EducationDeskShowcase({
                 )}
               >
                 {/* Hitbox: when closed, only cover visible white front panel; when open, cover full drawer */}
-                <div
+                {educationItems.length > 0 && <div
                   role="button"
                   tabIndex={0}
                   aria-label={
@@ -733,11 +727,11 @@ export function EducationDeskShowcase({
                       ? "inset-0 z-10"
                       : "bottom-0 inset-x-[2%] h-[30%] z-30",
                   )}
-                />
+                />}
 
                 {/* Open Drawer Base Image */}
                 <AssetImage
-                  src="/assets/creative-ledger/education/drawer-open.webp?v=2"
+                  src={educationDeskAssets.drawer}
                   alt={
                     isDrawerOpen
                       ? lang === "id"
@@ -831,10 +825,10 @@ export function EducationDeskShowcase({
                         {/* Row 2: Nama Instansi (kiri, bold) & Periode Pendidikan (kanan, sejajar) */}
                         <div className="flex items-baseline justify-between gap-3 sm:gap-6">
                           <p className="min-w-0 flex-1 text-[11px] sm:text-sm md:text-base font-bold text-slate-900 truncate leading-tight">
-                            {selected.institution}
+                            {selectedInstitution}
                           </p>
                           <span className="shrink-0 text-[9px] sm:text-xs font-medium text-slate-900 leading-tight text-right">
-                            {selected.period}
+                            {selectedPeriod}
                           </span>
                         </div>
 
@@ -965,7 +959,7 @@ export function EducationDeskShowcase({
                     <div className="size-13 sm:size-14 rounded-xl bg-white border border-slate-200/90 shadow-xs p-1.5 shrink-0 flex items-center justify-center overflow-hidden">
                       <AssetImage
                         src={selected.logo ?? ""}
-                        alt={selected.institution}
+                        alt={selectedInstitution}
                         className="w-full h-full object-contain"
                         fallback={
                           <GraduationCap className="size-6 text-blue-700" />
@@ -975,7 +969,7 @@ export function EducationDeskShowcase({
 
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <h3 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight leading-snug">
-                        {selected.institution}
+                        {selectedInstitution}
                       </h3>
 
                       <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-x-5 gap-y-1 text-xs">
@@ -999,12 +993,12 @@ export function EducationDeskShowcase({
 
                         <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
                           <Calendar className="size-3.5 text-amber-500 shrink-0" />
-                          <span>{selected.period}</span>
+                          <span>{selectedPeriod}</span>
                         </span>
 
                         <span className="inline-flex items-center gap-1.5 font-medium text-slate-600 shrink-0">
                           <MapPin className="size-3.5 text-blue-600 shrink-0" />
-                          <span>{selected.location}</span>
+                          <span>{selectedLocation}</span>
                         </span>
                       </div>
                     </div>

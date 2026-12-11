@@ -13,6 +13,7 @@ export function Sidebar({
   isMusicPlaying,
   t,
   navEnKeys,
+  onNavigateSection,
 }: SidebarProps) {
   return (
     <AnimatePresence>
@@ -59,6 +60,7 @@ export function Sidebar({
                     e.preventDefault();
                     setIsMenuOpen(false);
                     const targetId = navEnKeys[idx];
+                    if (onNavigateSection(targetId)) return;
                     const el = document.getElementById(targetId);
                     if (el) {
                       const top = window.scrollY + el.getBoundingClientRect().top;

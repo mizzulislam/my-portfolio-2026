@@ -66,7 +66,7 @@ export const siteSettingsApi = {
 
     const { data: existing, error: fetchError } = await supabase
       .from("site_settings")
-      .select("id")
+      .select("id, updated_at")
       .limit(1)
       .maybeSingle();
 
@@ -74,39 +74,37 @@ export const siteSettingsApi = {
       throw new Error("Gagal memeriksa konfigurasi situs di database.");
     }
 
-    if (existing?.id) {
-      const { error: updateError } = await supabase
-        .from("site_settings")
-        .update(payload)
-        .eq("id", existing.id);
-      if (updateError) {
-        if (isMissingColumnError(updateError)) throw new Error(MIGRATION_HINT);
-        throw new Error("Gagal menyimpan perubahan pengaturan situs ke database.");
-      }
-      updated.id = existing.id;
-    } else {
-      const { error: insertError } = await supabase
-        .from("site_settings")
-        .insert([payload]);
-      if (insertError) {
-        if (isMissingColumnError(insertError)) throw new Error(MIGRATION_HINT);
-        throw new Error("Gagal membuat konfigurasi situs baru di database.");
-      }
+    if (existing && (settings.id !== existing.id || (settings.updated_at ?? null) !== existing.updated_at)) {
+      throw new Error("Pengaturan sudah berubah sejak dibuka. Salin draft yang ingin dipertahankan, lalu muat ulang CMS.");
     }
 
-    writeCache(updated);
+    const table = supabase.from("site_settings");
+    let mutation = existing?.id ? table.update(payload).eq("id", existing.id) : table.insert(payload);
+    if (existing) {
+      mutation = existing.updated_at
+        ? mutation.eq("updated_at", existing.updated_at)
+        : mutation.is("updated_at", null);
+    }
+    const { data, error } = await mutation.select().single();
+    if (error || !data) {
+      if (isMissingColumnError(error)) throw new Error(MIGRATION_HINT);
+      throw new Error("Gagal menyimpan perubahan pengaturan situs ke database.");
+    }
+
+    const saved = normalizeSiteSettings(data);
+    writeCache(data);
     if (typeof window !== "undefined") {
       window.dispatchEvent(
-        new CustomEvent(SITE_SETTINGS_UPDATED_EVENT, { detail: updated }),
+        new CustomEvent(SITE_SETTINGS_UPDATED_EVENT, { detail: saved }),
       );
     }
 
     auditLogger.log(
       "Update Site & Hero Settings",
       "settings",
-      `Konfigurasi profil situs, Hero, dan Section 2 diperbarui (${updated.full_name}).`
+      `Konfigurasi profil situs, Hero, dan Section 2 diperbarui (${saved.full_name}).`
     );
 
-    return updated;
+    return saved;
   },
 };

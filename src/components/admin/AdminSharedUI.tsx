@@ -3,7 +3,7 @@ import { ChevronDown, Check } from "lucide-react";
 import { toast } from "sonner";
 import { getSafeImageUrl, uploadImageToSupabase } from "../../lib/imageHelper";
 import { compressImageToWebP } from "../../lib/imageCompressor";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/src/components/ui/card";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/src/components/ui/card";
 import { FieldLabel } from "@/src/components/ui/field";
 import { Button } from "@/src/components/ui/button";
 import { Checkbox } from "@/src/components/ui/checkbox";
@@ -14,29 +14,56 @@ import { PageHeader } from "@/src/components/shared/page-header";
 import { ConfirmActionDialog } from "@/src/components/shared/confirm-dialog";
 import { PortalMenu } from "@/src/components/shared/portal-menu";
 import { cn } from "@/src/lib/utils";
+import { AdminEditorLanguage, useAdminEditorLanguage } from "./AdminEditorLanguage";
+import type { TranslateLang } from "@/src/lib/translate";
 
 export function AdminCard({
   children,
   title,
   description,
   icon: Icon,
+  preview,
+  footer,
+  actions,
+  bilingual = false,
+  defaultLanguage = "id",
+  compactHeader = false,
 }: {
   children: React.ReactNode;
   title: string;
   description?: string;
   icon?: React.ElementType;
+  preview?: React.ReactNode;
+  footer?: React.ReactNode;
+  actions?: React.ReactNode;
+  bilingual?: boolean;
+  defaultLanguage?: TranslateLang;
+  compactHeader?: boolean;
 }) {
+  const parentEditor = useAdminEditorLanguage();
+  const [language, setLanguage] = useState(defaultLanguage);
   return (
+    <AdminEditorLanguage.Provider value={parentEditor ?? (bilingual ? { language, setLanguage } : undefined)}>
     <Card className="overflow-hidden">
-      <CardHeader className="px-6 py-4 border-b border-border/70">
-        <div className="flex items-center gap-2.5">
-          {Icon && <Icon className="size-4 text-primary shrink-0" />}
-          <CardTitle className="text-base sm:text-lg">{title}</CardTitle>
+      <CardHeader className={cn("border-b border-border/70 py-4", compactHeader ? "px-4 sm:px-6" : "px-6")}>
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            {Icon && <Icon className="size-4 text-primary shrink-0" />}
+            <CardTitle className={cn("text-base", !compactHeader && "sm:text-lg")}>{title}</CardTitle>
+          </div>
+          {actions}
         </div>
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
-      <CardContent className="p-6">{children}</CardContent>
+      <CardContent className={cn("p-4 sm:p-6", preview && "grid gap-6 lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]")}>
+        {preview ? <>
+          <div className="min-w-0">{children}</div>
+          <div className="min-w-0">{preview}</div>
+        </> : children}
+      </CardContent>
+      {footer && <CardFooter data-admin-card-footer className="flex-wrap justify-end gap-2 border-t border-border px-4 py-3 sm:px-6">{footer}</CardFooter>}
     </Card>
+    </AdminEditorLanguage.Provider>
   );
 }
 
@@ -44,13 +71,15 @@ export function AdminFieldLabel({
   children,
   required,
   className,
+  htmlFor,
 }: {
   children: React.ReactNode;
   required?: boolean;
   className?: string;
+  htmlFor?: string;
 }) {
   return (
-    <FieldLabel required={required} className={cn("mb-2 block", className)}>
+    <FieldLabel required={required} htmlFor={htmlFor} className={cn("mb-2 block", className)}>
       {children}
     </FieldLabel>
   );
@@ -179,6 +208,7 @@ export function AdminDropdown({
         onOpenChange={setOpen}
         anchorRef={triggerRef}
         minWidth={180}
+        className="admin-scrollbar"
       >
         <ul className="flex flex-col gap-0.5">
           {options.map((opt) => (
@@ -286,11 +316,15 @@ export function ImageUpload({
   onChange,
   label = "Upload Image",
   resetKey,
+  portraitPreview = false,
+  previewClassName,
 }: {
   value: string;
   onChange: (url: string) => void;
   label?: string;
   resetKey?: number;
+  portraitPreview?: boolean;
+  previewClassName?: string;
   light?: boolean;
 }) {
   const [uploading, setUploading] = useState(false);
@@ -299,10 +333,12 @@ export function ImageUpload({
     setPreview(value);
   }, [resetKey, value]);
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const emptyButtonRef = React.useRef<HTMLButtonElement>(null);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = "";
 
     setUploading(true);
     try {
@@ -330,8 +366,14 @@ export function ImageUpload({
     }
   };
 
+  const removeImage = () => {
+    setPreview("");
+    onChange("");
+    requestAnimationFrame(() => emptyButtonRef.current?.focus());
+  };
+
   return (
-    <div className="mb-3">
+    <div className="relative mb-3">
       <input
         ref={inputRef}
         type="file"
@@ -341,31 +383,31 @@ export function ImageUpload({
       />
 
       {preview ? (
-        <div className="relative w-full h-32 rounded-2xl overflow-hidden border border-border bg-field-bg group">
+        <div className={cn("group/upload relative overflow-hidden rounded-2xl border border-border bg-field-bg", portraitPreview ? "w-full max-w-40 aspect-[2/3]" : "w-full h-32", previewClassName)}>
           <img
             src={getSafeImageUrl(preview)}
-            alt="preview"
+            alt={`Pratinjau ${label}`}
             loading="lazy"
             decoding="async"
-            className="w-full h-full object-cover"
+            className={`w-full h-full ${portraitPreview ? "object-contain" : "object-cover"}`}
           />
-          <div className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+          <div className="absolute inset-0 flex flex-wrap content-center items-center justify-center gap-2 bg-black/55 p-1.5 opacity-100 transition-opacity pointer-fine:opacity-0 group-hover/upload:opacity-100 group-focus-within/upload:opacity-100">
             <Button
               type="button"
               size="sm"
+              aria-label={`Ganti gambar untuk ${label}`}
               onClick={() => inputRef.current?.click()}
               loading={uploading}
             >
-              {uploading ? "Uploading..." : "Ganti Gambar"}
+              {uploading ? "Mengunggah…" : "Ganti"}
             </Button>
             <Button
               type="button"
               size="sm"
               variant="destructive"
-              onClick={() => {
-                setPreview("");
-                onChange("");
-              }}
+              aria-label={`Hapus gambar dari ${label}`}
+              disabled={uploading}
+              onClick={removeImage}
             >
               Hapus
             </Button>
@@ -373,13 +415,14 @@ export function ImageUpload({
         </div>
       ) : (
         <button
+          ref={emptyButtonRef}
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={uploading}
-          className="w-full h-32 rounded-2xl border-2 border-dashed border-border hover:border-primary/50 hover:bg-primary/5 bg-field-bg transition-all flex flex-col items-center justify-center gap-1.5 text-muted-foreground hover:text-primary disabled:opacity-50 cursor-pointer"
+          className={cn("w-full h-32 rounded-2xl border-2 border-dashed border-border hover:border-primary/50 hover:bg-primary/5 bg-field-bg transition-colors flex flex-col items-center justify-center gap-1.5 px-2 text-center text-muted-foreground hover:text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 cursor-pointer", previewClassName)}
         >
           {uploading ? (
-            <span className="text-xs font-semibold">Uploading...</span>
+            <span className="text-xs font-semibold">Mengunggah…</span>
           ) : (
             <>
               <span className="text-xs font-semibold">{label}</span>

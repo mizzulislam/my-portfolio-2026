@@ -39,16 +39,26 @@ export function useMessages() {
   const handleOpenMessage = async (msg: Message) => {
     setSelectedMessage(msg);
     if (!msg.is_read) {
-      await messagesApi.markAsRead(msg.id);
-      setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, is_read: true } : m)));
+      try {
+        await messagesApi.markAsRead(msg.id);
+        setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, is_read: true } : m)));
+      } catch {
+        toast.error("Gagal menandai pesan sebagai dibaca.");
+      }
     }
   };
 
   const handleDeleteSelected = async () => {
     if (selectedIds.length === 0) return;
-    await supabase.from("messages").delete().in("id", selectedIds);
-    setMessages((prev) => prev.filter((m) => !selectedIds.includes(m.id!)));
-    setSelectedIds([]);
+    const { data, error } = await supabase.from("messages").delete().in("id", selectedIds).select("id");
+    if (error) {
+      toast.error("Gagal menghapus pesan.");
+      return;
+    }
+    const changed = new Set(data.map((row) => row.id));
+    setMessages((prev) => prev.filter((m) => !changed.has(m.id)));
+    setSelectedIds((prev) => prev.filter((id) => !changed.has(id)));
+    if (changed.size < selectedIds.length) toast.error("Sebagian pesan tidak dapat dihapus.");
   };
 
   const selectedMessages = messages.filter((m) => selectedIds.includes(m.id!));
@@ -57,11 +67,17 @@ export function useMessages() {
   const handleToggleMarkSelected = async () => {
     if (selectedIds.length === 0) return;
     const markAsRead = selectedHasUnread;
-    await supabase.from("messages").update({ is_read: markAsRead }).in("id", selectedIds);
+    const { data, error } = await supabase.from("messages").update({ is_read: markAsRead }).in("id", selectedIds).select("id");
+    if (error) {
+      toast.error("Gagal memperbarui status pesan.");
+      return;
+    }
+    const changed = new Set(data.map((row) => row.id));
     setMessages((prev) =>
-      prev.map((m) => (selectedIds.includes(m.id!) ? { ...m, is_read: markAsRead } : m))
+      prev.map((m) => (changed.has(m.id) ? { ...m, is_read: markAsRead } : m))
     );
-    setSelectedIds([]);
+    setSelectedIds((prev) => prev.filter((id) => !changed.has(id)));
+    if (changed.size < selectedIds.length) toast.error("Status sebagian pesan tidak dapat diperbarui.");
   };
 
   const toggleSelect = (id: string, e: React.MouseEvent) => {

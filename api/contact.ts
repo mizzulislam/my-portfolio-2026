@@ -1,9 +1,11 @@
-import type { VercelRequest, VercelResponse } from "@vercel/node";
 import nodemailer from "nodemailer";
 import { z } from "zod";
-import { applyCors, contactSchema, escapeHtml } from "./_security";
+import { applyCors, contactSchema, escapeHtml, type ApiRequest, type ApiResponse } from "./_security";
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+export default async function handler(
+  req: ApiRequest,
+  res: ApiResponse,
+) {
   if (!applyCors(req, res)) return;
 
   if (req.method !== "POST") {
@@ -27,6 +29,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       host: process.env.SMTP_HOST || "smtp.gmail.com",
       port: parseInt(process.env.SMTP_PORT || "587", 10),
       secure: process.env.SMTP_SECURE === "true",
+      disableFileAccess: true,
+      disableUrlAccess: true,
       auth: {
         user: process.env.SMTP_USER,
         pass: process.env.SMTP_PASS,

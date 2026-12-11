@@ -1,15 +1,11 @@
-import React, { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   Trash2,
-  Check,
-  ChevronDown,
   MailOpen,
   Mail,
   ChevronLeft,
-  ListFilter,
-  Search,
 } from "lucide-react";
+import { AdminListFilter, AdminListSearch } from "../../AdminListControls";
 import { AdminCheckbox } from "../../AdminSharedUI";
 import { Tooltip } from "@/src/components/ui/Tooltip";
 
@@ -48,8 +44,6 @@ export default function MessageToolbar({
   totalPages,
   MESSAGES_PER_PAGE,
 }: MessageToolbarProps) {
-  const [isFilterOpen, setIsFilterOpen] = useState(false);
-
   return (
     <div className="relative z-30 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between border-b border-border/70 bg-muted/20 px-5 py-3.5 rounded-t-2xl">
       {/* Left: Checkbox + bulk actions */}
@@ -100,73 +94,18 @@ export default function MessageToolbar({
 
       {/* Right: Search + Filter + Compact Range/Arrows */}
       <div className="flex items-center gap-2 flex-wrap justify-end">
-        <div className="relative">
-          <Search className="size-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-          <input
-            type="text"
-            placeholder="Search messages..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="h-9 bg-background border border-border rounded-xl pl-8 pr-3 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition-all w-44 sm:w-52"
-          />
-        </div>
-
-        <div className="relative z-40">
-          <button
-            type="button"
-            onClick={() => setIsFilterOpen(!isFilterOpen)}
-            className={`h-9 flex items-center gap-1.5 px-3 rounded-xl border text-[11px] font-semibold uppercase tracking-wider transition-all cursor-pointer ${
-              filterStatus !== "all"
-                ? "bg-primary/10 border-primary/35 text-primary"
-                : "bg-background border-border text-muted-foreground hover:text-foreground hover:bg-muted/50"
-            }`}
-          >
-            <ListFilter size={13} />
-            <span>
-              {filterStatus === "all" ? "All" : filterStatus === "unread" ? "Unread" : "Read"}
-            </span>
-            <ChevronDown
-              size={12}
-              className={`transition-transform ${isFilterOpen ? "rotate-180" : ""}`}
-            />
-          </button>
-
-          <AnimatePresence>
-            {isFilterOpen && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95, y: 6 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: 6 }}
-                className="absolute right-0 mt-2 w-40 bg-popover border border-border rounded-xl shadow-xl overflow-hidden py-1 z-50"
-              >
-                {(["all", "unread", "read"] as const).map((opt) => (
-                  <button
-                    key={opt}
-                    type="button"
-                    onClick={() => {
-                      setFilterStatus(opt);
-                      setIsFilterOpen(false);
-                    }}
-                    className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between transition-all cursor-pointer ${
-                      filterStatus === opt
-                        ? "text-primary bg-primary/10 font-bold"
-                        : "text-foreground hover:bg-muted/60 font-medium"
-                    }`}
-                  >
-                    <span>
-                      {opt === "all"
-                        ? "All Messages"
-                        : opt === "unread"
-                          ? "Unread Only"
-                          : "Read Only"}
-                    </span>
-                    {filterStatus === opt && <Check size={12} />}
-                  </button>
-                ))}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+        <AdminListSearch label="Search messages" placeholder="Search messages…" value={searchQuery} onChange={setSearchQuery} className="sm:min-w-40" />
+        <AdminListFilter
+          label="Filter messages"
+          heading="Status pesan"
+          options={[
+            { value: "all", label: "Semua pesan" },
+            { value: "unread", label: "Belum dibaca" },
+            { value: "read", label: "Sudah dibaca" },
+          ]}
+          value={filterStatus}
+          onChange={(next) => setFilterStatus(next === "read" || next === "unread" ? next : "all")}
+        />
 
         <span className="text-[11px] text-muted-foreground font-mono px-1.5 whitespace-nowrap hidden sm:inline-block tabular-nums">
           {totalFiltered === 0

@@ -1,22 +1,21 @@
+import { AdminDraftActions, translateDraftFields } from "../AdminDraftActions";
+import { AdminDraftPreview } from "../AdminDraftPreview";
+import { BilingualInput } from "../AdminBilingualInput";
+import { Button } from "@/src/components/ui/button";
+import { Field, FieldLabel } from "@/src/components/ui/field";
 import React, { useEffect, useState } from "react";
 import {
   BookOpen,
   Edit2,
   Trash2,
   Save,
-  X,
-  ArrowUp,
-  ArrowDown,
   Award,
   MapPin,
-  GraduationCap,
 } from "lucide-react";
 import {
   AdminCard,
-  AdminFieldLabel,
   AdminInput,
   AdminBtn,
-  AdminTextArea,
   ImageUpload,
   AdminConfirmModal,
   AdminEmptyState,
@@ -29,35 +28,18 @@ import {
 import { siteSettingsApi } from "@/src/lib/api/siteSettings";
 import { getSafeImageUrl } from "@/src/lib/imageHelper";
 import { toast } from "sonner";
-
-const PRESET_BOOKS = [
-  {
-    label: "Rapor MIN 1",
-    url: "/assets/creative-ledger/education/min1-rapor.webp?v=2",
-    style: "book" as const,
-  },
-  {
-    label: "Rapor MTsN 1",
-    url: "/assets/creative-ledger/education/mtsn1-rapor.webp?v=2",
-    style: "book" as const,
-  },
-  {
-    label: "Rapor MAN 3",
-    url: "/assets/creative-ledger/education/man3-rapor.webp?v=2",
-    style: "book" as const,
-  },
-  {
-    label: "Ijazah UIN",
-    url: "/assets/creative-ledger/education/uin-ijazah.webp?v=2",
-    style: "diploma" as const,
-  },
-];
+import { localizedEducationPeriod, newestEducationFirst } from "@/src/features/education/educationPeriod";
+import { AdminListSearch, matchesListSearch } from "../AdminListControls";
+import { EducationPeriodField } from "./EducationPeriodField";
+import { EducationDeskPreviewScene } from "./EducationDeskPreviewScene";
 
 interface FormState {
   levelId: string;
   levelEn: string;
   institution: string;
+  institutionEn: string;
   location: string;
+  locationEn: string;
   period: string;
   majorId: string;
   majorEn: string;
@@ -66,7 +48,6 @@ interface FormState {
   focusEn: string;
   logo: string;
   image: string;
-  bookStyle: "book" | "diploma";
   detailsId: string;
   detailsEn: string;
   coursesId: string;
@@ -77,7 +58,9 @@ const EMPTY_FORM: FormState = {
   levelId: "",
   levelEn: "",
   institution: "",
+  institutionEn: "",
   location: "",
+  locationEn: "",
   period: "",
   majorId: "",
   majorEn: "",
@@ -85,8 +68,7 @@ const EMPTY_FORM: FormState = {
   focusId: "",
   focusEn: "",
   logo: "",
-  image: PRESET_BOOKS[0].url,
-  bookStyle: "book",
+  image: "",
   detailsId: "",
   detailsEn: "",
   coursesId: "",
@@ -102,6 +84,7 @@ const parseLines = (raw: string): string[] =>
 export default function EducationDeskManager() {
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [items, setItems] = useState<EducationDeskEntry[]>(DEFAULT_EDUCATION_DESK);
+  const [searchQuery, setSearchQuery] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
@@ -119,7 +102,7 @@ export default function EducationDeskManager() {
       const s = await siteSettingsApi.get();
       setSettings(s);
       const list = s.landing_content.education_desk;
-      setItems(list && list.length > 0 ? list : DEFAULT_EDUCATION_DESK);
+      setItems(list ?? DEFAULT_EDUCATION_DESK);
     } catch {
       toast.error("Gagal memuat data Pendidikan Saya.");
     } finally {
@@ -163,7 +146,9 @@ export default function EducationDeskManager() {
       levelId: entry.level.id,
       levelEn: entry.level.en,
       institution: entry.institution,
+      institutionEn: entry.institutionEn ?? "",
       location: entry.location,
+      locationEn: entry.locationEn ?? "",
       period: entry.period,
       majorId: entry.major?.id ?? "",
       majorEn: entry.major?.en ?? "",
@@ -172,7 +157,6 @@ export default function EducationDeskManager() {
       focusEn: entry.focus.en,
       logo: entry.logo ?? "",
       image: entry.image,
-      bookStyle: entry.bookStyle ?? "book",
       detailsId: entry.details.id.join("\n"),
       detailsEn: entry.details.en.join("\n"),
       coursesId: entry.courses.id.join("\n"),
@@ -181,9 +165,15 @@ export default function EducationDeskManager() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  const period = form.period;
+  const bookStyle = items.find((item) => item.id === editId)?.bookStyle ?? "book";
   const handleSave = async () => {
-    if (!form.institution.trim() || !form.levelId.trim() || !form.period.trim()) {
+    if (!form.institution.trim() || !form.levelId.trim() || !period.trim()) {
       toast.error("Jenjang Pendidikan, Nama Instansi, dan Periode wajib diisi!");
+      return;
+    }
+    if (!form.image.trim()) {
+      toast.error("Unggah gambar buku atau ijazah terlebih dahulu.");
       return;
     }
 
@@ -196,24 +186,26 @@ export default function EducationDeskManager() {
 
     const entry: EducationDeskEntry = {
       id: editId ?? `edu-desk-${Date.now()}`,
-      image: form.image.trim() || PRESET_BOOKS[0].url,
-      bookStyle: form.bookStyle,
+      image: form.image.trim(),
+      bookStyle,
       logo: form.logo.trim() || undefined,
       level: {
         id: form.levelId.trim(),
         en: form.levelEn.trim() || form.levelId.trim(),
       },
       institution: form.institution.trim(),
+      institutionEn: form.institutionEn.trim(),
       location: form.location.trim(),
-      period: form.period.trim(),
+      locationEn: form.locationEn.trim(),
+      period: period.trim(),
       drawerSub: {
         id: majorId || form.location.trim(),
-        en: majorEn || form.location.trim(),
+        en: majorEn || form.locationEn.trim() || form.location.trim(),
       },
       ...(majorId ? { major: { id: majorId, en: majorEn } } : {}),
       focus: {
         id: form.focusId.trim() || form.institution.trim(),
-        en: form.focusEn.trim() || form.focusId.trim() || form.institution.trim(),
+        en: form.focusEn.trim() || form.focusId.trim() || form.institutionEn.trim() || form.institution.trim(),
       },
       ...(form.badge.trim() ? { badge: form.badge.trim() } : {}),
       details: {
@@ -257,323 +249,237 @@ export default function EducationDeskManager() {
     });
   };
 
-  const handleMove = async (index: number, delta: -1 | 1) => {
-    const target = index + delta;
-    if (target < 0 || target >= items.length) return;
-    const nextList = [...items];
-    [nextList[index], nextList[target]] = [nextList[target], nextList[index]];
-    await persistList(nextList, "Urutan jenjang pendidikan diperbarui.");
-  };
+  const query = searchQuery.trim().toLocaleLowerCase();
+  const visibleItems = newestEducationFirst(items.filter((item) => !query || matchesListSearch(
+    query, item.institution, item.institutionEn, item.level.id, item.level.en, item.location, item.locationEn, item.major?.id, item.major?.en, item.period,
+  )));
 
   return (
     <div className="flex flex-col gap-6">
       {/* Form Tambah / Edit Jenjang Section 3 */}
       <AdminCard
-        title={editId ? "Edit Pendidikan Saya (Section 3)" : "Tambah Pendidikan Saya (Section 3)"}
-        description="Kelola jenjang pendidikan, buku/ijazah di meja, isi laci, dan dokumen lengkap pada modal."
-        icon={BookOpen}
-      >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
-          <div>
-            <AdminFieldLabel required>Jenjang Pendidikan (ID)</AdminFieldLabel>
-            <AdminInput
-              placeholder="Contoh: Sarjana (S1), Pendidikan Dasar..."
-              value={form.levelId}
-              onChange={(e) => setForm({ ...form, levelId: e.target.value })}
-            />
-          </div>
-
-          <div>
-            <AdminFieldLabel>Jenjang Pendidikan (EN)</AdminFieldLabel>
-            <AdminInput
-              placeholder="Contoh: Bachelor's Degree, Elementary School..."
-              value={form.levelEn}
-              onChange={(e) => setForm({ ...form, levelEn: e.target.value })}
-            />
-          </div>
-
-          <div>
-            <AdminFieldLabel required>Nama Instansi</AdminFieldLabel>
-            <AdminInput
-              placeholder="Contoh: UIN Sunan Kalijaga Yogyakarta"
-              value={form.institution}
-              onChange={(e) => setForm({ ...form, institution: e.target.value })}
-            />
-          </div>
-
-          <div>
-            <AdminFieldLabel required>Periode Pendidikan</AdminFieldLabel>
-            <AdminInput
-              placeholder="Contoh: Agu 2021 – Jun 2025"
-              value={form.period}
-              onChange={(e) => setForm({ ...form, period: e.target.value })}
-            />
-          </div>
-
-          <div>
-            <AdminFieldLabel>Lokasi Instansi</AdminFieldLabel>
-            <AdminInput
-              placeholder="Contoh: Sleman, DI Yogyakarta"
-              value={form.location}
-              onChange={(e) => setForm({ ...form, location: e.target.value })}
-            />
-          </div>
-
-          <div>
-            <AdminFieldLabel>Nilai Akhir / IPK (Opsional)</AdminFieldLabel>
-            <AdminInput
-              placeholder="Contoh: 3.74 / 4.00 atau 85.43 / 100"
-              value={form.badge}
-              onChange={(e) => setForm({ ...form, badge: e.target.value })}
-            />
-          </div>
-
-          <div>
-            <AdminFieldLabel>Jurusan / Program Studi (Opsional - ID)</AdminFieldLabel>
-            <AdminInput
-              placeholder="Kosongkan untuk SD/SMP; isi untuk SMA/Kuliah"
-              value={form.majorId}
-              onChange={(e) => setForm({ ...form, majorId: e.target.value })}
-            />
-          </div>
-
-          <div>
-            <AdminFieldLabel>Jurusan / Program Studi (Opsional - EN)</AdminFieldLabel>
-            <AdminInput
-              placeholder="Opsional (otomatis ikut ID jika kosong)"
-              value={form.majorEn}
-              onChange={(e) => setForm({ ...form, majorEn: e.target.value })}
-            />
-          </div>
-
-          <div>
-            <AdminFieldLabel>Fokus / Keterangan Singkat (ID)</AdminFieldLabel>
-            <AdminInput
-              placeholder="Contoh: Sarjana Akuntansi Syariah (Lulusan Terbaik & Tercepat)"
-              value={form.focusId}
-              onChange={(e) => setForm({ ...form, focusId: e.target.value })}
-            />
-          </div>
-
-          <div>
-            <AdminFieldLabel>Fokus / Keterangan Singkat (EN)</AdminFieldLabel>
-            <AdminInput
-              placeholder="Opsional (otomatis ikut ID jika kosong)"
-              value={form.focusEn}
-              onChange={(e) => setForm({ ...form, focusEn: e.target.value })}
-            />
-          </div>
-
-          <div>
-            <AdminFieldLabel>Ringkasan & Pencapaian (ID, 1 per baris)</AdminFieldLabel>
-            <AdminTextArea
-              rows={4}
-              placeholder="Tulis poin pencapaian, satu poin per baris..."
-              value={form.detailsId}
-              onChange={(e) => setForm({ ...form, detailsId: e.target.value })}
-            />
-          </div>
-
-          <div>
-            <AdminFieldLabel>Ringkasan & Pencapaian (EN, 1 per baris)</AdminFieldLabel>
-            <AdminTextArea
-              rows={4}
-              placeholder="Opsional (otomatis ikut ID jika kosong)..."
-              value={form.detailsEn}
-              onChange={(e) => setForm({ ...form, detailsEn: e.target.value })}
-            />
-          </div>
-
-          <div>
-            <AdminFieldLabel>Mata Kuliah / Pelajaran Utama (ID, 1 per baris)</AdminFieldLabel>
-            <AdminTextArea
-              rows={4}
-              placeholder="Akuntansi Perpajakan&#10;Perpajakan&#10;Pengauditan"
-              value={form.coursesId}
-              onChange={(e) => setForm({ ...form, coursesId: e.target.value })}
-            />
-          </div>
-
-          <div>
-            <AdminFieldLabel>Mata Kuliah / Pelajaran Utama (EN, 1 per baris)</AdminFieldLabel>
-            <AdminTextArea
-              rows={4}
-              placeholder="Opsional (otomatis ikut ID jika kosong)..."
-              value={form.coursesEn}
-              onChange={(e) => setForm({ ...form, coursesEn: e.target.value })}
-            />
-          </div>
-
-          <div>
-            <AdminFieldLabel>Logo Instansi</AdminFieldLabel>
-            <ImageUpload
-              value={form.logo}
-              onChange={(url) => setForm({ ...form, logo: url })}
-              label="Unggah Logo Instansi"
-            />
-          </div>
-
-          <div className="space-y-2.5">
-            <AdminFieldLabel>Aset Buku / Ijazah di Meja</AdminFieldLabel>
-            <div className="flex flex-wrap gap-1.5">
-              {PRESET_BOOKS.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() =>
-                    setForm({
-                      ...form,
-                      image: preset.url,
-                      bookStyle: preset.style,
-                    })
-                  }
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                    form.image === preset.url
-                      ? "bg-blue-600 text-white border-blue-500"
-                      : "bg-[#0d1425] text-slate-300 border-white/10 hover:border-blue-500/40"
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              ))}
+        title="Section 3 — Pendidikan Formal"
+        compactHeader
+        bilingual
+        actions={<AdminDraftActions
+            onTranslate={translateDraftFields(form, setForm, [["levelId", "levelEn"], ["institution", "institutionEn"], ["location", "locationEn"], ["majorId", "majorEn"], ["focusId", "focusEn"], ["detailsId", "detailsEn"], ["coursesId", "coursesEn"]])}
+            onReset={resetForm}
+            disabled={isSaving}
+          />}
+        preview={
+          <AdminDraftPreview bilingual fill controls={
+            <div className="grid gap-3 sm:grid-cols-2 [&>div]:mb-0">
+              <ImageUpload
+                value={form.image}
+                onChange={(url) => setForm((current) => ({ ...current, image: url }))}
+                label="Unggah Buku / Ijazah"
+                previewClassName="h-[3.875rem]"
+              />
+              <ImageUpload
+                value={form.logo}
+                onChange={(url) => setForm((current) => ({ ...current, logo: url }))}
+                label="Unggah Logo Instansi"
+                previewClassName="h-[3.875rem]"
+              />
             </div>
-            <ImageUpload
-              value={form.image}
-              onChange={(url) => setForm({ ...form, image: url })}
-              label="Atau Unggah Aset Buku/Ijazah Baru"
-            />
-            <div className="flex items-center gap-2 pt-1">
-              <span className="text-xs text-slate-400">Ukuran di Meja:</span>
-              {(["book", "diploma"] as const).map((style) => (
-                <button
-                  key={style}
-                  type="button"
-                  onClick={() => setForm({ ...form, bookStyle: style })}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium border cursor-pointer ${
-                    form.bookStyle === style
-                      ? "bg-blue-600/20 text-blue-400 border-blue-500/50"
-                      : "bg-[#0d1425] text-slate-400 border-white/10"
-                  }`}
-                >
-                  {style === "book" ? "Buku Rapor (Standar)" : "Ijazah (Lebar)"}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-white/10">
-          {editId && (
-            <AdminBtn variant="secondary" onClick={resetForm} disabled={isSaving}>
-              <X className="w-4 h-4" />
-              Batal Edit
-            </AdminBtn>
-          )}
+          }>
+            {(lang) => {
+              const institution = (lang === "en" && form.institutionEn.trim()) || form.institution.trim();
+              const location = (lang === "en" && form.locationEn.trim()) || form.location.trim();
+              const level = (lang === "en" && form.levelEn.trim()) || form.levelId.trim();
+              const major = (lang === "en" && form.majorEn.trim()) || form.majorId.trim();
+              const details = [localizedEducationPeriod(period, lang), major, location, form.badge.trim()].filter(Boolean);
+              const hasDetails = institution || level || form.logo || details.length > 0;
+              return (
+                <>
+                  <EducationDeskPreviewScene image={getSafeImageUrl(form.image)} institution={institution} language={lang} bookStyle={bookStyle} />
+                  {hasDetails && (
+                    <div className="flex min-w-0 items-center gap-3 border-t border-border p-3">
+                      {form.logo && <img src={getSafeImageUrl(form.logo)} alt="Logo instansi" className="size-9 shrink-0 rounded-md bg-background object-contain p-0.5" />}
+                      <div className="min-w-0 space-y-1 break-words">
+                        {level && <p className="text-xs font-medium text-primary">{level}</p>}
+                        {institution && <h5 className="text-base font-semibold">{institution}</h5>}
+                        {details.length > 0 && <p className="text-xs text-muted-foreground">{details.join(" · ")}</p>}
+                      </div>
+                    </div>
+                  )}
+                </>
+              );
+            }}
+          </AdminDraftPreview>
+        }
+        footer={<>
           <AdminBtn variant="primary" onClick={handleSave} disabled={isSaving}>
             <Save className="w-4 h-4" />
             {editId ? "Simpan Perubahan Pendidikan" : "Simpan Pendidikan Saya"}
           </AdminBtn>
+        </>}
+      >
+        {editId && <p role="status" className="sr-only">Sedang mengedit jenjang pendidikan</p>}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <BilingualInput
+            id="education-level"
+            label="Jenjang Pendidikan"
+            required
+            value={{ id: form.levelId, en: form.levelEn }}
+            onChange={({ id, en }) => setForm({ ...form, levelId: id, levelEn: en })}
+            placeholder={{ id: "Contoh: Sarjana (S1)", en: "Example: Bachelor's degree" }}
+          />
+
+          <BilingualInput
+            id="education-institution"
+            label="Nama Instansi"
+            required
+            value={{ id: form.institution, en: form.institutionEn }}
+            onChange={({ id, en }) => setForm({ ...form, institution: id, institutionEn: en })}
+            placeholder={{ id: "Contoh: UIN Sunan Kalijaga", en: "Mengikuti ID jika kosong" }}
+          />
+
+          <BilingualInput
+            id="education-location"
+            label="Lokasi Instansi"
+            value={{ id: form.location, en: form.locationEn }}
+            onChange={({ id, en }) => setForm({ ...form, location: id, locationEn: en })}
+            placeholder={{ id: "Contoh: Sleman, DI Yogyakarta", en: "Mengikuti ID jika kosong" }}
+          />
+
+          <EducationPeriodField value={period} onChange={(value) => setForm({ ...form, period: value })} />
+
+          <Field>
+            <FieldLabel htmlFor="education-grade">Nilai Akhir / IPK (Opsional)</FieldLabel>
+            <AdminInput
+              id="education-grade"
+              placeholder="Contoh: 3.74 / 4.00 atau 85.43 / 100"
+              value={form.badge}
+              onChange={(e) => setForm({ ...form, badge: e.target.value })}
+            />
+          </Field>
+
+          <BilingualInput
+            id="education-major"
+            label="Jurusan / Program Studi (Opsional)"
+            value={{ id: form.majorId, en: form.majorEn }}
+            onChange={({ id, en }) => setForm({ ...form, majorId: id, majorEn: en })}
+            placeholder={{ id: "Kosongkan untuk SD/SMP", en: "Mengikuti ID jika kosong" }}
+          />
+
+          <BilingualInput
+            id="education-focus"
+            className="sm:col-span-2"
+            label="Fokus / Keterangan Singkat"
+            value={{ id: form.focusId, en: form.focusEn }}
+            onChange={({ id, en }) => setForm({ ...form, focusId: id, focusEn: en })}
+            placeholder={{ id: "Contoh: Lulusan Terbaik", en: "Mengikuti ID jika kosong" }}
+          />
+
+        </div>
+
+        <div className="mt-4 grid gap-4">
+          <BilingualInput
+            id="education-details"
+            label="Ringkasan & Pencapaian (satu poin per baris)"
+            value={{ id: form.detailsId, en: form.detailsEn }}
+            onChange={({ id, en }) => setForm({ ...form, detailsId: id, detailsEn: en })}
+            placeholder={{ id: "Tulis poin pencapaian", en: "Mengikuti ID jika kosong" }}
+            multiline
+            rows={4}
+          />
+
+          <BilingualInput
+            id="education-courses"
+            label="Mata Kuliah / Pelajaran Utama (satu per baris)"
+            value={{ id: form.coursesId, en: form.coursesEn }}
+            onChange={({ id, en }) => setForm({ ...form, coursesId: id, coursesEn: en })}
+            placeholder={{ id: "Akuntansi Perpajakan\nPerpajakan\nPengauditan", en: "Mengikuti ID jika kosong" }}
+            multiline
+            rows={4}
+          />
         </div>
       </AdminCard>
 
       {/* Daftar Jenjang Pendidikan Section 3 */}
       <AdminCard
-        title={`Daftar Pendidikan Saya (${items.length})`}
-        description="Urutan dari atas ke bawah menentukan urutan buku saat pengunjung menekan tombol Sebelumnya / Selanjutnya."
-        icon={GraduationCap}
+        title={`Daftar Pendidikan Formal (${visibleItems.length})`}
+        compactHeader
+        actions={<AdminListSearch label="Cari pendidikan formal" placeholder="Cari instansi, jenjang, atau jurusan…" value={searchQuery} onChange={setSearchQuery} className="sm:w-64 sm:flex-none" />}
       >
+        {items.length > 1 && (
+          <p className="mb-4 text-xs text-muted-foreground">
+            Diurutkan dari periode selesai terbaru ke terlama.
+          </p>
+        )}
         {isLoading ? (
-          <div className="py-10 text-center text-sm text-slate-400">
+          <div className="py-10 text-center text-sm text-muted-foreground">
             Memuat data Pendidikan Saya...
           </div>
-        ) : items.length === 0 ? (
+        ) : visibleItems.length === 0 ? (
           <AdminEmptyState
             icon={BookOpen}
-            title="Belum ada jenjang pendidikan"
-            description="Tambahkan jenjang pendidikan pertama menggunakan form di atas."
+            title={items.length ? "Pendidikan tidak ditemukan" : "Belum ada jenjang pendidikan"}
+            description={items.length ? "Coba kata kunci lain." : "Tambahkan jenjang pendidikan melalui formulir di atas."}
           />
         ) : (
-          <div className="space-y-3">
-            {items.map((item, idx) => (
-              <div
+          <ol className="space-y-2.5">
+            {visibleItems.map((item) => (
+              <li
                 key={item.id}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl bg-[#0d1425]/80 border border-white/10 hover:border-blue-500/30 transition-colors"
+                className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 rounded-xl border p-3 transition-colors sm:px-4 lg:grid-cols-[minmax(0,1fr)_minmax(11rem,14rem)_auto] lg:gap-x-5 ${
+                  editId === item.id ? "border-primary/50 bg-primary/5" : "border-border bg-muted/20 hover:border-primary/25 hover:bg-muted/40"
+                }`}
               >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="size-14 rounded-lg bg-[#050914] border border-white/10 p-1.5 shrink-0 flex items-center justify-center overflow-hidden">
+                <div className="col-span-2 flex min-w-0 items-center gap-3 sm:gap-4 lg:col-span-1 lg:self-start">
+                  <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg border border-border bg-background p-1.5 sm:size-14">
                     <img
                       src={getSafeImageUrl(item.image)}
-                      alt={item.institution}
+                      alt=""
                       className="w-full h-full object-contain"
                     />
                   </div>
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-blue-400">
-                        {item.level.id}
-                      </span>
-                      <span className="text-xs text-slate-400">• {item.period}</span>
-                      {item.badge && (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400">
-                          <Award className="w-3 h-3" />
-                          {item.badge}
-                        </span>
-                      )}
-                    </div>
-                    <h4 className="text-sm sm:text-base font-bold text-white truncate">
+                  <div className="min-w-0 space-y-1">
+                    <div className="break-words text-[11px] font-semibold uppercase leading-4 tracking-wide text-primary lg:truncate" title={item.level.id}>{item.level.id}</div>
+                    <h4 className="break-words text-sm font-semibold leading-snug text-foreground sm:text-base lg:truncate" title={item.institution}>
                       {item.institution}
                     </h4>
-                    <div className="flex items-center gap-3 text-xs text-slate-400 flex-wrap">
+                    <div className="flex flex-wrap items-center gap-3 text-xs leading-4 text-muted-foreground">
                       {item.major?.id && <span>{item.major.id}</span>}
                       {item.location && (
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin className="w-3 h-3 text-blue-400" />
-                          {item.location}
+                        <span className="inline-flex min-w-0 items-center gap-1">
+                          <MapPin aria-hidden="true" className="size-3 shrink-0 text-primary" />
+                          <span className="break-words">{item.location}</span>
                         </span>
                       )}
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
-                  <button
-                    type="button"
-                    disabled={idx === 0 || isSaving}
-                    onClick={() => handleMove(idx, -1)}
-                    title="Geser ke atas"
-                    className="p-2 rounded-lg bg-white/5 text-slate-300 hover:bg-white/10 disabled:opacity-30 cursor-pointer"
-                  >
-                    <ArrowUp className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={idx === items.length - 1 || isSaving}
-                    onClick={() => handleMove(idx, 1)}
-                    title="Geser ke bawah"
-                    className="p-2 rounded-lg bg-white/5 text-slate-300 hover:bg-white/10 disabled:opacity-30 cursor-pointer"
-                  >
-                    <ArrowDown className="w-4 h-4" />
-                  </button>
-                  <button
+                <div className="relative min-w-0 space-y-1 lg:self-start lg:pl-5 lg:pt-5 lg:before:absolute lg:before:top-3 lg:before:left-0 lg:before:h-10 lg:before:w-px lg:before:bg-border">
+                  <div className="text-sm font-semibold leading-snug tabular-nums text-emerald-700 sm:text-base lg:min-h-[1.375rem] dark:text-emerald-400">
+                    {item.badge && <span className="flex items-center gap-1.5"><Award aria-hidden="true" className="size-4 shrink-0" /> <span className="break-words">{item.badge}</span></span>}
+                  </div>
+                  <p className="break-words text-xs leading-4 tabular-nums text-muted-foreground">{item.period}</p>
+                </div>
+
+                <div role="group" aria-label={`Aksi untuk ${item.institution}`} className="flex items-center justify-end gap-1 sm:gap-1.5">
+                  <Button
                     type="button"
                     onClick={() => handleEdit(item)}
-                    title="Edit"
-                    className="p-2 rounded-lg bg-blue-500/15 text-blue-400 hover:bg-blue-500/25 cursor-pointer"
+                    title="Edit" aria-label="Edit"
+                    variant="ghost" size="table-action" className="text-primary hover:bg-primary/10 hover:text-primary"
                   >
                     <Edit2 className="w-4 h-4" />
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
                     onClick={() => handleDelete(item)}
-                    title="Hapus"
-                    className="p-2 rounded-lg bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 cursor-pointer"
+                    title="Hapus" aria-label="Hapus"
+                    variant="ghost" size="table-action" className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                   >
                     <Trash2 className="w-4 h-4" />
-                  </button>
+                  </Button>
                 </div>
-              </div>
+              </li>
             ))}
-          </div>
+          </ol>
         )}
       </AdminCard>
 

@@ -120,6 +120,7 @@ export function Tooltip({
   }, [side, offset]);
 
   const show = () => {
+    if (!label) return;
     if (timerRef.current) window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(() => {
       setOpen(true);
@@ -162,7 +163,7 @@ export function Tooltip({
       <span
         ref={triggerRef}
         className={cn("inline-flex", triggerClassName)}
-        aria-describedby={open ? id : undefined}
+        aria-describedby={open && label ? id : undefined}
         onMouseEnter={show}
         onMouseLeave={hide}
         onFocus={show}
@@ -175,7 +176,7 @@ export function Tooltip({
       {typeof document !== "undefined" &&
         createPortal(
           <AnimatePresence>
-            {open && (
+            {open && label && (
               <div
                 ref={tooltipRef}
                 className="pointer-events-none fixed z-[10000]"
@@ -193,7 +194,7 @@ export function Tooltip({
                   exit={{ opacity: 0, x: from.x, y: from.y, scale: 0.96 }}
                   transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                   className={cn(
-                    "relative whitespace-nowrap rounded-md px-2.5 py-1.5",
+                    "relative max-w-[calc(100vw-1rem)] whitespace-normal [overflow-wrap:anywhere] rounded-md px-2.5 py-1.5",
                     "text-[10.5px] font-medium tracking-[0.03em] leading-none",
                     "bg-foreground/95 text-background backdrop-blur-md",
                     "ring-1 ring-foreground/10",

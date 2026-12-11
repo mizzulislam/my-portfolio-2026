@@ -10,44 +10,91 @@ import {
   Image,
   LogOut,
   LayoutDashboard,
+  Monitor,
+  BookOpen,
+  BookMarked,
+  Building2,
+  Users,
   User as UserIcon,
   Sliders,
   Server,
   GraduationCap,
   PanelLeftClose,
   PanelLeftOpen,
+  ChevronDown,
   Menu,
   X,
   ExternalLink,
   Sun,
   Moon,
+  type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/src/lib/utils";
-import { supabase } from "@/src/lib/supabase";
+import { CMS_DATABASE_PING_EVENT, measureDatabaseLatency } from "@/src/lib/api/cmsMaintenance";
 import { Tooltip } from "@/src/components/ui/Tooltip";
+import * as Dialog from "@radix-ui/react-dialog";
 
-export const MENUS = [
-  { key: "overview", label: "Overview", icon: LayoutDashboard },
-  { key: "messages", label: "Messages", icon: MessageSquare },
-  { key: "projects", label: "Projects", icon: Folder },
-  { key: "certifications", label: "Certificates", icon: Award },
-  { key: "education", label: "Education", icon: GraduationCap },
-  { key: "experience", label: "Experience", icon: Briefcase },
-  { key: "skills", label: "Skills", icon: Zap },
-  { key: "about", label: "About Photos", icon: Image },
-  { key: "settings", label: "Site & Hero", icon: Sliders },
-  { key: "system", label: "System & Health", icon: Server },
-] as const;
+interface MenuEntry {
+  key: string;
+  label: string;
+  pageLabel?: string;
+  icon: LucideIcon;
+  children?: MenuEntry[];
+}
 
-const MENU_GROUPS = [
-  { id: "main", label: "Utama", keys: ["overview", "messages"] },
+const MENU_GROUPS: { id: string; entries: MenuEntry[] }[] = [
+  { id: "main", entries: [
+    { key: "overview", label: "Overview", icon: LayoutDashboard },
+    { key: "messages", label: "Messages", icon: MessageSquare },
+  ] },
   {
     id: "content",
-    label: "Konten Portofolio",
-    keys: ["projects", "certifications", "education", "experience", "skills", "about"],
+    entries: [
+      { key: "hero", label: "Hero", icon: Monitor },
+      { key: "about-me", label: "About Me", icon: UserIcon },
+      { key: "education", label: "Education", icon: GraduationCap, children: [
+        { key: "education-formal", label: "Formal", pageLabel: "Formal Education", icon: BookOpen },
+        { key: "education-nonformal", label: "Non-Formal", pageLabel: "Non-Formal Education", icon: BookMarked },
+      ] },
+      { key: "experience", label: "Experience", icon: Briefcase, children: [
+        { key: "experience-work", label: "Work Experience", icon: Building2 },
+        { key: "experience-org", label: "Organizational Experience", icon: Users },
+      ] },
+      { key: "skills", label: "Skill", icon: Zap },
+      { key: "projects", label: "Project", icon: Folder },
+      { key: "certifications", label: "Certificate", icon: Award },
+      { key: "about", label: "About Photos", icon: Image },
+    ],
   },
-  { id: "config", label: "Konfigurasi", keys: ["settings", "system"] },
+  { id: "config", entries: [
+    { key: "settings", label: "Pengaturan Situs", icon: Sliders },
+    { key: "system", label: "System & Health", icon: Server },
+  ] },
 ];
+const topLevelMenus = MENU_GROUPS.flatMap((group) => group.entries);
+
+function AccountMenu({ email, onLogout }: { email?: string; onLogout: () => void }) {
+  return (
+    <Dialog.Root modal={false}>
+      <Dialog.Trigger asChild>
+        <button type="button" aria-label="Menu profil" className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-xl border border-border bg-muted/40 text-primary hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-primary">
+          <UserIcon size={14} />
+        </button>
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Content aria-describedby={undefined} className="fixed right-3 top-14 z-[10001] w-[min(16rem,calc(100vw-1.5rem))] rounded-xl border border-border bg-popover p-2 text-popover-foreground shadow-xl">
+          <Dialog.Title className="px-2 pt-1 text-sm font-semibold">Administrator</Dialog.Title>
+          {email && <p title={email} className="truncate px-2 pb-2 text-xs text-muted-foreground">{email}</p>}
+          <Dialog.Close asChild>
+            <button type="button" onClick={onLogout} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-medium text-destructive hover:bg-destructive/10 focus-visible:outline-2 focus-visible:outline-destructive">
+              <LogOut size={15} /> Keluar Sistem
+            </button>
+          </Dialog.Close>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
 
 interface AdminLayoutProps {
   user: User;
@@ -66,7 +113,8 @@ export default function AdminLayout({
 }: AdminLayoutProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
-  const [dbLatency, setDbLatency] = useState<number | null>(null);
+  const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({});
+  const [dbLatency, setDbLatency] = useState<number | null | undefined>(undefined);
   const [isDark, setIsDark] = useState(() =>
     typeof document !== "undefined"
       ? document.documentElement.classList.contains("dark")
@@ -75,6 +123,9 @@ export default function AdminLayout({
 
   const sidebarRef = useRef<HTMLElement>(null);
   const activeBtnRef = useRef<HTMLButtonElement>(null);
+  const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const desktopToggleRef = useRef<HTMLButtonElement>(null);
+  const railOnly = isCollapsed && !isMobileOpen;
 
   const toggleTheme = () => {
     const next = !isDark;
@@ -85,25 +136,17 @@ export default function AdminLayout({
   // Measure database latency on mount & listen for refresh pings
   useEffect(() => {
     let active = true;
-    const pingDb = async () => {
-      const start = performance.now();
-      try {
-        await supabase.from("projects").select("id", { count: "exact", head: true });
-        if (active) setDbLatency(Math.round(performance.now() - start));
-      } catch {
-        if (active) setDbLatency(null);
-      }
-    };
-    void pingDb();
+    void measureDatabaseLatency().then((latency) => {
+      if (active) setDbLatency(latency);
+    });
 
     const onDbPing = (e: Event) => {
-      const ms = (e as CustomEvent<number>).detail;
-      if (typeof ms === "number") setDbLatency(ms);
+      setDbLatency((e as CustomEvent<number | null>).detail);
     };
-    window.addEventListener("cms:db-ping", onDbPing);
+    window.addEventListener(CMS_DATABASE_PING_EVENT, onDbPing);
     return () => {
       active = false;
-      window.removeEventListener("cms:db-ping", onDbPing);
+      window.removeEventListener(CMS_DATABASE_PING_EVENT, onDbPing);
     };
   }, []);
 
@@ -111,8 +154,9 @@ export default function AdminLayout({
   useEffect(() => {
     if (isCollapsed) return;
     const handleClickOutsideSidebar = (event: MouseEvent) => {
+      if (!window.matchMedia("(min-width: 768px)").matches) return;
       const target = event.target as Node;
-      if (sidebarRef.current && !sidebarRef.current.contains(target)) {
+      if (sidebarRef.current && !sidebarRef.current.contains(target) && !desktopToggleRef.current?.contains(target)) {
         setIsCollapsed(true);
       }
     };
@@ -121,12 +165,33 @@ export default function AdminLayout({
   }, [isCollapsed]);
 
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setIsMobileOpen(false);
+    if (!isMobileOpen) return;
+    activeBtnRef.current?.focus({ preventScroll: true });
+    const desktop = window.matchMedia("(min-width: 768px)");
+    const onResize = () => { if (desktop.matches) setIsMobileOpen(false); };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setIsMobileOpen(false);
+      }
+      if (event.key !== "Tab") return;
+      const buttons = [...(sidebarRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])]
+        .filter((button) => button.getClientRects().length > 0);
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+    desktop.addEventListener("change", onResize);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      desktop.removeEventListener("change", onResize);
+      window.removeEventListener("keydown", onKeyDown);
+      if (!desktop.matches) mobileMenuButtonRef.current?.focus({ preventScroll: true });
+    };
+  }, [isMobileOpen]);
 
   useEffect(() => {
     if (activeBtnRef.current) {
@@ -135,36 +200,86 @@ export default function AdminLayout({
   }, [activeMenu]);
 
   const isProjectDetail = activeMenu === "project-detail";
-  const currentMenuObj = MENUS.find(
-    (m) => m.key === activeMenu || (m.key === "projects" && isProjectDetail),
-  );
+  const menuKey = isProjectDetail ? "projects" : activeMenu;
+  const parentMenu = topLevelMenus.find((item) => item.children?.some(({ key }) => key === menuKey));
+  const currentMenu = (parentMenu?.children ?? topLevelMenus).find(({ key }) => key === menuKey);
+  const breadcrumbParent = isProjectDetail ? currentMenu : parentMenu;
+  const currentPageLabel = isProjectDetail ? "Project Detail" : currentMenu?.pageLabel ?? currentMenu?.label ?? "Overview";
+
+  const menuButton = (item: MenuEntry, nested = false) => {
+    const selected = item.key === menuKey;
+    const containsSelection = item.key === parentMenu?.key;
+    const submenuId = item.children ? `cms-submenu-${item.key}` : undefined;
+    const expanded = !railOnly && Boolean(expandedMenus[item.key]);
+    const focusTarget = nested
+      ? selected && !railOnly && Boolean(parentMenu && expandedMenus[parentMenu.key])
+      : selected || (containsSelection && !expanded);
+    const button = (
+      <button
+        ref={focusTarget ? activeBtnRef : undefined}
+        type="button"
+        aria-label={item.label}
+        aria-current={selected && !submenuId ? "page" : undefined}
+        aria-expanded={submenuId ? expanded : undefined}
+        aria-controls={submenuId}
+        onClick={() => {
+          if (railOnly) setIsCollapsed(false);
+          if (submenuId) {
+            setExpandedMenus((current) => ({ ...current, [item.key]: railOnly || !current[item.key] }));
+            return;
+          }
+          setActiveMenu(item.key);
+          setIsMobileOpen(false);
+        }}
+        className={cn(
+          "group flex h-8.5 w-full cursor-pointer items-center overflow-hidden rounded-lg px-1.5 transition-colors",
+          selected ? "bg-primary text-primary-foreground shadow-xs"
+            : containsSelection ? "bg-muted/50 text-foreground"
+              : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+        )}
+      >
+        <span className="grid size-8 shrink-0 place-items-center">
+          <item.icon size={nested ? 13 : 15} className={cn(!selected && "group-hover:text-primary")} />
+        </span>
+        {!railOnly && <span className={cn(
+          "min-w-0 flex-1 truncate pr-2 text-left text-[11.5px] font-semibold",
+        )}>{item.label}</span>}
+        {submenuId && !railOnly && <ChevronDown aria-hidden="true" size={14} className={cn("mr-1.5 shrink-0 motion-safe:transition-transform", expanded && "rotate-180")} />}
+      </button>
+    );
+    return <Tooltip label={railOnly ? item.label : null} side="right" offset={10} triggerClassName="w-full align-top">{button}</Tooltip>;
+  };
 
   const logoSrc = isDark
     ? "/assets/creative-ledger/brand/dark-mode-logo.svg"
     : "/assets/creative-ledger/brand/light-mode-logo.svg";
 
-  const dbTooltipLabel = "Database Aktif";
-  const dbLatencyText = dbLatency !== null ? `${dbLatency} ms` : "…";
+  const databaseReady = typeof dbLatency === "number";
+  const dbTooltipLabel = databaseReady ? "Database aktif" : dbLatency === null ? "Database gagal merespons" : "Memeriksa database";
+  const dbLatencyText = databaseReady ? `${dbLatency} ms` : dbLatency === null ? "Gagal" : "…";
 
   return (
     <div className="min-h-screen bg-background text-foreground font-sans flex flex-col md:flex-row antialiased selection:bg-primary/20">
       {/* Mobile Top Header Bar */}
-      <header className="md:hidden sticky top-0 z-40 h-12 bg-card/90 backdrop-blur-xl border-b border-border px-3.5 flex items-center justify-between gap-2">
+      <header inert={isMobileOpen} className="md:hidden sticky top-0 z-40 h-12 bg-card/90 backdrop-blur-xl border-b border-border px-3.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
+            ref={mobileMenuButtonRef}
             type="button"
             onClick={() => setIsMobileOpen(true)}
             className="size-8 rounded-lg bg-muted/60 border border-border text-foreground flex items-center justify-center cursor-pointer transition-colors shrink-0"
             aria-label="Buka Navigasi Menu"
+            aria-expanded={isMobileOpen}
+            aria-controls="cms-sidebar"
           >
             <Menu size={16} />
           </button>
           <div className="min-w-0">
-            <span className="text-[10px] font-medium text-muted-foreground block leading-none">
+            <span className="text-[10px] font-medium text-muted-foreground block truncate leading-none">
               Executive CMS
             </span>
             <span className="text-xs font-bold text-foreground block truncate mt-0.5">
-              {isProjectDetail ? "Project Detail" : currentMenuObj?.label || "Overview"}
+              {currentPageLabel}
             </span>
           </div>
         </div>
@@ -175,7 +290,7 @@ export default function AdminLayout({
               aria-label={`${dbTooltipLabel} (${dbLatencyText})`}
               className={cn(
                 "h-8 px-2 rounded-xl border inline-flex items-center gap-1.5 text-[11px] font-semibold tabular-nums",
-                dbLatency !== null
+                databaseReady
                   ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
                   : "border-amber-500/30 bg-amber-500/10 text-amber-400",
               )}
@@ -183,7 +298,7 @@ export default function AdminLayout({
               <span
                 className={cn(
                   "size-1.5 rounded-full shrink-0",
-                  dbLatency !== null ? "bg-emerald-500" : "bg-amber-500 animate-pulse",
+                  databaseReady ? "bg-emerald-500" : dbLatency === null ? "bg-rose-500" : "bg-amber-500 animate-pulse",
                 )}
               />
               <span>{dbLatencyText}</span>
@@ -206,14 +321,7 @@ export default function AdminLayout({
           >
             <ExternalLink size={14} />
           </a>
-          <button
-            type="button"
-            onClick={onLogout}
-            className="size-8 rounded-xl border border-destructive/25 bg-destructive/5 text-destructive flex items-center justify-center cursor-pointer"
-            aria-label="Keluar Sistem"
-          >
-            <LogOut size={14} />
-          </button>
+          <AccountMenu email={user.email} onLogout={onLogout} />
         </div>
       </header>
 
@@ -232,156 +340,83 @@ export default function AdminLayout({
 
       {/* Sidebar */}
       <aside
+        id="cms-sidebar"
         ref={sidebarRef}
         className={cn(
-          "admin-sidebar fixed top-0 left-0 z-50 h-screen bg-card border-r border-border flex flex-col shadow-xl overflow-hidden",
+          "admin-sidebar fixed top-0 left-0 z-50 h-dvh bg-card border-r border-border flex flex-col shadow-xl overflow-hidden md:top-12 md:h-[calc(100dvh-3rem)]",
           isCollapsed ? "is-collapsed" : "is-expanded",
-          isMobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0",
+          isMobileOpen ? "translate-x-0" : "invisible -translate-x-full md:visible md:translate-x-0",
         )}
       >
-        {/* Sidebar Header: Portfolio Logo with hover collapse toggle */}
-        <div
-          className={cn(
-            "h-12 px-2.5 flex items-center shrink-0 border-b border-border/80 overflow-hidden",
-            isCollapsed ? "justify-center" : "justify-between gap-2",
-          )}
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Tooltip
-              label={isCollapsed ? "Buka Sidebar" : "Lipat Sidebar"}
-              side={isCollapsed ? "right" : "bottom"}
-            >
-              <button
-                type="button"
-                onClick={() => setIsCollapsed((prev) => !prev)}
-                aria-label={isCollapsed ? "Buka Sidebar" : "Lipat Sidebar"}
-                className="group relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/80 bg-muted/40 hover:bg-primary/10 hover:border-primary/40 transition-all duration-200 cursor-pointer"
-              >
-                <img
-                  src={logoSrc}
-                  alt="Portfolio Logo"
-                  className="size-5 object-contain transition-all duration-200 opacity-100 scale-100 group-hover:opacity-0 group-hover:scale-75 pointer-events-none"
-                />
-                {isCollapsed ? (
-                  <PanelLeftOpen
-                    size={15}
-                    className="absolute text-primary transition-all duration-200 opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100"
-                  />
-                ) : (
-                  <PanelLeftClose
-                    size={15}
-                    className="absolute text-primary transition-all duration-200 opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100"
-                  />
-                )}
-              </button>
-            </Tooltip>
-
-            {!isCollapsed && (
-              <div className="min-w-0 flex flex-col justify-center">
-                <span className="text-[11px] font-bold tracking-tight text-foreground block whitespace-nowrap truncate leading-tight">
-                  Portfolio 2026
-                </span>
-                <span className="text-[10px] font-semibold text-primary block whitespace-nowrap leading-tight">
-                  Executive CMS
-                </span>
-              </div>
-            )}
+        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border px-3 md:hidden">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <img src={logoSrc} alt="" className="size-8 shrink-0 rounded-lg border border-border bg-muted/40 p-1.5" />
+            <span className="truncate text-xs font-semibold">Portfolio 2026</span>
           </div>
-
-          {!isCollapsed && (
-            <button
-              type="button"
-              onClick={() => setIsMobileOpen(false)}
-              className="md:hidden size-7 flex items-center justify-center rounded-lg bg-muted/50 border border-border text-muted-foreground hover:text-foreground shrink-0"
-              aria-label="Tutup Navigasi"
-            >
-              <X size={14} />
-            </button>
-          )}
+          <button type="button" onClick={() => setIsMobileOpen(false)} className="grid size-8 shrink-0 place-items-center rounded-lg border border-border text-muted-foreground hover:text-foreground" aria-label="Tutup Navigasi">
+            <X size={14} />
+          </button>
         </div>
 
         {/* Grouped Navigation Menu */}
         <nav className="flex-1 py-2.5 px-2 flex flex-col overflow-y-auto no-scrollbar scroll-smooth pb-6">
-          {MENU_GROUPS.map((group, groupIdx) => {
-            const items = group.keys
-              .map((k) => MENUS.find((m) => m.key === k))
-              .filter(Boolean) as (typeof MENUS)[number][];
-
-            return (
-              <div key={group.id} className={cn(groupIdx > 0 && "mt-1.5")}>
-                {isCollapsed ? (
-                  groupIdx > 0 && <div className="w-5 h-px bg-border/70 mx-auto my-2" />
-                ) : (
-                  <p className="px-2 pt-2 pb-1 text-[9.5px] font-bold uppercase tracking-[0.14em] text-muted-foreground/70 select-none">
-                    {group.label}
-                  </p>
-                )}
-
-                <div className="flex flex-col gap-0.5">
-                  {items.map((m) => {
-                    const isTabActive =
-                      activeMenu === m.key || (m.key === "projects" && isProjectDetail);
-
-                    const btn = (
-                      <button
-                        key={m.key}
-                        ref={isTabActive ? activeBtnRef : undefined}
-                        type="button"
-                        onClick={() => {
-                          setActiveMenu(m.key);
-                          setIsMobileOpen(false);
-                        }}
-                        className={cn(
-                          "w-full h-8.5 rounded-lg flex items-center overflow-hidden cursor-pointer transition-colors duration-150 group",
-                          isCollapsed ? "justify-center px-0" : "px-1",
-                          isTabActive
-                            ? "bg-primary text-primary-foreground shadow-xs"
-                            : "text-muted-foreground hover:text-foreground hover:bg-muted/60",
-                        )}
-                      >
-                        <div className="size-8 shrink-0 flex items-center justify-center">
-                          <m.icon
-                            size={15}
-                            className={cn(
-                              "shrink-0 transition-transform duration-150",
-                              isTabActive
-                                ? "text-primary-foreground"
-                                : "text-muted-foreground group-hover:text-primary",
-                            )}
-                          />
-                        </div>
-                        {!isCollapsed && (
-                          <span className="text-[11.5px] font-semibold whitespace-nowrap overflow-hidden truncate flex-1 text-left pr-2">
-                            {m.label}
-                          </span>
-                        )}
-                      </button>
-                    );
-
-                    return isCollapsed ? (
-                      <Tooltip key={m.key} label={m.label} side="right" offset={10}>
-                        {btn}
-                      </Tooltip>
-                    ) : (
-                      btn
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
+          {MENU_GROUPS.map((group, groupIdx) => (
+            <div key={group.id} className={cn(groupIdx > 0 && "mt-1.5")}>
+              {groupIdx > 0 && <div role="separator" className={cn("my-2 ml-3.5 h-px bg-border/70", railOnly ? "w-5" : "mr-3.5")} />}
+              <ul className="flex flex-col gap-0.5">
+                {group.entries.map((item) => (
+                  <li key={item.key}>
+                    {menuButton(item)}
+                    {item.children && <ul id={`cms-submenu-${item.key}`} aria-label={item.label} hidden={railOnly || !expandedMenus[item.key]} className={cn(
+                      "relative mt-0.5 flex-col gap-0.5 before:pointer-events-none before:absolute before:inset-y-1 before:w-px before:bg-border",
+                      "pl-8 before:left-5.5 before:-translate-x-1/2",
+                      !railOnly && expandedMenus[item.key] ? "flex" : "hidden",
+                    )}>
+                      {item.children.map((child) => <li key={child.key}>{menuButton(child, true)}</li>)}
+                    </ul>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </nav>
       </aside>
 
       {/* Main Content Column (Desktop Top Header + Page Body) */}
       <div
+        inert={isMobileOpen}
         className={cn(
-          "admin-main flex-1 min-w-0 flex flex-col min-h-screen overflow-x-clip",
+          "admin-main flex-1 min-w-0 flex flex-col min-h-screen overflow-x-clip md:pt-12",
           isCollapsed ? "is-collapsed" : "is-expanded",
         )}
       >
         {/* Desktop Top Header Bar (slim, Altcycles-inspired) */}
-        <header className="hidden md:flex h-12 border-b border-border/80 bg-card/90 backdrop-blur-md px-5 items-center justify-between sticky top-0 z-30 gap-4">
+        <header className="fixed inset-x-0 top-0 z-[60] hidden h-12 items-center gap-4 border-b border-border/80 bg-card/90 pr-5 backdrop-blur-md md:flex">
+          <div className={cn(
+            "flex h-full shrink-0 items-center gap-2.5 overflow-hidden border-r border-border/80 pl-3.5 transition-[width] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none",
+            isCollapsed ? "w-[60px]" : "w-[224px]",
+          )}>
+            <Tooltip label={isCollapsed ? "Buka Sidebar" : "Lipat Sidebar"} side="bottom">
+              <button
+                ref={desktopToggleRef}
+                type="button"
+                aria-label={isCollapsed ? "Buka Sidebar" : "Lipat Sidebar"}
+                aria-expanded={!isCollapsed}
+                aria-controls="cms-sidebar"
+                onClick={() => setIsCollapsed((prev) => !prev)}
+                className="group relative grid size-8 cursor-pointer place-items-center rounded-lg border border-border bg-muted/40 hover:border-primary/40"
+              >
+                <img src={logoSrc} alt="" className="size-5 object-contain group-hover:opacity-0 group-focus-visible:opacity-0" />
+                {React.createElement(isCollapsed ? PanelLeftOpen : PanelLeftClose, { size: 15, className: "absolute text-primary opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" })}
+              </button>
+            </Tooltip>
+            {!isCollapsed && (
+              <div className="min-w-0 pr-3 leading-tight">
+                <p className="truncate text-xs font-semibold">Portfolio 2026</p>
+                <p className="truncate text-[10px] font-medium text-primary">Executive CMS</p>
+              </div>
+            )}
+          </div>
           {/* Left: Interactive Breadcrumb */}
           <nav
             aria-label="Breadcrumb"
@@ -390,30 +425,26 @@ export default function AdminLayout({
             <button
               type="button"
               onClick={() => setActiveMenu("overview")}
-              className="hover:text-foreground transition-colors font-medium whitespace-nowrap cursor-pointer"
+              className="min-w-0 shrink-0 max-w-[48%] truncate cursor-pointer font-medium transition-colors hover:text-foreground"
             >
               Executive CMS
             </button>
             <span className="text-muted-foreground/50 select-none">/</span>
-            {isProjectDetail ? (
+            {breadcrumbParent && (
               <>
                 <button
                   type="button"
-                  onClick={() => setActiveMenu("projects")}
-                  className="hover:text-foreground transition-colors font-medium whitespace-nowrap cursor-pointer"
+                  onClick={() => setActiveMenu(breadcrumbParent.key)}
+                  className="min-w-0 max-w-[30%] truncate cursor-pointer font-medium transition-colors hover:text-foreground"
                 >
-                  Projects
+                  {breadcrumbParent.label}
                 </button>
                 <span className="text-muted-foreground/50 select-none">/</span>
-                <span className="text-foreground font-semibold truncate">
-                  Project Detail
-                </span>
               </>
-            ) : (
-              <span className="text-foreground font-semibold truncate">
-                {currentMenuObj?.label || "Overview"}
-              </span>
             )}
+            <span className="text-foreground font-semibold truncate">
+              {currentPageLabel}
+            </span>
           </nav>
 
           {/* Right: DB Latency Box + Icon-only Controls */}
@@ -423,7 +454,7 @@ export default function AdminLayout({
                 aria-label={`${dbTooltipLabel} (${dbLatencyText})`}
                 className={cn(
                   "h-8 px-2.5 rounded-xl border inline-flex items-center gap-1.5 text-[11px] font-semibold tabular-nums transition-colors select-none",
-                  dbLatency !== null
+                  databaseReady
                     ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
                     : "border-amber-500/30 bg-amber-500/10 text-amber-400",
                 )}
@@ -431,9 +462,9 @@ export default function AdminLayout({
                 <span
                   className={cn(
                     "size-1.5 rounded-full shrink-0",
-                    dbLatency !== null
+                    databaseReady
                       ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]"
-                      : "bg-amber-500 animate-pulse",
+                      : dbLatency === null ? "bg-rose-500" : "bg-amber-500 animate-pulse",
                   )}
                 />
                 <span>{dbLatencyText}</span>
@@ -463,28 +494,7 @@ export default function AdminLayout({
               </button>
             </Tooltip>
 
-            <div className="h-4 w-px bg-border/80 mx-0.5" />
-
-            <Tooltip label={`${user.email} • Active Administrator`} side="bottom">
-              <button
-                type="button"
-                aria-label={user.email || "Administrator"}
-                className="size-8 rounded-xl border border-border/80 bg-muted/40 hover:bg-muted/70 text-primary flex items-center justify-center transition-colors"
-              >
-                <UserIcon size={14} />
-              </button>
-            </Tooltip>
-
-            <Tooltip label="Keluar Sistem" side="bottom">
-              <button
-                type="button"
-                onClick={onLogout}
-                aria-label="Keluar Sistem"
-                className="size-8 rounded-xl border border-destructive/25 bg-destructive/5 hover:bg-destructive/15 text-destructive flex items-center justify-center cursor-pointer transition-colors"
-              >
-                <LogOut size={14} />
-              </button>
-            </Tooltip>
+            <AccountMenu email={user.email} onLogout={onLogout} />
           </div>
         </header>
 
