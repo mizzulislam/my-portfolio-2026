@@ -417,7 +417,7 @@ export function WorkExperienceDeskShowcase({
           <AssetImage
             src={assets.desk}
             alt=""
-            className="w-full h-auto block select-none drop-shadow-[0_-18px_36px_rgba(2,6,23,0.65)]"
+            className="w-full h-auto block select-none drop-shadow-[0_-14px_28px_rgba(2,6,23,0.52)]"
           />
 
           {/* Masked directional light & ambient shadow matching EducationDeskShowcase */}

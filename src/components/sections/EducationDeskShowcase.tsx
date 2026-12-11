@@ -534,8 +534,8 @@ export function EducationDeskShowcase({
                 className={cn(
                   "w-full h-auto block transition-[filter] duration-300",
                   isDark
-                    ? "drop-shadow-[-14px_24px_34px_rgba(2,6,23,0.72)]"
-                    : "drop-shadow-[-12px_20px_28px_rgba(120,65,20,0.32)]",
+                    ? "drop-shadow-[-14px_20px_26px_rgba(2,6,23,0.58)]"
+                    : "drop-shadow-[-12px_18px_22px_rgba(120,65,20,0.25)]",
                 )}
               />
 
@@ -581,8 +581,8 @@ export function EducationDeskShowcase({
                   WebkitMaskRepeat: "no-repeat",
                   maskRepeat: "no-repeat",
                   background: isDark
-                    ? "radial-gradient(ellipse at 92% 42%, rgba(96, 165, 250, 0.22) 0%, transparent 55%)"
-                    : "radial-gradient(ellipse at 92% 42%, rgba(255, 251, 235, 0.28) 0%, transparent 55%)",
+                    ? "radial-gradient(ellipse at 92% 42%, rgba(96, 165, 250, 0.12) 0%, transparent 55%)"
+                    : "radial-gradient(ellipse at 92% 42%, rgba(255, 251, 235, 0.16) 0%, transparent 55%)",
                   mixBlendMode: "screen",
                 }}
               />
@@ -647,7 +647,7 @@ export function EducationDeskShowcase({
                           setIsDrawerOpen(true);
                         }
                       }}
-                      className="w-full touch-pan-y select-none drop-shadow-[0_18px_28px_rgba(0,0,0,0.48)] hover:drop-shadow-[0_16px_26px_rgba(96,165,250,0.5)] transition-[filter] duration-200 opacity-100 cursor-grab active:cursor-grabbing"
+                      className="w-full touch-pan-y select-none drop-shadow-[0_18px_22px_rgba(0,0,0,0.40)] hover:drop-shadow-[0_16px_26px_rgba(96,165,250,0.5)] transition-[filter] duration-200 opacity-100 cursor-grab active:cursor-grabbing"
                     >
                       <AssetImage
                         src={selected.image}
