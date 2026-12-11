@@ -154,12 +154,10 @@ export default function HomePage({
               initial={false}
               animate={{ x: section3Slide === "education" ? "0%" : "-50%" }}
               transition={{
-                type: "spring",
-                stiffness: 260,
-                damping: 30,
-                mass: 0.9,
+                duration: 0.52,
+                ease: [0.22, 1, 0.36, 1],
               }}
-              className="flex w-[200%] items-stretch"
+              className="flex w-[200%] items-stretch will-change-transform"
             >
               <div
                 className={
