@@ -96,7 +96,19 @@ export function WorkExperienceDeskShowcase({
   const panelWipeTimerRef = useRef<number | null>(null);
   const closeTimerRef = useRef<number | null>(null);
   const laptopCloseTimerRef = useRef<number | null>(null);
+  const sceneScrollRef = useRef<HTMLDivElement>(null);
   const dialogExperience = dialogKind === "organization" ? organizationExperience : workExperience;
+
+  useEffect(() => {
+    const sceneScroll = sceneScrollRef.current;
+    if (!sceneScroll || !isActive) return;
+
+    const frame = window.requestAnimationFrame(() => {
+      sceneScroll.scrollLeft = (sceneScroll.scrollWidth - sceneScroll.clientWidth) / 2;
+    });
+
+    return () => window.cancelAnimationFrame(frame);
+  }, [backdrop, isActive]);
 
   const locations = useMemo(
     () => Array.from(new Set(dialogExperience.map((item) => item.location).filter(Boolean))),
@@ -241,45 +253,70 @@ export function WorkExperienceDeskShowcase({
   return (
     <section
       id="experience-showcase"
-      className="h-full min-h-screen w-full pt-8 sm:pt-10 pb-0 relative z-20 overflow-hidden bg-background flex flex-col justify-between"
+      className="h-full min-h-screen w-full pt-8 sm:pt-10 pb-0 relative z-20 overflow-hidden max-lg:pt-0 bg-background flex flex-col justify-between"
     >
-      <InteractiveGrid isDark={isDark} />
-
-      {/* Office Workspace Backdrop (Dark & Light Mode) */}
+      {/* The mobile header and navigation stay with this slide, outside the panning scene. */}
       <div
-        aria-hidden="true"
         className={cn(
-          "pointer-events-none select-none absolute inset-0 z-0 overflow-hidden transition-colors duration-300",
-          isDark ? "bg-[#0F192E]" : "bg-[#CBD4E1]",
+          "pointer-events-none absolute inset-x-0 top-10 z-30 px-6 text-xs font-semibold uppercase tracking-[0.22em] sm:top-12 sm:px-10 sm:text-sm md:px-14 lg:hidden",
+          isDark
+            ? "text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.65)]"
+            : "text-slate-900/90 drop-shadow-[0_1px_4px_rgba(255,255,255,0.75)]",
         )}
       >
-        <AssetImage
-          src={backdrop}
-          alt=""
-          className={cn(
-            "w-full h-[175%] object-cover object-top -translate-y-[31.25%] transition-all duration-300",
-            isDark ? "brightness-95" : "brightness-[1.02] saturate-[1.02]",
-          )}
-        />
-        {/* Subtle top gradient so section heading remains crisp & readable */}
-        <div
-          className={cn(
-            "absolute inset-x-0 top-0 h-28 bg-gradient-to-b to-transparent transition-colors duration-300",
-            isDark ? "from-slate-950/45" : "from-white/55",
-          )}
-        />
+        {txt("heading")}
       </div>
+
+      {isActive && (onPrevSection || onNextSection) && (
+        <div className="pointer-events-none absolute inset-x-0 top-[50svh] z-30 flex -translate-y-1/2 items-center justify-between px-6 sm:px-10 md:px-14 lg:hidden">
+          {onPrevSection ? (
+            <button
+              type="button"
+              onClick={onPrevSection}
+              aria-label={accessible("backToEducation")}
+              className={cn(
+                "pointer-events-auto inline-flex size-10 items-center justify-center rounded-full border backdrop-blur-md shadow-lg",
+                isDark
+                  ? "bg-slate-950/70 border-white/20 text-white"
+                  : "bg-white/80 border-slate-900/10 text-slate-900",
+              )}
+            >
+              <ChevronLeft className="size-5" />
+            </button>
+          ) : (
+            <span />
+          )}
+
+          {onNextSection ? (
+            <button
+              type="button"
+              onClick={onNextSection}
+              aria-label={accessible("backToEducation")}
+              className={cn(
+                "pointer-events-auto inline-flex size-10 items-center justify-center rounded-full border backdrop-blur-md shadow-lg",
+                isDark
+                  ? "bg-slate-950/70 border-white/20 text-white"
+                  : "bg-white/80 border-slate-900/10 text-slate-900",
+              )}
+            >
+              <ChevronRight className="size-5" />
+            </button>
+          ) : (
+            <span />
+          )}
+        </div>
+      )}
 
       <div className="w-full max-w-7xl mx-auto px-6 sm:px-10 md:px-14 relative z-10 flex flex-col">
         {/* Top-Left Title matching Section 2 (TENTANG SAYA) & Section 3 (PENDIDIKAN SAYA) */}
-        <div className="pt-2 mb-4 sm:mb-6 flex items-center justify-between gap-4">
+        <div className="pt-2 mb-4 sm:mb-6 flex items-center justify-between gap-4 max-lg:hidden">
           <motion.span
             initial={{ opacity: 0, y: -8 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.5 }}
             transition={{ duration: 0.7, ease: "easeOut" }}
             className={cn(
-              "inline-block text-xs sm:text-sm font-semibold uppercase tracking-[0.22em] transition-colors duration-300",
+              "inline-block text-xs sm:text-sm font-semibold uppercase tracking-[0.22em] transition-colors duration-300 max-lg:pointer-events-none",
               isDark
                 ? "text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.65)]"
                 : "text-slate-900/90 drop-shadow-[0_1px_4px_rgba(255,255,255,0.75)]",
@@ -288,7 +325,7 @@ export function WorkExperienceDeskShowcase({
             {txt("heading")}
           </motion.span>
           {isActive && ((!assets.laptopClosed && workExperience.length > 0) || (artwork.length === 0 && organizationExperience.length > 0)) && (
-            <div className="flex flex-wrap justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2 max-lg:pointer-events-auto">
               {!assets.laptopClosed && workExperience.length > 0 && (
                 <WorkDialogButton type="button" aria-haspopup="dialog" onClick={(event) => handleLaptopTrigger(event.currentTarget)}
                   className="rounded-xl border border-white/20 bg-slate-950/80 px-3 py-2 text-xs text-white">
@@ -308,8 +345,8 @@ export function WorkExperienceDeskShowcase({
 
       {/* Frozen Left & Right Section Navigation Buttons (only rendered when slide is active so tooltips never overlap) */}
       {isActive && (onPrevSection || onNextSection) && (
-        <div className="pointer-events-none absolute inset-x-0 top-[50svh] -translate-y-1/2 z-30 px-6 sm:px-10 md:px-14">
-          <div className="w-full max-w-[980px] mx-auto flex items-center justify-between">
+        <div className="pointer-events-none absolute inset-x-0 top-[50svh] -translate-y-1/2 z-30 px-6 sm:px-10 md:px-14 max-lg:hidden">
+          <div className="w-full max-w-[980px] mx-auto max-lg:max-w-none flex items-center justify-between">
             {onPrevSection ? (
               <div className="pointer-events-auto">
                 <Tooltip
@@ -403,146 +440,183 @@ export function WorkExperienceDeskShowcase({
         </div>
       )}
 
-      {/* Edge-to-Edge Office Partition Desk Stage (fills 100% viewport width left-to-right) */}
-      <div className="relative z-10 w-full mt-auto origin-bottom scale-[1.15] translate-y-[12.55%]">
-        <div
-          className={cn(
-            "relative w-full transition-[filter] duration-300",
-            !assets.desk && "aspect-[2067/737]",
-            isDark
-              ? "brightness-[0.84] contrast-[1.06] saturate-[0.88]"
-              : "brightness-[1.02] saturate-[1.04]",
-          )}
-        >
-          <AssetImage
-            src={assets.desk}
-            alt=""
-            className="w-full h-auto block select-none drop-shadow-[0_-14px_28px_rgba(2,6,23,0.52)]"
-          />
+      <div
+        ref={sceneScrollRef}
+        className="max-lg:flex max-lg:min-h-screen max-lg:flex-1 max-lg:flex-col max-lg:overflow-x-auto max-lg:overflow-y-hidden max-lg:overscroll-x-contain lg:contents"
+      >
+        <div className="max-lg:relative max-lg:flex max-lg:w-[245%] max-lg:flex-1 max-lg:flex-col max-lg:overflow-clip lg:contents">
+          <InteractiveGrid isDark={isDark} />
 
-          {/* Masked directional light & ambient shadow matching EducationDeskShowcase */}
-          {assets.desk && <div
+          {/* Office Workspace Backdrop (Dark & Light Mode) */}
+          <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-10"
-            style={{
-              WebkitMaskImage: deskMask,
-              maskImage: deskMask,
-              WebkitMaskSize: "100% 100%",
-              maskSize: "100% 100%",
-              WebkitMaskRepeat: "no-repeat",
-              maskRepeat: "no-repeat",
-              background: isDark
-                ? "linear-gradient(245deg, rgba(147, 197, 253, 0.22) 0%, rgba(59, 130, 246, 0.1) 30%, rgba(15, 23, 42, 0.08) 60%, rgba(2, 6, 23, 0.38) 100%)"
-                : "linear-gradient(245deg, rgba(255, 248, 214, 0.3) 0%, rgba(254, 240, 138, 0.12) 32%, transparent 62%, rgba(120, 53, 15, 0.1) 100%)",
-              mixBlendMode: "soft-light",
-            }}
-          />}
-
-          {/* 1. Sticky Notes attached on the vertical white desk partition */}
-          {assets.stickyNotes && notes.length > 0 && (
-            <StickyNotesGameDialog lang={lang} content={content.work_desk} disabled={!isActive || isDialogOpen || isLaptopOpen} />
-          )}
-
-          {/* 2. One interactive organization-sticker cluster on the right side of the partition */}
-          {artwork.length > 0 && <Tooltip
-            label={txt("organizationTooltip")}
-            side="top"
-            delay={60}
-            triggerClassName={deskAssetPlacement.stickerGroup}
-          >
-            <motion.button
-              type="button"
-              onClick={(event) => handleOrganizationTrigger(event.currentTarget)}
-              aria-haspopup="dialog"
-              disabled={!isActive || isDialogOpen || isLaptopOpen}
-              whileHover={{ y: -3, scale: 1.03 }}
-              transition={{ type: "spring", stiffness: 480, damping: 28 }}
-              aria-label={accessible("organizationTooltip")}
-              className="group relative block h-full w-full cursor-pointer appearance-none border-0 bg-transparent p-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-            >
-              {artwork.map((sticker) => (
-                  <AssetImage
-                    key={sticker.id}
-                    src={sticker.image}
-                    alt=""
-                    style={{ left: `${sticker.left}%`, top: `${sticker.top}%`, width: `${sticker.width}%`, rotate: `${sticker.rotation}deg` }}
-                    className={cn(
-                      "absolute block h-auto select-none",
-                    )}
-                  />
-              ))}
-            </motion.button>
-          </Tooltip>}
-
-          {/* 3. Pen Holder Cup at back-left corner of center workstation */}
-          <div className={cn("pointer-events-none absolute z-20", deskAssetPlacement.penHolder)}>
-            <AssetImage
-              src={assets.penHolder}
-              alt=""
-              className="w-full h-auto block select-none drop-shadow-[0_8px_14px_rgba(2,6,23,0.38)]"
-            />
-          </div>
-
-          {/* 4. Notebook & Lanyard ID Card on left side of desktop */}
-          <div className={cn("pointer-events-none absolute z-20", deskAssetPlacement.notebook)}>
-            <AssetImage
-              src={assets.notebook}
-              alt=""
-              draggable={false}
-              className="block h-auto w-full select-none drop-shadow-[0_12px_18px_rgba(2,6,23,0.42)]"
-            />
-            {assets.lanyard && <WorkIdCard
-              lang={lang}
-              content={content}
-              fullName={fullName}
-              disabled={!isActive || isDialogOpen || isLaptopOpen}
-            />}
-          </div>
-
-          {/* 5. Laptop trigger: closed -> open for 1.5s -> dialog */}
-          {assets.laptopClosed && <button
-            type="button"
-            disabled={!isActive || isDialogOpen}
-            onClick={(event) => handleLaptopTrigger(event.currentTarget)}
-            aria-haspopup="dialog"
-            aria-label={accessible("workTooltip")}
             className={cn(
-              "group absolute z-20 appearance-none border-0 bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
-              deskAssetPlacement.laptop,
-              isLaptopOpen ? deskAssetPlacement.laptopOpen : deskAssetPlacement.laptopClosed,
-              isDialogOpen ? "pointer-events-none" : "cursor-pointer",
+              "pointer-events-none select-none absolute inset-0 z-0 overflow-hidden transition-colors duration-300",
+              isDark ? "bg-[#0F192E]" : "bg-[#CBD4E1]",
             )}
           >
-            <span
-              aria-hidden="true"
+            <AssetImage
+              src={backdrop}
+              alt=""
+              // Backdrop transform controls:
+              // PC: edit `lg:scale-[...]`, `lg:translate-x-[...]`, and `lg:translate-y-[...]`.
+              // Mobile: edit the matching `max-lg:` values below. Keep these separate so PC is unaffected.
               className={cn(
-                "pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full blur-2xl transition-all duration-500",
-                isLaptopOpen
-                  ? "h-[72%] w-[92%] bg-primary/25 opacity-100"
-                  : "h-[48%] w-[82%] bg-primary/0 opacity-0 group-hover:h-[68%] group-hover:w-[98%] group-hover:bg-primary/22 group-hover:opacity-100",
+                "work-backdrop-image w-full h-[175%] object-cover object-top -translate-y-[48.80%] lg:scale-[1.35] lg:translate-x-0 max-lg:w-full max-lg:h-full max-lg:object-contain max-lg:scale-[1.32] max-lg:translate-x-0 max-lg:translate-y-[-10.50%] transition-all duration-300",
+                isDark ? "brightness-95" : "brightness-[1.02] saturate-[1.02]",
               )}
             />
-            <Tooltip
-              label={txt(isLaptopOpen ? "laptopOpenTooltip" : "workTooltip")}
-              side="top"
-              offset={isLaptopOpen ? 10 : -10}
-              delay={60}
+            {/* Subtle top gradient so section heading remains crisp & readable */}
+            <div
+              className={cn(
+                "absolute inset-x-0 top-0 h-28 bg-gradient-to-b to-transparent transition-colors duration-300",
+                isDark ? "from-slate-950/45" : "from-white/55",
+              )}
+            />
+          </div>
+
+          {/* Edge-to-Edge Office Partition Desk Stage (fills 100% viewport width left-to-right) */}
+          <div className="relative z-10 w-full mt-auto origin-bottom lg:scale-[1.15] lg:translate-x-0 lg:translate-y-[12.55%] max-lg:scale-[1.073] max-lg:translate-x-0 max-lg:translate-y-[12.55%]">
+            <div
+              className={cn(
+                "relative w-full transition-[filter] duration-300",
+                !assets.desk && "aspect-[2067/737]",
+                isDark
+                  ? "brightness-[0.84] contrast-[1.06] saturate-[0.88]"
+                  : "brightness-[1.02] saturate-[1.04]",
+              )}
             >
               <AssetImage
-                src={isLaptopOpen && assets.laptopOpen ? assets.laptopOpen : assets.laptopClosed}
+                src={assets.desk}
                 alt=""
-                className="relative w-full h-auto block select-none drop-shadow-[0_14px_22px_rgba(2,6,23,0.45)] transition-[filter] duration-500 group-hover:drop-shadow-[0_0_16px_rgba(125,211,252,0.56)]"
+                className="w-full h-auto block select-none drop-shadow-[0_-14px_28px_rgba(2,6,23,0.52)]"
               />
-            </Tooltip>
-          </button>}
 
-          {/* 6. Mousepad & Wireless Mouse on right side of laptop */}
-          <div className={cn("pointer-events-none absolute z-20", deskAssetPlacement.mousepad)}>
-            <AssetImage
-              src={assets.mousepad}
-              alt=""
-              className="w-full h-auto block select-none drop-shadow-[0_6px_12px_rgba(2,6,23,0.34)]"
-            />
+              {/* Masked directional light & ambient shadow matching EducationDeskShowcase */}
+              {assets.desk && <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-10"
+                style={{
+                  WebkitMaskImage: deskMask,
+                  maskImage: deskMask,
+                  WebkitMaskSize: "100% 100%",
+                  maskSize: "100% 100%",
+                  WebkitMaskRepeat: "no-repeat",
+                  maskRepeat: "no-repeat",
+                  background: isDark
+                    ? "linear-gradient(245deg, rgba(147, 197, 253, 0.22) 0%, rgba(59, 130, 246, 0.1) 30%, rgba(15, 23, 42, 0.08) 60%, rgba(2, 6, 23, 0.38) 100%)"
+                    : "linear-gradient(245deg, rgba(255, 248, 214, 0.3) 0%, rgba(254, 240, 138, 0.12) 32%, transparent 62%, rgba(120, 53, 15, 0.1) 100%)",
+                  mixBlendMode: "soft-light",
+                }}
+              />}
+
+              {/* 1. Sticky Notes attached on the vertical white desk partition */}
+              {assets.stickyNotes && notes.length > 0 && (
+                <StickyNotesGameDialog lang={lang} content={content.work_desk} disabled={!isActive || isDialogOpen || isLaptopOpen} />
+              )}
+
+              {/* 2. One interactive organization-sticker cluster on the right side of the partition */}
+              {artwork.length > 0 && <Tooltip
+                label={txt("organizationTooltip")}
+                side="top"
+                delay={60}
+                triggerClassName={deskAssetPlacement.stickerGroup}
+              >
+                <motion.button
+                  type="button"
+                  onClick={(event) => handleOrganizationTrigger(event.currentTarget)}
+                  aria-haspopup="dialog"
+                  disabled={!isActive || isDialogOpen || isLaptopOpen}
+                  whileHover={{ y: -3, scale: 1.03 }}
+                  transition={{ type: "spring", stiffness: 480, damping: 28 }}
+                  aria-label={accessible("organizationTooltip")}
+                  className="group relative block h-full w-full cursor-pointer appearance-none border-0 bg-transparent p-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                >
+                  {artwork.map((sticker) => (
+                      <AssetImage
+                        key={sticker.id}
+                        src={sticker.image}
+                        alt=""
+                        style={{ left: `${sticker.left}%`, top: `${sticker.top}%`, width: `${sticker.width}%`, rotate: `${sticker.rotation}deg` }}
+                        className={cn(
+                          "absolute block h-auto select-none",
+                        )}
+                      />
+                  ))}
+                </motion.button>
+              </Tooltip>}
+
+              {/* 3. Pen Holder Cup at back-left corner of center workstation */}
+              <div className={cn("pointer-events-none absolute z-20", deskAssetPlacement.penHolder)}>
+                <AssetImage
+                  src={assets.penHolder}
+                  alt=""
+                  className="w-full h-auto block select-none drop-shadow-[0_8px_14px_rgba(2,6,23,0.38)]"
+                />
+              </div>
+
+              {/* 4. Notebook & Lanyard ID Card on left side of desktop */}
+              <div className={cn("pointer-events-none absolute z-20", deskAssetPlacement.notebook)}>
+                <AssetImage
+                  src={assets.notebook}
+                  alt=""
+                  draggable={false}
+                  className="block h-auto w-full select-none drop-shadow-[0_12px_18px_rgba(2,6,23,0.42)]"
+                />
+                {assets.lanyard && <WorkIdCard
+                  lang={lang}
+                  content={content}
+                  fullName={fullName}
+                  disabled={!isActive || isDialogOpen || isLaptopOpen}
+                />}
+              </div>
+
+              {/* 5. Laptop trigger: closed -> open for 1.5s -> dialog */}
+              {assets.laptopClosed && <button
+                type="button"
+                disabled={!isActive || isDialogOpen}
+                onClick={(event) => handleLaptopTrigger(event.currentTarget)}
+                aria-haspopup="dialog"
+                aria-label={accessible("workTooltip")}
+                className={cn(
+                  "group absolute z-20 appearance-none border-0 bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
+                  deskAssetPlacement.laptop,
+                  isLaptopOpen ? deskAssetPlacement.laptopOpen : deskAssetPlacement.laptopClosed,
+                  isDialogOpen ? "pointer-events-none" : "cursor-pointer",
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full blur-2xl transition-all duration-500",
+                    isLaptopOpen
+                      ? "h-[72%] w-[92%] bg-primary/25 opacity-100"
+                      : "h-[48%] w-[82%] bg-primary/0 opacity-0 group-hover:h-[68%] group-hover:w-[98%] group-hover:bg-primary/22 group-hover:opacity-100",
+                  )}
+                />
+                <Tooltip
+                  label={txt(isLaptopOpen ? "laptopOpenTooltip" : "workTooltip")}
+                  side="top"
+                  offset={isLaptopOpen ? 10 : -10}
+                  delay={60}
+                >
+                  <AssetImage
+                    src={isLaptopOpen && assets.laptopOpen ? assets.laptopOpen : assets.laptopClosed}
+                    alt=""
+                    className="relative w-full h-auto block select-none drop-shadow-[0_14px_22px_rgba(2,6,23,0.45)] transition-[filter] duration-500 group-hover:drop-shadow-[0_0_16px_rgba(125,211,252,0.56)]"
+                  />
+                </Tooltip>
+              </button>}
+
+              {/* 6. Mousepad & Wireless Mouse on right side of laptop */}
+              <div className={cn("pointer-events-none absolute z-20", deskAssetPlacement.mousepad)}>
+                <AssetImage
+                  src={assets.mousepad}
+                  alt=""
+                  className="w-full h-auto block select-none drop-shadow-[0_6px_12px_rgba(2,6,23,0.34)]"
+                />
+              </div>
+            </div>
           </div>
         </div>
       </div>

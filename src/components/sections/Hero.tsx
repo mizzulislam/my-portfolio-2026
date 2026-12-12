@@ -225,20 +225,22 @@ export function Hero({
       <div className="h-1" />
 
       {/* Center Stage with pre-allocated slots & equal vertical spacing */}
-      <div className="max-w-7xl mx-auto text-center relative z-10 flex flex-col items-center justify-center gap-6 sm:gap-8 w-full -mt-6 sm:-mt-10">
+      <div className="max-w-7xl mx-auto text-center relative z-10 flex flex-col items-center justify-center gap-4 sm:gap-8 w-full -mt-6 sm:-mt-10">
         {/* Row 1: Greeting -> continuously shrinks directly into its final slot */}
-        <div className="h-12 sm:h-16 flex items-center justify-center w-full">
+        <div className="h-8 sm:h-16 flex items-center justify-center w-full">
           <motion.div
             animate={{
-              y: isShrunk ? 0 : 108,
-              scale: isShrunk ? 0.34 : 1,
+              y: isShrunk ? 0 : "var(--hero-greeting-offset)",
+              scale: isShrunk
+                ? "var(--hero-kicker-scale)"
+                : "var(--hero-greeting-scale)",
             }}
             transition={{ duration: 1.85, ease: [0.42, 0, 0.2, 1] }}
             style={{ transformOrigin: "center center" }}
-            className="flex items-center justify-center w-full"
+            className="flex items-center justify-center w-full [--hero-greeting-offset:65px] [--hero-greeting-scale:1] [--hero-kicker-scale:0.7] sm:[--hero-greeting-offset:148px] sm:[--hero-greeting-scale:1] sm:[--hero-kicker-scale:0.42]"
           >
             {!isShrunk ? (
-              <p className="font-display font-light leading-none whitespace-nowrap text-[clamp(1.35rem,4.4vw,4.25rem)] tracking-tight text-foreground">
+              <p className="font-display font-light leading-none whitespace-nowrap text-[clamp(1.2rem,5.4vw,4.25rem)] sm:text-[clamp(1.6rem,4.4vw,4.25rem)] tracking-tight text-foreground">
                 {words.map((word, idx) => {
                   const isVisible = idx < visibleWordCount;
                   return (
@@ -262,67 +264,76 @@ export function Hero({
                 })}
               </p>
             ) : (
-              <AnimatePresence mode="wait">
-                {kickerIndex === 1 ? (
-                  <motion.p
-                    key="kicker-presents"
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={{ duration: 0.65, ease: "easeOut" }}
-                    className="font-display font-light leading-none whitespace-nowrap text-[clamp(1.35rem,4.4vw,4.25rem)] tracking-tight text-muted-foreground"
-                  >
-                    {presentsText}
-                  </motion.p>
-                ) : (
-                  <motion.p
-                    key="kicker-greeting-static"
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={{ duration: 0.65, ease: "easeOut" }}
-                    className="font-display font-light leading-none whitespace-nowrap text-[clamp(1.35rem,4.4vw,4.25rem)] tracking-tight text-muted-foreground"
-                  >
-                    {introText}
-                  </motion.p>
-                )}
-              </AnimatePresence>
+              <div className="relative flex h-full w-full items-center justify-center overflow-visible">
+                <AnimatePresence initial={false} mode="wait">
+                  {kickerIndex === 1 ? (
+                    <motion.p
+                      key="kicker-presents"
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.65, ease: "easeOut" }}
+                      className="absolute font-display font-light leading-none whitespace-nowrap text-[clamp(1.2rem,5.4vw,4.25rem)] sm:text-[clamp(1.6rem,4.4vw,4.25rem)] tracking-tight text-muted-foreground"
+                    >
+                      {presentsText}
+                    </motion.p>
+                  ) : (
+                    <motion.p
+                      key="kicker-greeting-static"
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.65, ease: "easeOut" }}
+                      className="absolute font-display font-light leading-none whitespace-nowrap text-[clamp(1.2rem,5.4vw,4.25rem)] sm:text-[clamp(1.6rem,4.4vw,4.25rem)] tracking-tight text-muted-foreground"
+                    >
+                      {introText}
+                    </motion.p>
+                  )}
+                </AnimatePresence>
+              </div>
             )}
           </motion.div>
         </div>
 
         {/* Row 2: Giant "PORTOFOLIO" (scroll-triggered letter-by-letter blur + fade-in) */}
-        <div className="h-24 sm:h-32 md:h-40 flex items-center justify-center w-full">
+        <div className="h-16 sm:h-32 md:h-40 flex items-center justify-center w-full">
           <h1
             aria-label={portfolioWord}
             className={cn(
-              "font-display text-6xl sm:text-8xl md:text-[7.5rem] lg:text-[9.25rem] font-extrabold tracking-tight leading-none text-foreground uppercase",
+              "font-display whitespace-nowrap text-[clamp(2.65rem,12vw,9.25rem)] sm:text-8xl md:text-[7.5rem] lg:text-[9.25rem] font-extrabold tracking-tight leading-none text-foreground uppercase",
               !showPortfolio && "opacity-0",
             )}
           >
             {portfolioLetters.map((letter, idx) => {
               const isVisible = idx < visibleLetterCount;
               return (
-                <motion.span
+                <span
                   key={`${lang}-letter-${idx}`}
-                  initial={{ opacity: 0, y: 16, filter: "blur(12px)" }}
-                  animate={{
-                    opacity: isVisible ? 1 : 0,
-                    y: isVisible ? 0 : 16,
-                    filter: isVisible ? "blur(0px)" : "blur(12px)",
-                  }}
-                  transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
-                  className="inline-block"
+                  className="inline-block [transform:translateZ(0)] [backface-visibility:hidden]"
                 >
-                  {letter}
-                </motion.span>
+                  <motion.span
+                    initial={{ opacity: 0, y: 16 }}
+                    animate={{ opacity: isVisible ? 1 : 0, y: isVisible ? 0 : 16 }}
+                    transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
+                    className="inline-block will-change-transform"
+                  >
+                    <motion.span
+                      initial={{ filter: "blur(12px)" }}
+                      animate={{ filter: isVisible ? "blur(0px)" : "blur(12px)" }}
+                      transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
+                      className="inline-block will-change-[filter]"
+                    >
+                      {letter}
+                    </motion.span>
+                  </motion.span>
+                </span>
               );
             })}
           </h1>
         </div>
 
         {/* Row 3: "|" divider -> "Mode FAT" (right-to-left) -> "Mode Seni" (left-to-right) */}
-        <div className="h-12 sm:h-16 flex items-center justify-center w-full">
+        <div className="h-8 sm:h-16 flex items-center justify-center w-full">
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-4 font-display font-light text-[clamp(0.85rem,1.5vw,1.45rem)] tracking-tight w-full max-w-md">
             <div className="flex justify-end">
               {showModeFat && (
@@ -422,7 +433,9 @@ export function Hero({
               y: { duration: 2.2, repeat: Infinity, ease: "easeInOut" },
             }}
             aria-label="Scroll to Section 2"
-            className="inline-flex items-center justify-center size-11 rounded-full border border-border/80 bg-card/90 hover:bg-primary hover:text-primary-foreground hover:border-primary text-foreground backdrop-blur-sm shadow-lg transition-colors"
+            className={cn(
+              "inline-flex items-center justify-center size-11 rounded-full border border-border/80 bg-card/90 hover:bg-primary hover:text-primary-foreground hover:border-primary text-foreground backdrop-blur-sm shadow-lg transition-colors",
+            )}
           >
             <ArrowDown className="size-4" />
           </motion.a>

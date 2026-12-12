@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { motion } from "motion/react";
 import { ArrowRight, Linkedin, Instagram, Youtube, Github, FileText } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useLenis } from "lenis/react";
 import { useSiteSettings } from "../../hooks/useSiteSettings";
 import { DEFAULT_LANDING_CONTENT, Bilingual } from "../../types/siteSettings";
@@ -29,12 +29,14 @@ const isExternalHref = (href: string) => /^(https?:)?\/\//i.test(href) || /^mail
 // 5: "Lihat Selengkapnya ->" button appears (bottom-right, still frozen)
 // 6 (MAX_STEP): After one more ~2x scroll, page scroll unlocks to Section 3
 const MAX_STEP = 6;
+const CTA_DRAG_THRESHOLD = 0.72;
 
 export function ModeVideoShowcase({
   isDark = true,
   lang = "id",
   skipIntro = false,
 }: ModeVideoShowcaseProps) {
+  const navigate = useNavigate();
   const [step, setStep] = useState<number>(() => {
     if (typeof window !== "undefined") {
       const targetIdentityY = window.innerHeight * 1.45;
@@ -52,6 +54,8 @@ export function ModeVideoShowcase({
 
   const [isFrozen, setIsFrozen] = useState(false);
   const [shouldLoadVideo, setShouldLoadVideo] = useState(false);
+  const [ctaDragWidth, setCtaDragWidth] = useState<number | null>(null);
+  const [isCtaDragging, setIsCtaDragging] = useState(false);
   const settings = useSiteSettings();
   const showcase = settings.landing_content.showcase;
   const d = DEFAULT_LANDING_CONTENT.showcase;
@@ -59,6 +63,12 @@ export function ModeVideoShowcase({
   const scrollAccumRef = useRef<number>(0);
   const lastStepTimeRef = useRef<number>(0);
   const touchStartYRef = useRef<number | null>(null);
+  const ctaDragStartXRef = useRef<number | null>(null);
+  const ctaDragStartWidthRef = useRef(0);
+  const ctaDragMaxWidthRef = useRef(0);
+  const ctaActivatedRef = useRef(false);
+  const ctaPointerTypeRef = useRef<string | null>(null);
+  const ctaGestureMovedRef = useRef(false);
   const lenis = useLenis();
 
   useEffect(() => {
@@ -225,10 +235,10 @@ export function ModeVideoShowcase({
     };
   }, [isFrozen, step, advanceStep, lenis, skipIntro]);
 
-  const lines = pick(showcase.quote, d.quote, lang)
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
+  const quoteText = pick(showcase.quote, d.quote, lang).replace(/\s+/g, " ").trim();
+  const quoteWords = quoteText ? quoteText.split(" ") : [];
+  const quoteTextRef = useRef<HTMLDivElement>(null);
+  const [wordLineIndexes, setWordLineIndexes] = useState<number[]>([]);
   const labelText = pick(showcase.label, d.label, lang);
   const ctaLabel = pick(showcase.cta_label, d.cta_label, lang);
   const ctaHref = showcase.cta_href?.trim() || d.cta_href;
@@ -251,6 +261,168 @@ export function ModeVideoShowcase({
   const showLines = step >= 3;
   const showLineAccent = step >= 4;
   const showButton = step >= 5;
+
+  const openCta = useCallback(() => {
+    if (ctaIsExternal) {
+      window.open(ctaHref, "_blank", "noopener,noreferrer");
+    } else {
+      navigate(ctaHref);
+    }
+  }, [ctaHref, ctaIsExternal, navigate]);
+
+  const resetCtaDrag = useCallback(() => {
+    ctaDragStartXRef.current = null;
+    ctaDragStartWidthRef.current = 0;
+    ctaDragMaxWidthRef.current = 0;
+    ctaActivatedRef.current = false;
+    setIsCtaDragging(false);
+    setCtaDragWidth(null);
+  }, []);
+
+  const handleCtaPointerDown = (event: React.PointerEvent<HTMLAnchorElement>) => {
+    if (!window.matchMedia("(max-width: 767px)").matches) return;
+    const parent = event.currentTarget.parentElement;
+    if (!parent) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    ctaPointerTypeRef.current = event.pointerType;
+    ctaGestureMovedRef.current = false;
+    ctaDragStartXRef.current = event.clientX;
+    ctaDragStartWidthRef.current = event.currentTarget.getBoundingClientRect().width;
+    ctaDragMaxWidthRef.current = parent.getBoundingClientRect().width;
+    ctaActivatedRef.current = false;
+    setCtaDragWidth(ctaDragStartWidthRef.current);
+    setIsCtaDragging(true);
+  };
+
+  const updateCtaDrag = (clientX: number) => {
+    if (ctaDragStartXRef.current === null) return;
+    const maxDistance = Math.max(1, ctaDragMaxWidthRef.current - ctaDragStartWidthRef.current);
+    const displacement = clientX - ctaDragStartXRef.current;
+    if (Math.abs(displacement) > 8) ctaGestureMovedRef.current = true;
+    const progress = Math.min(1, Math.max(0, displacement / maxDistance));
+    setCtaDragWidth(ctaDragStartWidthRef.current + maxDistance * progress);
+    if (progress >= CTA_DRAG_THRESHOLD && !ctaActivatedRef.current) {
+      ctaActivatedRef.current = true;
+      setCtaDragWidth(ctaDragMaxWidthRef.current);
+      openCta();
+      window.setTimeout(resetCtaDrag, 180);
+      window.setTimeout(() => {
+        ctaPointerTypeRef.current = null;
+        ctaGestureMovedRef.current = false;
+      }, 250);
+    }
+  };
+
+  const finishCtaDrag = (clientX: number) => {
+    if (ctaDragStartXRef.current === null) return;
+    const maxDistance = Math.max(1, ctaDragMaxWidthRef.current - ctaDragStartWidthRef.current);
+    const progress = Math.min(1, Math.max(0, (clientX - ctaDragStartXRef.current) / maxDistance));
+    const activated = progress >= CTA_DRAG_THRESHOLD;
+    if (activated && !ctaActivatedRef.current) {
+      ctaActivatedRef.current = true;
+      setCtaDragWidth(ctaDragMaxWidthRef.current);
+      window.setTimeout(() => {
+        resetCtaDrag();
+      }, 180);
+      openCta();
+      window.setTimeout(() => {
+        ctaPointerTypeRef.current = null;
+        ctaGestureMovedRef.current = false;
+      }, 250);
+      return;
+    }
+    resetCtaDrag();
+    window.setTimeout(() => {
+      ctaPointerTypeRef.current = null;
+      ctaGestureMovedRef.current = false;
+    }, 250);
+  };
+
+  const handleCtaPointerMove = (event: React.PointerEvent<HTMLAnchorElement>) => {
+    if (ctaDragStartXRef.current === null) return;
+    event.preventDefault();
+    updateCtaDrag(event.clientX);
+  };
+
+  const handleCtaPointerUp = (event: React.PointerEvent<HTMLAnchorElement>) => {
+    if (ctaDragStartXRef.current === null) return;
+    event.preventDefault();
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    finishCtaDrag(event.clientX);
+  };
+
+  const handleCtaMouseDown = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!window.matchMedia("(max-width: 767px)").matches) return;
+    const parent = event.currentTarget.parentElement;
+    if (!parent) return;
+    event.preventDefault();
+    ctaPointerTypeRef.current = "mouse";
+    ctaGestureMovedRef.current = false;
+    ctaDragStartXRef.current = event.clientX;
+    ctaDragStartWidthRef.current = event.currentTarget.getBoundingClientRect().width;
+    ctaDragMaxWidthRef.current = parent.getBoundingClientRect().width;
+    ctaActivatedRef.current = false;
+    setCtaDragWidth(ctaDragStartWidthRef.current);
+    setIsCtaDragging(true);
+
+    const handleWindowMouseMove = (moveEvent: MouseEvent) => {
+      moveEvent.preventDefault();
+      updateCtaDrag(moveEvent.clientX);
+    };
+    const handleWindowMouseUp = (upEvent: MouseEvent) => {
+      upEvent.preventDefault();
+      finishCtaDrag(upEvent.clientX);
+      window.removeEventListener("mousemove", handleWindowMouseMove);
+      window.removeEventListener("mouseup", handleWindowMouseUp);
+    };
+    window.addEventListener("mousemove", handleWindowMouseMove, { passive: false });
+    window.addEventListener("mouseup", handleWindowMouseUp, { passive: false });
+  };
+
+  const handleCtaMouseMove = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (ctaPointerTypeRef.current !== "mouse" || ctaDragStartXRef.current === null) return;
+    event.preventDefault();
+    updateCtaDrag(event.clientX);
+  };
+
+  const handleCtaMouseUp = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (ctaPointerTypeRef.current !== "mouse" || ctaDragStartXRef.current === null) return;
+    event.preventDefault();
+    finishCtaDrag(event.clientX);
+  };
+
+  useEffect(() => {
+    const container = quoteTextRef.current;
+    if (!container || quoteWords.length === 0) return;
+
+    const measureLines = () => {
+      const words = Array.from(container.children) as HTMLElement[];
+      const lineTops: number[] = [];
+      const indexes = words.map((word) => {
+        const top = word.offsetTop;
+        let lineIndex = lineTops.findIndex((lineTop) => Math.abs(lineTop - top) < 2);
+        if (lineIndex === -1) {
+          lineTops.push(top);
+          lineIndex = lineTops.length - 1;
+        }
+        return lineIndex;
+      });
+      setWordLineIndexes(indexes);
+    };
+
+    const frame = window.requestAnimationFrame(measureLines);
+    const resizeObserver = new ResizeObserver(measureLines);
+    resizeObserver.observe(container);
+    window.addEventListener("resize", measureLines);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      resizeObserver.disconnect();
+      window.removeEventListener("resize", measureLines);
+    };
+  }, [quoteText, quoteWords.length]);
 
   return (
     <section
@@ -287,7 +459,7 @@ export function ModeVideoShowcase({
       {/* Editorial Foreground Content */}
       <div className="absolute inset-0 z-10 max-w-7xl mx-auto px-6 sm:px-10 md:px-14 py-10 sm:py-12 flex flex-col justify-between pointer-events-none">
         {/* Step 2: Top Row — TENTANG SAYA (left) & Social Media Buttons (right, aligned with Lihat Selengkapnya) */}
-        <div className="pt-2 flex items-center justify-between gap-4">
+        <div className="pt-2 flex items-start justify-between gap-4 sm:items-center">
           <motion.span
             initial={{ opacity: 0, y: -8 }}
             animate={{
@@ -296,7 +468,7 @@ export function ModeVideoShowcase({
             }}
             transition={{ duration: 1.0, ease: "easeOut" }}
             className={cn(
-              "inline-block text-xs sm:text-sm font-semibold uppercase tracking-[0.22em]",
+              "inline-block whitespace-nowrap text-xs sm:text-sm font-semibold uppercase tracking-[0.22em]",
               isDark ? "text-white/85" : "text-slate-900/85",
             )}
           >
@@ -311,7 +483,7 @@ export function ModeVideoShowcase({
               pointerEvents: showTitle ? "auto" : "none",
             }}
             transition={{ duration: 1.0, ease: "easeOut" }}
-            className="flex items-center gap-2.5"
+            className="flex flex-col items-end gap-2 sm:flex-row sm:items-center sm:gap-2.5"
           >
             {socials.map((social) => (
               <Tooltip key={social.label} label={social.label} side="bottom">
@@ -337,10 +509,10 @@ export function ModeVideoShowcase({
           </motion.div>
         </div>
 
-        {/* Bottom Row: Left 3-line quote + vertical accent line, Right CTA button */}
+          {/* Bottom Row: Left 3-line quote + vertical accent line, Right CTA button */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
           {/* Step 3 & 4: Bottom-Left 3-line text + vertical accent bar */}
-          <div className="relative max-w-xl">
+          <div className="relative w-[calc(95vw-3rem)] max-w-none overflow-hidden sm:w-full sm:max-w-xl">
             <motion.span
               initial={{ scaleY: 0, opacity: 0 }}
               animate={{
@@ -363,30 +535,35 @@ export function ModeVideoShowcase({
                 isDark ? "text-white" : "text-slate-900",
               )}
             >
-              {lines.map((line, idx) => (
-                <div key={idx} className="overflow-hidden">
-                  <motion.p
-                    initial={{ y: "100%", opacity: 0 }}
-                    animate={{
-                      y: showLines ? "0%" : "100%",
-                      opacity: showLines ? 1 : 0,
-                    }}
-                    transition={{
-                      duration: 1.05,
-                      delay: showLines ? idx * 0.24 : 0,
-                      ease: [0.22, 1, 0.36, 1],
-                    }}
-                    className="m-0"
-                  >
-                    {line}
-                  </motion.p>
-                </div>
-              ))}
+              <div ref={quoteTextRef} className="w-full">
+                {quoteWords.map((word, idx) => (
+                  <React.Fragment key={`${word}-${idx}`}>
+                    <span className="inline-block overflow-hidden align-bottom whitespace-nowrap">
+                      <motion.span
+                        initial={{ y: "100%", opacity: 0 }}
+                        animate={{
+                          y: showLines ? "0%" : "100%",
+                          opacity: showLines ? 1 : 0,
+                        }}
+                        transition={{
+                          duration: 1.05,
+                          delay: showLines ? (wordLineIndexes[idx] ?? 0) * 0.24 : 0,
+                          ease: [0.22, 1, 0.36, 1],
+                        }}
+                        className="inline-block"
+                      >
+                        {word}
+                      </motion.span>
+                    </span>
+                    {idx < quoteWords.length - 1 ? " " : ""}
+                  </React.Fragment>
+                ))}
+              </div>
             </motion.div>
           </div>
 
-          {/* Step 5: Bottom-Right Lihat Selengkapnya -> Sub-page */}
-          <div className="pointer-events-auto self-start md:self-end shrink-0">
+          {/* Step 5: Mobile drag-to-open CTA, desktop click CTA */}
+          <div className="pointer-events-auto w-full self-start shrink-0 md:w-auto md:self-end">
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{
@@ -395,13 +572,30 @@ export function ModeVideoShowcase({
                 pointerEvents: showButton ? "auto" : "none",
               }}
               transition={{ duration: 1.0, ease: "easeOut" }}
+              className="w-full md:w-auto"
             >
               <CtaComp
                 {...ctaLinkProps}
-                onClick={(e: React.MouseEvent) => e.stopPropagation()}
+                onPointerDown={handleCtaPointerDown}
+                onPointerMove={handleCtaPointerMove}
+                onPointerUp={handleCtaPointerUp}
+                onPointerCancel={resetCtaDrag}
+                onMouseDown={handleCtaMouseDown}
+                onMouseMove={handleCtaMouseMove}
+                onMouseUp={handleCtaMouseUp}
+                onClick={(e: React.MouseEvent) => {
+                  e.stopPropagation();
+                  const isMobile = window.matchMedia("(max-width: 767px)").matches;
+                  const isTouchGesture = ctaPointerTypeRef.current !== "mouse";
+                  if (isMobile && (isTouchGesture || ctaGestureMovedRef.current)) {
+                    e.preventDefault();
+                  }
+                }}
                 data-glow-theme={isDark ? "dark" : "light"}
+                style={ctaDragWidth === null ? undefined : { width: `${ctaDragWidth}px` }}
                 className={cn(
-                  "glow-border-control group relative inline-flex items-center gap-2.5 px-5 py-2.5 rounded-full border bg-transparent text-xs sm:text-sm font-medium italic transition-all duration-300",
+                  "glow-border-control mobile-live-glow group relative inline-flex w-auto items-center justify-between gap-2.5 px-5 py-2.5 rounded-full border bg-transparent text-xs sm:text-sm font-medium italic transition-[width,background-color,border-color] duration-200",
+                  isCtaDragging && "touch-none",
                   isDark
                     ? "border-white/75 text-white"
                     : "border-slate-900/75 text-slate-900",

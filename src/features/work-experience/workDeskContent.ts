@@ -44,8 +44,8 @@ export const workTextFields = {
 } as const;
 
 export const workAssetFields = {
-  backdropDark: ["Latar kantor gelap", "office-backdrop.webp"],
-  backdropLight: ["Latar kantor terang", "office-backdrop-light.webp"],
+  backdropDark: ["Latar kantor gelap", "office-backdrop-expanded.webp"],
+  backdropLight: ["Latar kantor terang", "office-backdrop-light-expanded.webp"],
   desk: ["Meja dan partisi", "office-desk.webp"],
   notebook: ["Notebook", "notebook.webp"],
   penHolder: ["Tempat pensil", "pen-holder.webp"],

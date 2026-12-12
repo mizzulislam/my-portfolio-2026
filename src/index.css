@@ -304,6 +304,21 @@ body.work-experience-dialog-open [data-overlay-scrollbar] {
   to { transform: rotate(360deg); }
 }
 
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .mobile-live-glow {
+    border-color: transparent;
+    box-shadow: 0 0 20px var(--control-glow);
+  }
+
+  .mobile-live-glow > .glow-border-stroke {
+    opacity: 1;
+  }
+
+  .mobile-live-glow > .glow-border-stroke::before {
+    animation: glow-border-spin 2.2s linear infinite;
+  }
+}
+
 .work-dialog-surface[data-work-dialog-theme="light"] button:not(:hover, :focus-visible) {
   border: 1px solid rgba(15, 23, 42, 0.14);
 }

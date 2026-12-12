@@ -10,6 +10,7 @@ import {
   FileCheck2,
   LayoutGrid,
   MapPin,
+  X,
 } from "lucide-react";
 import { AssetImage } from "../ui/creative-ledger/AssetImage";
 import { Tooltip } from "../ui/Tooltip";
@@ -231,6 +232,8 @@ export function ShelfCertificateGallery({
   const [galleryState, setGalleryState] = useState<GalleryState>("closed");
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [isOpenAlbumHovered, setIsOpenAlbumHovered] = useState(false);
+  const [touchRevealTarget, setTouchRevealTarget] = useState<string | null>(null);
+  const touchPointerTypeRef = useRef<string | null>(null);
   const [modalScrollVisible, setModalScrollVisible] = useState(false);
   const [modalThumbStyle, setModalThumbStyle] = useState({
     topPct: 0,
@@ -436,6 +439,22 @@ export function ShelfCertificateGallery({
   const showCertificates =
     galleryState === "opened_stacked" || galleryState === "spread_on_shelf";
 
+  const revealOrRun = (target: string, action: () => void) => {
+    const isTouchInput =
+      touchPointerTypeRef.current === "touch" ||
+      touchPointerTypeRef.current === "pen";
+
+    if (isTouchInput && touchRevealTarget !== target) {
+      setTouchRevealTarget(target);
+      setIsOpenAlbumHovered(true);
+      return;
+    }
+
+    setTouchRevealTarget(null);
+    setIsOpenAlbumHovered(false);
+    action();
+  };
+
   return (
     <>
       {/* Desk-space container aligned with the upper wooden shelf */}
@@ -446,7 +465,12 @@ export function ShelfCertificateGallery({
             <motion.button
               key="album-closed"
               type="button"
-              onClick={() => setGalleryState("opening")}
+              onPointerDown={(e) => {
+                touchPointerTypeRef.current = e.pointerType;
+              }}
+              onClick={() =>
+                revealOrRun("album-closed", () => setGalleryState("opening"))
+              }
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.96 }}
@@ -458,7 +482,12 @@ export function ShelfCertificateGallery({
                   ? "Buka buku galeri sertifikat"
                   : "Open certificate gallery album"
               }
-              className="pointer-events-auto group/album absolute left-[13.96%] top-[6.51%] w-[16.95%] z-[26] cursor-pointer focus:outline-none drop-shadow-[0_10px_16px_rgba(0,0,0,0.38)] hover:drop-shadow-[0_14px_22px_rgba(96,165,250,0.45)]"
+              className={cn(
+                "pointer-events-auto group/album absolute left-[13.96%] top-[6.51%] w-[16.95%] z-[26] cursor-pointer focus:outline-none transition-[filter] duration-200",
+                touchRevealTarget === "album-closed"
+                  ? "drop-shadow-[0_14px_22px_rgba(96,165,250,0.45)]"
+                  : "drop-shadow-[0_10px_16px_rgba(0,0,0,0.38)] hover:drop-shadow-[0_14px_22px_rgba(96,165,250,0.45)]",
+              )}
             >
               <Tooltip
                 label={
@@ -478,6 +507,11 @@ export function ShelfCertificateGallery({
                     className="w-full h-auto block select-none origin-right scale-x-[1.08]"
                     draggable={false}
                   />
+                  {touchRevealTarget === "album-closed" && (
+                    <span className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[9px] font-semibold text-slate-900 shadow-lg">
+                      {lang === "id" ? "Klik lagi untuk membuka" : "Tap again to open"}
+                    </span>
+                  )}
                 </div>
               </Tooltip>
             </motion.button>
@@ -590,10 +624,14 @@ export function ShelfCertificateGallery({
                   >
                     <button
                       type="button"
-                      onClick={() => {
-                        setIsOpenAlbumHovered(false);
-                        setGalleryState("closing");
+                      onPointerDown={(e) => {
+                        touchPointerTypeRef.current = e.pointerType;
                       }}
+                      onClick={() =>
+                        revealOrRun("album-open-close", () =>
+                          setGalleryState("closing"),
+                        )
+                      }
                       onMouseEnter={() => setIsOpenAlbumHovered(true)}
                       onMouseLeave={() => setIsOpenAlbumHovered(false)}
                       aria-label={
@@ -601,8 +639,14 @@ export function ShelfCertificateGallery({
                           ? "Tutup buku galeri sertifikat"
                           : "Close certificate gallery album"
                       }
-                      className="w-full h-full cursor-pointer focus:outline-none"
-                    />
+                      className="relative w-full h-full cursor-pointer focus:outline-none"
+                    >
+                      {touchRevealTarget === "album-open-close" && (
+                        <span className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[9px] font-semibold text-slate-900 shadow-lg">
+                          {lang === "id" ? "Klik lagi untuk menutup" : "Tap again to close"}
+                        </span>
+                      )}
+                    </button>
                   </Tooltip>
                 ) : (
                   <Tooltip
@@ -618,10 +662,14 @@ export function ShelfCertificateGallery({
                   >
                     <button
                       type="button"
-                      onClick={() => {
-                        setIsOpenAlbumHovered(false);
-                        setGalleryState("opened_stacked");
+                      onPointerDown={(e) => {
+                        touchPointerTypeRef.current = e.pointerType;
                       }}
+                      onClick={() =>
+                        revealOrRun("album-open-return", () =>
+                          setGalleryState("opened_stacked"),
+                        )
+                      }
                       onMouseEnter={() => setIsOpenAlbumHovered(true)}
                       onMouseLeave={() => setIsOpenAlbumHovered(false)}
                       aria-label={
@@ -629,8 +677,14 @@ export function ShelfCertificateGallery({
                           ? "Kembalikan sertifikat ke dalam buku"
                           : "Return certificates into album"
                       }
-                      className="w-full h-full cursor-pointer focus:outline-none"
-                    />
+                      className="relative w-full h-full cursor-pointer focus:outline-none"
+                    >
+                      {touchRevealTarget === "album-open-return" && (
+                        <span className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[9px] font-semibold text-slate-900 shadow-lg">
+                          {lang === "id" ? "Klik lagi untuk mengembalikan" : "Tap again to return"}
+                        </span>
+                      )}
+                    </button>
                   </Tooltip>
                 )}
               </div>
@@ -650,11 +704,16 @@ export function ShelfCertificateGallery({
                   key={cert.id}
                   type="button"
                   onClick={() => {
-                    if (!isSpread) {
-                      setGalleryState("spread_on_shelf");
-                    } else {
-                      setSelectedIndex(idx);
-                    }
+                    revealOrRun(`certificate-${cert.id}`, () => {
+                      if (!isSpread) {
+                        setGalleryState("spread_on_shelf");
+                      } else {
+                        setSelectedIndex(idx);
+                      }
+                    });
+                  }}
+                  onPointerDown={(e) => {
+                    touchPointerTypeRef.current = e.pointerType;
                   }}
                   initial={{
                     left: cert.stackedPos.left,
@@ -688,9 +747,11 @@ export function ShelfCertificateGallery({
                   aria-label={cert.title[lang]}
                   className={cn(
                     "pointer-events-auto absolute cursor-pointer focus:outline-none transition-[filter] duration-200",
-                    isSpread
-                      ? "drop-shadow-[0_10px_18px_rgba(0,0,0,0.4)] hover:drop-shadow-[0_16px_26px_rgba(96,165,250,0.48)]"
-                      : "drop-shadow-[0_6px_12px_rgba(0,0,0,0.35)] hover:drop-shadow-[0_10px_18px_rgba(250,204,21,0.45)]"
+                    touchRevealTarget === `certificate-${cert.id}`
+                      ? "drop-shadow-[0_16px_26px_rgba(96,165,250,0.48)]"
+                      : isSpread
+                        ? "drop-shadow-[0_10px_18px_rgba(0,0,0,0.4)] hover:drop-shadow-[0_16px_26px_rgba(96,165,250,0.48)]"
+                        : "drop-shadow-[0_6px_12px_rgba(0,0,0,0.35)] hover:drop-shadow-[0_10px_18px_rgba(250,204,21,0.45)]",
                   )}
                 >
                   <Tooltip
@@ -715,6 +776,13 @@ export function ShelfCertificateGallery({
                         className="w-full h-auto block select-none"
                         draggable={false}
                       />
+                      {touchRevealTarget === `certificate-${cert.id}` && (
+                        <span className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[9px] font-semibold text-slate-900 shadow-lg">
+                          {isSpread
+                            ? lang === "id" ? "Klik lagi untuk detail" : "Tap again for details"
+                            : lang === "id" ? "Klik lagi untuk menjejerkan" : "Tap again to spread"}
+                        </span>
+                      )}
                     </div>
                   </Tooltip>
                 </motion.button>
@@ -794,6 +862,38 @@ export function ShelfCertificateGallery({
                     />
                   </div>
 
+                  {/* Mobile-only floating navigation controls. */}
+                  <div className="pointer-events-none fixed inset-x-3 top-1/2 z-[10000] flex -translate-y-1/2 items-center justify-between lg:hidden">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedIndex(
+                          (selectedIndex - 1 + certificates.length) % certificates.length,
+                        )
+                      }
+                      aria-label={lang === "id" ? "Sertifikat sebelumnya" : "Previous certificate"}
+                      className={cn(
+                        "pointer-events-auto inline-flex size-9 items-center justify-center rounded-full border bg-slate-950/75 text-white shadow-xl backdrop-blur-md",
+                        isDark ? "border-white/30" : "border-slate-300/80",
+                      )}
+                    >
+                      <ChevronLeft className="size-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedIndex((selectedIndex + 1) % certificates.length)
+                      }
+                      aria-label={lang === "id" ? "Sertifikat berikutnya" : "Next certificate"}
+                      className={cn(
+                        "pointer-events-auto inline-flex size-9 items-center justify-center rounded-full border bg-slate-950/75 text-white shadow-xl backdrop-blur-md",
+                        isDark ? "border-white/30" : "border-slate-300/80",
+                      )}
+                    >
+                      <ChevronRight className="size-4" />
+                    </button>
+                  </div>
+
                   <div className="space-y-5">
                     {/* Top Row: Category Eyebrow + Prev / Counter / Next (in place of close button) */}
                     <div className="flex items-center justify-between gap-3">
@@ -802,7 +902,7 @@ export function ShelfCertificateGallery({
                         {selectedCert.category[lang]}
                       </span>
 
-                      <div className="inline-flex items-center gap-1.5 shrink-0">
+                      <div className="hidden lg:inline-flex items-center gap-1.5 shrink-0">
                         <Tooltip
                           label={lang === "id" ? "Sebelumnya" : "Previous"}
                           side="bottom"
@@ -907,6 +1007,20 @@ export function ShelfCertificateGallery({
                           </button>
                         </Tooltip>
                       </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedIndex(null)}
+                        aria-label={lang === "id" ? "Tutup detail sertifikat" : "Close certificate details"}
+                        className={cn(
+                          "inline-flex size-8 items-center justify-center rounded-full border transition-colors lg:hidden",
+                          isDark
+                            ? "border-white/30 bg-white/10 text-white hover:bg-white/20"
+                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100",
+                        )}
+                      >
+                        <X className="size-4" />
+                      </button>
                     </div>
 
                     {/* Title & Metadata Grid (matching Formal Education header structure) */}

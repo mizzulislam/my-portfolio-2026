@@ -1,116 +1,151 @@
 import React from "react";
-import { motion, AnimatePresence } from "motion/react";
-import { X, Sun, Moon, Languages, Volume2, VolumeX, LayoutDashboard } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import {
+  ArrowUpRight,
+  Award,
+  BriefcaseBusiness,
+  FileText,
+  FolderKanban,
+  Github,
+  GraduationCap,
+  Instagram,
+  Linkedin,
+  Menu,
+  X,
+  Youtube,
+} from "lucide-react";
 import { SidebarProps } from "../../types";
+import { useSiteSettings } from "../../hooks/useSiteSettings";
+
+const NAV_ICONS = [GraduationCap, BriefcaseBusiness, FolderKanban, Award, Menu, FileText];
+
 export function Sidebar({
   isMenuOpen,
   setIsMenuOpen,
   isDark,
-  setIsDark,
-  lang,
-  setLang,
-  toggleMusic,
-  isMusicPlaying,
   t,
   navEnKeys,
   onNavigateSection,
 }: SidebarProps) {
+  const settings = useSiteSettings();
+
+  const socials = [
+    { href: settings.linkedin_url, label: "LinkedIn", icon: Linkedin },
+    { href: settings.instagram_url, label: "Instagram", icon: Instagram },
+    { href: settings.youtube_url, label: "YouTube", icon: Youtube },
+    { href: settings.github_url, label: "GitHub", icon: Github },
+  ].filter((social) => social.href?.trim());
+
+  const navigateTo = (targetId: string) => {
+    setIsMenuOpen(false);
+    if (onNavigateSection(targetId)) return;
+    const el = document.getElementById(targetId);
+    if (!el) return;
+    const top = window.scrollY + el.getBoundingClientRect().top;
+    window.scrollTo({ top, behavior: "smooth" });
+    window.history.replaceState(null, "", `#${targetId}`);
+  };
+
   return (
     <AnimatePresence>
       {isMenuOpen && (
         <>
-          <motion.div
+          <motion.button
+            type="button"
+            aria-label="Tutup menu"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setIsMenuOpen(false)}
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[110] lg:hidden"
+            className="fixed inset-0 z-[110] cursor-default bg-slate-950/55 backdrop-blur-sm lg:hidden"
           />
-          <motion.div
+
+          <motion.aside
             initial={{ x: "-100%" }}
             animate={{ x: 0 }}
             exit={{ x: "-100%" }}
-            transition={{ type: "spring", damping: 25, stiffness: 200 }}
-            className={`fixed top-0 left-0 h-full w-4/5 max-sm:w-[85%] z-[120] p-8 lg:hidden shadow-2xl flex flex-col transition-colors ${isDark ? "bg-[#020617] border-r border-white/5" : "bg-white border-r border-slate-200"}`}
+            transition={{ type: "spring", stiffness: 280, damping: 30, mass: 0.8 }}
+            aria-label="Menu navigasi mobile"
+            className={`fixed left-0 top-0 z-[120] flex h-dvh w-[min(82vw,23rem)] flex-col overflow-hidden rounded-r-[1.75rem] border-r p-5 shadow-2xl sm:p-6 lg:hidden ${isDark ? "border-white/10 bg-[#020617] text-white" : "border-slate-200 bg-white text-slate-900"}`}
           >
-            <div className="flex justify-between items-center mb-12">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center text-white shadow-lg">
-                  <LayoutDashboard size={18} />
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <img
+                  src={
+                    isDark
+                      ? "/assets/creative-ledger/brand/dark-mode-logo.svg"
+                      : "/assets/creative-ledger/brand/light-mode-logo.svg"
+                  }
+                  alt="Portfolio logo"
+                  className="h-7 w-auto object-contain"
+                />
+                <div>
+                  <p className="font-display text-sm font-bold tracking-[0.14em]">MENU</p>
+                  <p className={`mt-0.5 text-[10px] tracking-wide ${isDark ? "text-slate-500" : "text-slate-400"}`}>Navigate the portfolio</p>
                 </div>
-                <span
-                  className={`font-bold tracking-tighter uppercase ml-3 ${isDark ? "text-white" : "text-slate-900"}`}
-                >
-                  Menu
-                </span>
               </div>
               <button
+                type="button"
                 onClick={() => setIsMenuOpen(false)}
-                className={`p-2 rounded-xl ${isDark ? "bg-white/5 text-white" : "bg-slate-100 text-slate-900"}`}
+                aria-label="Tutup menu"
+                className={`flex size-11 items-center justify-center rounded-xl transition-colors ${isDark ? "bg-white/5 text-white hover:bg-white/10" : "bg-slate-100 text-slate-900 hover:bg-slate-200"}`}
               >
                 <X size={20} />
               </button>
             </div>
-            <div className="flex flex-col gap-6 mb-auto">
-              {t.nav.map((item: string, idx: number) => (
-                <a
-                  key={idx}
-                  href={`#${navEnKeys[idx]}`}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setIsMenuOpen(false);
-                    const targetId = navEnKeys[idx];
-                    if (onNavigateSection(targetId)) return;
-                    const el = document.getElementById(targetId);
-                    if (el) {
-                      const top = window.scrollY + el.getBoundingClientRect().top;
-                      window.scrollTo({ top, behavior: "smooth" });
-                      window.history.replaceState(null, "", `#${targetId}`);
-                    }
-                  }}
-                  className={`text-base font-bold tracking-widest transition-colors ${isDark ? "text-slate-400 hover:text-white" : "text-slate-500 hover:text-slate-900"}`}
-                >
-                  {item}
-                </a>
-              ))}
-            </div>
-            <div className="pt-8 border-t border-white/5 space-y-4">
-              <div className="flex gap-4">
-                <button
-                  onClick={() => setIsDark(!isDark)}
-                  className={`flex-1 p-4 rounded-2xl flex items-center justify-center gap-2 border ${isDark ? "bg-white/5 border-white/10 text-yellow-400" : "bg-slate-50 border-slate-200 text-indigo-600"}`}
-                >
-                  {isDark ? <Sun size={20} /> : <Moon size={20} />}
-                </button>
-                <button
-                  onClick={() => setLang(lang === "en" ? "id" : "en")}
-                  className={`flex-1 p-4 rounded-2xl flex items-center justify-center gap-2 border ${isDark ? "bg-white/5 border-white/10 text-white" : "bg-slate-50 border-slate-200 text-slate-900"}`}
-                >
-                  <Languages size={20} />
-                  <span className="font-bold">
-                    {lang === "en" ? "ID" : "EN"}
-                  </span>
-                </button>
-                <button
-                  onClick={toggleMusic}
-                  className={`flex-1 p-4 rounded-2xl flex items-center justify-center gap-2 border ${isDark ? "bg-white/5 border-white/10 text-blue-400" : "bg-slate-50 border-slate-200 text-blue-600"}`}
-                >
-                  {isMusicPlaying ? (
-                    <Volume2 size={20} />
-                  ) : (
-                    <VolumeX size={20} />
-                  )}
-                </button>
+
+            <nav className="mt-8 flex-1 overflow-y-auto" aria-label="Navigasi utama">
+              <div className="grid grid-cols-2 gap-3">
+                {t.nav.map((item: string, idx: number) => {
+                  const Icon = NAV_ICONS[idx] ?? FileText;
+                  return (
+                    <motion.a
+                      key={navEnKeys[idx] || idx}
+                      href={`#${navEnKeys[idx]}`}
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.06 + idx * 0.05, duration: 0.28, ease: "easeOut" }}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        navigateTo(navEnKeys[idx]);
+                      }}
+                      className={`group relative min-h-[6.25rem] overflow-hidden rounded-2xl border p-4 transition-all duration-200 active:scale-[0.98] ${isDark ? "border-white/10 bg-white/[0.035] hover:-translate-y-0.5 hover:border-blue-400/40 hover:bg-blue-400/10" : "border-slate-200 bg-slate-50/80 hover:-translate-y-0.5 hover:border-blue-200 hover:bg-blue-50"}`}
+                    >
+                      <span className={`absolute right-4 top-4 font-mono text-[10px] ${isDark ? "text-blue-400/75" : "text-blue-600/75"}`}>{String(idx + 1).padStart(2, "0")}</span>
+                      <Icon size={24} strokeWidth={1.8} className={`absolute left-4 top-4 ${isDark ? "text-blue-400" : "text-blue-600"}`} />
+                      <span className="absolute bottom-4 left-4 max-w-[calc(100%-3.5rem)] text-xs font-semibold tracking-wide">{item}</span>
+                      <ArrowUpRight size={15} className="absolute bottom-4 right-4 opacity-30 transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:opacity-100" />
+                    </motion.a>
+                  );
+                })}
               </div>
-              <a
-                href="#contact"
-                onClick={() => setIsMenuOpen(false)}
-                className="hidden md:block w-full bg-blue-600 hover:bg-blue-700 text-white py-4 rounded-2xl text-center font-bold uppercase tracking-widest shadow-lg shadow-blue-900/20"
-              >
-                {t.contactBtn}
-              </a>
-            </div>
-          </motion.div>
+            </nav>
+
+            <footer className={`mt-5 border-t pt-5 ${isDark ? "border-white/10" : "border-slate-200"}`}>
+              <div>
+                <div>
+                  <p className={`font-display text-lg font-bold leading-tight tracking-tight ${isDark ? "text-white" : "text-slate-900"}`}>{t.contactHeader}</p>
+                </div>
+              </div>
+              <div className="mt-4 flex items-center gap-2">
+                {socials.map((social) => {
+                  const Icon = social.icon;
+                  return (
+                    <a
+                      key={social.label}
+                      href={social.href}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={social.label}
+                      className={`flex size-10 items-center justify-center rounded-xl border transition-all duration-200 hover:-translate-y-0.5 ${isDark ? "border-white/10 bg-white/5 text-slate-300 hover:border-blue-400/40 hover:bg-blue-400/10 hover:text-white" : "border-slate-200 bg-slate-50 text-slate-500 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"}`}
+                    >
+                      <Icon size={16} />
+                    </a>
+                  );
+                })}
+              </div>
+            </footer>
+          </motion.aside>
         </>
       )}
     </AnimatePresence>

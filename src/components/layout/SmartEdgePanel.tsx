@@ -25,7 +25,16 @@ export function SmartEdgePanel({
   contactHref = "#contact",
 }: SmartEdgePanelProps) {
   const [edgeOpen, setEdgeOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
   const edgeRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 639px)");
+    const syncViewport = () => setIsMobile(media.matches);
+    syncViewport();
+    media.addEventListener("change", syncViewport);
+    return () => media.removeEventListener("change", syncViewport);
+  }, []);
 
   useEffect(() => {
     if (!edgeOpen) return;
@@ -63,7 +72,7 @@ export function SmartEdgePanel({
         <motion.div
           initial={false}
           animate={{
-            width: edgeOpen ? 52 : 0,
+            width: edgeOpen ? (isMobile ? 44 : 52) : 0,
             opacity: edgeOpen ? 1 : 0,
           }}
           transition={{
@@ -74,7 +83,10 @@ export function SmartEdgePanel({
           }}
           className="overflow-hidden shrink-0"
         >
-          <div className="w-[52px] flex flex-col items-center gap-1.5 py-2.5 pl-2 pr-0.5">
+          <div
+            style={{ width: isMobile ? 44 : 52 }}
+            className="flex flex-col items-center gap-1 py-2 pl-1 pr-0.5 sm:gap-1.5 sm:py-2.5 sm:pl-2"
+          >
             {/* 1. Toggle Theme */}
             <Tooltip
               side="right"
@@ -93,7 +105,7 @@ export function SmartEdgePanel({
               type="button"
               onClick={() => setIsDark(!isDark)}
               aria-label="Toggle theme"
-              className={`size-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+              className={`size-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer sm:size-9 sm:rounded-xl ${
                 isDark
                   ? "hover:bg-slate-100 text-amber-500"
                   : "hover:bg-white/15 text-white"
@@ -109,7 +121,7 @@ export function SmartEdgePanel({
               type="button"
               onClick={() => setLang(lang === "en" ? "id" : "en")}
               aria-label="Change language"
-              className={`size-9 rounded-xl flex items-center justify-center text-xs font-extrabold uppercase tracking-wider transition-colors cursor-pointer ${
+              className={`size-8 rounded-lg flex items-center justify-center text-[11px] font-extrabold uppercase tracking-wider transition-colors cursor-pointer sm:size-9 sm:rounded-xl sm:text-xs ${
                 isDark
                   ? "hover:bg-slate-100 text-slate-600"
                   : "hover:bg-white/15 text-white"
@@ -125,7 +137,7 @@ export function SmartEdgePanel({
               type="button"
               onClick={toggleMusic}
               aria-label="Toggle music player"
-              className={`size-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+              className={`size-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer sm:size-9 sm:rounded-xl ${
                 isDark
                   ? "hover:bg-slate-100 text-slate-600"
                   : "hover:bg-white/15 text-white"
@@ -147,7 +159,7 @@ export function SmartEdgePanel({
               href={contactHref}
               onClick={() => setEdgeOpen(false)}
               aria-label={contactLabel}
-              className={`size-9 rounded-xl flex items-center justify-center shadow-sm transition-all active:scale-95 ${
+              className={`size-8 rounded-lg flex items-center justify-center shadow-sm transition-all active:scale-95 sm:size-9 sm:rounded-xl ${
                 isDark
                   ? "bg-primary hover:bg-primary/90 text-white"
                   : "bg-white hover:bg-white/90 text-primary"
@@ -165,7 +177,7 @@ export function SmartEdgePanel({
           onClick={() => setEdgeOpen((prev) => !prev)}
           aria-label="Toggle quick controls"
           aria-expanded={edgeOpen}
-          className="w-4 py-4 flex flex-col items-center justify-center gap-1 cursor-pointer select-none shrink-0"
+          className="w-4 min-w-4 min-h-11 py-3 flex flex-col items-center justify-center gap-1 cursor-pointer select-none shrink-0 sm:min-h-0 sm:py-4"
         >
           <span
             className={`w-0.5 h-3.5 rounded-full transition-colors ${

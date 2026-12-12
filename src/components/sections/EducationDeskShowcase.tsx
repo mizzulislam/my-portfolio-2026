@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CheckCircle2,
+  X,
 } from "lucide-react";
 import { InteractiveGrid } from "../ui";
 import { AssetImage } from "../ui/creative-ledger/AssetImage";
@@ -58,8 +59,10 @@ export function EducationDeskShowcase({
   const [isDrawerRetracted, setIsDrawerRetracted] = useState(true);
   const isSectionNavigationLocked = isDrawerOpen || !isDrawerRetracted;
   const [isDrawerHovered, setIsDrawerHovered] = useState(false);
+  const [isBookTouchRevealed, setIsBookTouchRevealed] = useState(false);
   const [canShowDrawerTooltip, setCanShowDrawerTooltip] = useState(true);
   const [isPaperModalOpen, setIsPaperModalOpen] = useState(false);
+  const [isPaperModalLoading, setIsPaperModalLoading] = useState(false);
   const [isScrolling, setIsScrolling] = useState(false);
   const [scrollMetrics, setScrollMetrics] = useState({
     topRatio: 0,
@@ -73,6 +76,8 @@ export function EducationDeskShowcase({
   const prevDrawerOpenRef = useRef(false);
   const isPaperModalOpenRef = useRef(false);
   const didDragBookRef = useRef(false);
+  const drawerPointerTypeRef = useRef<string | null>(null);
+  const bookPointerTypeRef = useRef<string | null>(null);
   isPaperModalOpenRef.current = isPaperModalOpen;
 
   useEffect(() => {
@@ -108,6 +113,47 @@ export function EducationDeskShowcase({
   const selectedInstitution = (lang === "en" && selected.institutionEn) || selected.institution;
   const selectedLocation = (lang === "en" && selected.locationEn) || selected.location;
   const selectedPeriod = localizedEducationPeriod(selected.period, lang);
+
+  const handleDrawerAssetClick = useCallback(() => {
+    const isTouchInput =
+      drawerPointerTypeRef.current === "touch" ||
+      drawerPointerTypeRef.current === "pen";
+
+    // Touch/pen users get a reveal tap first, then a second tap opens the drawer.
+    if (isTouchInput && !isDrawerOpen && !isDrawerHovered) {
+      setIsDrawerHovered(true);
+      setCanShowDrawerTooltip(true);
+      return;
+    }
+
+    setIsDrawerOpen((prev) => !prev);
+    setIsDrawerHovered(false);
+  }, [isDrawerHovered, isDrawerOpen]);
+
+  const handleBookAssetClick = useCallback(() => {
+    const isTouchInput =
+      bookPointerTypeRef.current === "touch" ||
+      bookPointerTypeRef.current === "pen";
+
+    if (isTouchInput && !isBookTouchRevealed) {
+      setIsBookTouchRevealed(true);
+      return;
+    }
+
+    setIsBookTouchRevealed(false);
+    setIsDrawerOpen(true);
+  }, [isBookTouchRevealed]);
+
+  const openPaperModal = useCallback(() => {
+    setIsPaperModalLoading(true);
+    setIsPaperModalOpen(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isPaperModalLoading) return;
+    const timer = window.setTimeout(() => setIsPaperModalLoading(false), 700);
+    return () => window.clearTimeout(timer);
+  }, [isPaperModalLoading]);
 
   const updateScrollMetrics = useCallback(() => {
     const el = scrollContainerRef.current;
@@ -284,7 +330,7 @@ export function EducationDeskShowcase({
     <section
       ref={sectionRef}
       id="education-showcase"
-      className="pt-8 sm:pt-10 pb-0 px-6 sm:px-10 md:px-14 relative z-20 overflow-hidden bg-background shadow-[0_-24px_60px_rgba(0,0,0,0.28)]"
+      className="min-h-screen w-full min-w-0 flex flex-col lg:block pt-8 sm:pt-10 pb-0 px-6 sm:px-10 md:px-14 relative z-20 overflow-hidden bg-background shadow-[0_-24px_60px_rgba(0,0,0,0.28)]"
     >
       <InteractiveGrid isDark={isDark} />
 
@@ -300,11 +346,11 @@ export function EducationDeskShowcase({
               : educationDeskAssets.lightRoom
           }
           alt=""
-          className="w-full h-[118vh] object-cover object-top transition-opacity duration-300"
+          className="w-full h-full min-h-screen object-cover object-top max-lg:scale-[1] max-lg:translate-x-0 max-lg:translate-y-0 transition-opacity duration-300"
         />
       </div>
 
-      <div className="max-w-7xl mx-auto relative z-10 flex flex-col">
+      <div className="w-full min-w-0 max-w-7xl mx-auto relative z-10 flex flex-1 flex-col lg:flex-none">
         {/* Top-Left Title + Top-Right Segmented Education Level Pill */}
         <div className="mb-4 flex min-w-0 flex-col items-start gap-3 pt-2 sm:mb-6 lg:flex-row lg:items-center lg:justify-between">
           <span
@@ -325,7 +371,7 @@ export function EducationDeskShowcase({
                   : "Select education level"
               }
               className={cn(
-                "no-scrollbar inline-flex min-w-0 max-w-full items-center gap-0.5 overflow-x-auto overflow-y-hidden rounded-full border p-1 shadow-sm backdrop-blur-md transition-colors duration-300",
+                "no-scrollbar inline-flex max-lg:hidden min-w-0 max-w-full items-center gap-0.5 overflow-x-auto overflow-y-hidden rounded-full border p-1 shadow-sm backdrop-blur-md transition-colors duration-300",
                 isDark
                   ? "bg-slate-950/50 border-white/15"
                   : "bg-white/70 border-slate-900/10",
@@ -373,8 +419,8 @@ export function EducationDeskShowcase({
 
         {/* Frozen Section Navigation Buttons (only rendered when slide is active so tooltips never overlap) */}
         {isActive && (
-        <div className="pointer-events-none absolute inset-x-0 top-[43.63svh] -translate-y-1/2 z-30 px-6 sm:px-10 md:px-14">
-          <div className="w-full max-w-[980px] mx-auto flex items-center justify-between">
+        <div className="pointer-events-none absolute inset-x-0 top-[50svh] -translate-y-1/2 z-30 px-6 sm:px-10 md:px-14">
+          <div className="w-full min-w-0 max-w-[980px] mx-auto flex items-center justify-between">
             <div className="pointer-events-auto">
               <Tooltip
                 label={
@@ -504,7 +550,7 @@ export function EducationDeskShowcase({
         <div
           ref={stageRef}
           className={cn(
-            "relative w-full max-w-[980px] mx-auto mt-3 sm:mt-4 px-12 sm:px-16 flex items-center justify-center select-none [overflow-anchor:none] transition-[padding,margin] duration-300 ease-out",
+            "relative max-lg:w-[140%] max-lg:left-1/2 max-lg:-translate-x-1/2 max-lg:translate-y-[-8px] max-lg:mx-0 w-full min-w-0 max-w-[980px] mx-auto mt-auto lg:mt-3 px-0 lg:px-12 sm:px-16 flex items-center justify-center select-none [overflow-anchor:none] transition-[padding,margin] duration-300 ease-out",
             isDrawerOpen ? "pb-[16%] mb-0" : "pb-0 -mb-[12px]",
           )}
         >
@@ -642,12 +688,20 @@ export function EducationDeskShowcase({
                         damping: 28,
                         mass: 0.5,
                       }}
+                      onPointerDown={(e) => {
+                        bookPointerTypeRef.current = e.pointerType;
+                      }}
                       onClick={() => {
                         if (!didDragBookRef.current) {
-                          setIsDrawerOpen(true);
+                          handleBookAssetClick();
                         }
                       }}
-                      className="w-full touch-pan-y select-none drop-shadow-[0_18px_22px_rgba(0,0,0,0.40)] hover:drop-shadow-[0_16px_26px_rgba(96,165,250,0.5)] transition-[filter] duration-200 opacity-100 cursor-grab active:cursor-grabbing"
+                      className={cn(
+                        "relative w-full touch-pan-y select-none transition-[filter] duration-200 opacity-100 cursor-grab active:cursor-grabbing",
+                        isBookTouchRevealed
+                          ? "drop-shadow-[0_16px_26px_rgba(96,165,250,0.5)]"
+                          : "drop-shadow-[0_18px_22px_rgba(0,0,0,0.40)] hover:drop-shadow-[0_16px_26px_rgba(96,165,250,0.5)]",
+                      )}
                     >
                       <AssetImage
                         src={selected.image}
@@ -655,6 +709,13 @@ export function EducationDeskShowcase({
                         draggable={false}
                         className="w-full h-auto block opacity-100 pointer-events-none select-none"
                       />
+                      {isBookTouchRevealed && (
+                        <span className="pointer-events-none absolute left-1/2 bottom-full z-50 mb-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1 text-[10px] font-semibold text-slate-900 shadow-lg">
+                          {lang === "id"
+                            ? "Klik lagi untuk membuka detail"
+                            : "Tap again to open details"}
+                        </span>
+                      )}
                     </motion.div>
                   </Tooltip>
                 </motion.div>}
@@ -682,14 +743,12 @@ export function EducationDeskShowcase({
                       : 0.918,
                 }}
                 transition={{
-                  type: "spring",
-                  stiffness: 320,
-                  damping: 28,
-                  mass: 0.85,
+                  duration: 0.48,
+                  ease: [0.22, 1, 0.36, 1],
                 }}
                 style={{ transformOrigin: "top center" }}
                 className={cn(
-                  "group absolute left-[2.2%] top-[77.5%] w-[95.6%] z-10",
+                  "group absolute left-[2.2%] top-[77.5%] w-[95.6%] z-10 will-change-transform",
                   isDrawerOpen ? "pointer-events-auto" : "pointer-events-none",
                 )}
               >
@@ -706,7 +765,10 @@ export function EducationDeskShowcase({
                         ? "Buka laci detail"
                         : "Open detail drawer"
                   }
-                  onClick={() => setIsDrawerOpen((prev) => !prev)}
+                  onClick={handleDrawerAssetClick}
+                  onPointerDown={(e) => {
+                    drawerPointerTypeRef.current = e.pointerType;
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
@@ -742,9 +804,9 @@ export function EducationDeskShowcase({
                         : "Closed Drawer"
                   }
                   className={cn(
-                    "w-full h-auto block transition-[filter] duration-300",
+                    "w-full h-auto block",
                     isDrawerOpen
-                      ? "drop-shadow-[0_26px_38px_rgba(0,0,0,0.58)]"
+                      ? "drop-shadow-[0_20px_28px_rgba(0,0,0,0.48)]"
                       : isDrawerHovered
                         ? "drop-shadow-[0_6px_14px_rgba(96,165,250,0.45)]"
                         : "",
@@ -757,9 +819,7 @@ export function EducationDeskShowcase({
                     role="tooltip"
                     className={cn(
                       "pointer-events-none absolute bottom-[5%] sm:bottom-[12%] left-1/2 -translate-x-1/2 z-40 whitespace-nowrap rounded-full border px-3 py-1 text-[10px] sm:text-[11px] font-semibold shadow-sm transition-opacity duration-150",
-                      isDrawerOpen
-                        ? "border-slate-200 bg-white text-slate-900"
-                        : "border-slate-700/80 bg-slate-900/90 text-white",
+                      "border-slate-200 bg-white text-slate-900",
                     )}
                   >
                     {isDrawerOpen
@@ -778,7 +838,7 @@ export function EducationDeskShowcase({
                     disabled={!isDrawerOpen}
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (isDrawerOpen) setIsPaperModalOpen(true);
+                      if (isDrawerOpen) openPaperModal();
                     }}
                     whileHover={isDrawerOpen ? { y: -3, scale: 1.01 } : undefined}
                     transition={{
@@ -873,7 +933,10 @@ export function EducationDeskShowcase({
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.2 }}
-                onClick={() => setIsPaperModalOpen(false)}
+                onClick={() => {
+                  setIsPaperModalLoading(false);
+                  setIsPaperModalOpen(false);
+                }}
                 className="fixed inset-0 z-[9999] bg-black/75 backdrop-blur-sm overscroll-none flex items-stretch justify-start p-0 cursor-pointer"
               >
             <motion.div
@@ -882,7 +945,7 @@ export function EducationDeskShowcase({
               exit={{ opacity: 0, x: -16 }}
               transition={{ type: "spring", stiffness: 360, damping: 28 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative h-screen max-h-screen aspect-[782/990] max-w-[92vw] select-text cursor-default z-10"
+              className="relative h-screen max-h-screen aspect-[782/990] max-w-[92vw] max-lg:w-screen max-lg:max-w-none max-lg:aspect-auto select-text cursor-default z-10"
             >
               {/* Flat Archival Paper Asset */}
               <AssetImage
@@ -895,6 +958,60 @@ export function EducationDeskShowcase({
                 className="w-full h-full object-fill drop-shadow-[0_30px_60px_rgba(0,0,0,0.65)] pointer-events-none"
               />
 
+              {/* Mobile loading transition: avatar leads into the formal education detail modal. */}
+              {isPaperModalLoading && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="absolute inset-0 z-40 flex items-center justify-center bg-white/80 backdrop-blur-[2px] lg:hidden"
+                >
+                  <motion.div
+                    animate={{ y: [24, 0, -5, 0], scale: [0.94, 1, 1.03, 1] }}
+                    transition={{ duration: 0.7, ease: "easeOut" }}
+                    className="w-44"
+                  >
+                    <AssetImage
+                      src="/assets/creative-ledger/education/avatar-reading.webp"
+                      alt={lang === "id" ? "Memuat detail pendidikan" : "Loading education details"}
+                      className="w-full h-auto block drop-shadow-[0_18px_36px_rgba(0,0,0,0.35)]"
+                    />
+                  </motion.div>
+                </motion.div>
+              )}
+
+              {/* Mobile-only floating navigation and close controls. */}
+              <div className="pointer-events-none absolute inset-x-3 top-1/2 z-50 flex -translate-y-1/2 items-center justify-between lg:hidden">
+                <button
+                  type="button"
+                  onClick={handlePrev}
+                  aria-label={lang === "id" ? "Jenjang sebelumnya" : "Previous education"}
+                  className="pointer-events-auto inline-flex size-9 items-center justify-center rounded-full border border-slate-300/90 bg-white/90 text-slate-700 shadow-lg transition-colors hover:bg-slate-900 hover:text-white"
+                >
+                  <ChevronLeft className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNext}
+                  aria-label={lang === "id" ? "Jenjang berikutnya" : "Next education"}
+                  className="pointer-events-auto inline-flex size-9 items-center justify-center rounded-full border border-slate-300/90 bg-white/90 text-slate-700 shadow-lg transition-colors hover:bg-slate-900 hover:text-white"
+                >
+                  <ChevronRight className="size-4" />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsPaperModalLoading(false);
+                  setIsPaperModalOpen(false);
+                }}
+                aria-label={lang === "id" ? "Tutup detail pendidikan" : "Close education details"}
+                className="absolute right-3 top-3 z-50 inline-flex size-9 items-center justify-center rounded-full border border-slate-300/90 bg-white/90 text-slate-700 shadow-lg transition-colors hover:bg-slate-900 hover:text-white lg:hidden"
+              >
+                <X className="size-4" />
+              </button>
+
               {/* Document Content Overlaid Inside the HVS Paper (native scrollbar hidden) */}
               <div
                 ref={scrollContainerRef}
@@ -904,13 +1021,13 @@ export function EducationDeskShowcase({
               >
                 {/* Institution Header */}
                 <div className="border-b border-slate-200 pb-5 space-y-3">
-                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center justify-between gap-3">
                     <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-blue-700">
                       <BookOpen className="size-3.5" />
                       {selected.level[lang]}
                     </span>
 
-                    <div className="inline-flex items-center gap-1.5 shrink-0">
+                    <div className="hidden lg:inline-flex items-center gap-1.5 shrink-0">
                       <Tooltip
                         label={lang === "id" ? "Sebelumnya" : "Previous"}
                         side="bottom"
