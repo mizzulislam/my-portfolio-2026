@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "motion/react";
+import * as Dialog from "@radix-ui/react-dialog";
 import {
   MapPin,
   Award,
@@ -11,7 +12,6 @@ import {
   ChevronLeft,
   ChevronRight,
   CheckCircle2,
-  X,
 } from "lucide-react";
 import { InteractiveGrid } from "../ui";
 import { AssetImage } from "../ui/creative-ledger/AssetImage";
@@ -21,6 +21,10 @@ import { lockPageScroll } from "../../lib/pageScrollLock";
 import { localizedEducationPeriod } from "@/src/features/education/educationPeriod";
 import { educationBookPosition, educationDeskAssets, getEducationBookSizeClass } from "@/src/features/education/educationScene";
 import { ShelfCertificateGallery } from "./ShelfCertificateGallery";
+import { DeskTourButton } from "./DeskTourButton";
+import { DeskDialogClose, DeskTouchHint, deskTouchGlow } from "./DeskObjectControls";
+import { useDeskObjectPreview } from "@/src/features/desk-tour/useDeskObjectPreview";
+import { captureDeskView, restoreDeskView, type DeskView } from "../../lib/deskView";
 import {
   siteSettingsApi,
   SITE_SETTINGS_UPDATED_EVENT,
@@ -29,11 +33,21 @@ import {
   DEFAULT_EDUCATION_DESK,
   EducationDeskEntry,
 } from "../../types/siteSettings";
+import "../../features/education/paperDetailEntrance.css";
+
+const paperControlColors = "border-slate-300/90 bg-white/90 text-slate-700 hover:bg-slate-900 hover:text-white";
+const paperAvatarSrc = "/assets/creative-ledger/education/avatar-reading.webp";
+
+interface PaperEntrance {
+  mobile: boolean;
+  origin: { x: number; y: number } | null;
+}
 
 interface EducationDeskShowcaseProps {
   isDark: boolean;
   lang?: "en" | "id";
   isActive?: boolean;
+  autoStartGuide?: boolean;
   onPrevSection?: () => void;
   onNextSection?: () => void;
 }
@@ -42,6 +56,7 @@ export function EducationDeskShowcase({
   isDark,
   lang = "id",
   isActive = true,
+  autoStartGuide = false,
   onPrevSection,
   onNextSection,
 }: EducationDeskShowcaseProps) {
@@ -59,10 +74,9 @@ export function EducationDeskShowcase({
   const [isDrawerRetracted, setIsDrawerRetracted] = useState(true);
   const isSectionNavigationLocked = isDrawerOpen || !isDrawerRetracted;
   const [isDrawerHovered, setIsDrawerHovered] = useState(false);
-  const [isBookTouchRevealed, setIsBookTouchRevealed] = useState(false);
-  const [canShowDrawerTooltip, setCanShowDrawerTooltip] = useState(true);
+  const touch = useDeskObjectPreview(isActive);
   const [isPaperModalOpen, setIsPaperModalOpen] = useState(false);
-  const [isPaperModalLoading, setIsPaperModalLoading] = useState(false);
+  const [paperEntrance, setPaperEntrance] = useState<PaperEntrance>({ mobile: false, origin: null });
   const [isScrolling, setIsScrolling] = useState(false);
   const [scrollMetrics, setScrollMetrics] = useState({
     topRatio: 0,
@@ -76,8 +90,10 @@ export function EducationDeskShowcase({
   const prevDrawerOpenRef = useRef(false);
   const isPaperModalOpenRef = useRef(false);
   const didDragBookRef = useRef(false);
-  const drawerPointerTypeRef = useRef<string | null>(null);
-  const bookPointerTypeRef = useRef<string | null>(null);
+  const drawerViewRef = useRef<DeskView | null>(null);
+  const drawerReturnRef = useRef<DeskView | null>(null);
+  const paperViewRef = useRef<DeskView | null>(null);
+  const closedDrawerRef = useRef<HTMLButtonElement>(null);
   isPaperModalOpenRef.current = isPaperModalOpen;
 
   useEffect(() => {
@@ -114,46 +130,44 @@ export function EducationDeskShowcase({
   const selectedLocation = (lang === "en" && selected.locationEn) || selected.location;
   const selectedPeriod = localizedEducationPeriod(selected.period, lang);
 
-  const handleDrawerAssetClick = useCallback(() => {
-    const isTouchInput =
-      drawerPointerTypeRef.current === "touch" ||
-      drawerPointerTypeRef.current === "pen";
+  const drawerAction = isDrawerOpen
+    ? lang === "id" ? "Tutup laci" : "Close drawer"
+    : lang === "id" ? "Buka laci detail" : "Open detail drawer";
+  const paperAction = lang === "id" ? "Buka detail pendidikan" : "Open education details";
+  const bookAction = lang === "id" ? "Buka laci dari ijazah" : "Open drawer from the diploma";
 
-    // Touch/pen users get a reveal tap first, then a second tap opens the drawer.
-    if (isTouchInput && !isDrawerOpen && !isDrawerHovered) {
-      setIsDrawerHovered(true);
-      setCanShowDrawerTooltip(true);
-      return;
-    }
-
-    setIsDrawerOpen((prev) => !prev);
+  const toggleDrawer = (trigger: HTMLElement) => {
+    if (!isDrawerOpen) drawerViewRef.current = captureDeskView(trigger);
+    setIsDrawerOpen(!isDrawerOpen);
     setIsDrawerHovered(false);
-  }, [isDrawerHovered, isDrawerOpen]);
+  };
 
-  const handleBookAssetClick = useCallback(() => {
-    const isTouchInput =
-      bookPointerTypeRef.current === "touch" ||
-      bookPointerTypeRef.current === "pen";
-
-    if (isTouchInput && !isBookTouchRevealed) {
-      setIsBookTouchRevealed(true);
-      return;
+  const openPaperModal = (trigger: HTMLElement) => {
+    paperViewRef.current = captureDeskView(trigger);
+    const mobile = window.matchMedia("(width < 64rem)").matches;
+    let origin: PaperEntrance["origin"] = null;
+    if (mobile && window.matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+      const rect = trigger.getBoundingClientRect();
+      // Center the entrance on the portion of the paper that is actually visible.
+      origin = {
+        x: (Math.max(0, rect.left) + Math.min(window.innerWidth, rect.right)) / 2,
+        y: (Math.max(0, rect.top) + Math.min(window.innerHeight, rect.bottom)) / 2,
+      };
     }
-
-    setIsBookTouchRevealed(false);
-    setIsDrawerOpen(true);
-  }, [isBookTouchRevealed]);
-
-  const openPaperModal = useCallback(() => {
-    setIsPaperModalLoading(true);
+    setPaperEntrance({ mobile, origin });
     setIsPaperModalOpen(true);
-  }, []);
+  };
+
+  const closePaperModal = () => {
+    setIsPaperModalOpen(false);
+  };
 
   useEffect(() => {
-    if (!isPaperModalLoading) return;
-    const timer = window.setTimeout(() => setIsPaperModalLoading(false), 700);
-    return () => window.clearTimeout(timer);
-  }, [isPaperModalLoading]);
+    if (!isDrawerOpen || !window.matchMedia("(width < 64rem) and (prefers-reduced-motion: no-preference)").matches) return;
+    const avatar = new Image();
+    avatar.src = paperAvatarSrc;
+    void avatar.decode().catch(() => {});
+  }, [isDrawerOpen]);
 
   const updateScrollMetrics = useCallback(() => {
     const el = scrollContainerRef.current;
@@ -182,7 +196,7 @@ export function EducationDeskShowcase({
     }, 900);
   }, [updateScrollMetrics]);
 
-  // Auto-scroll and freeze page when drawer opens; scroll back and unfreeze when drawer closes
+  // Auto-scroll and freeze the page until the drawer is closed.
   useEffect(() => {
     const wasOpen = prevDrawerOpenRef.current;
     prevDrawerOpenRef.current = isDrawerOpen;
@@ -192,6 +206,12 @@ export function EducationDeskShowcase({
     let lockTimer: number | null = null;
     let unlockScroll: (() => void) | undefined;
     let closeTriggered = false;
+    let touchStart: { x: number; y: number } | undefined;
+
+    const trackTouchStart = (event: TouchEvent) => {
+      const finger = event.touches[0];
+      touchStart = finger ? { x: finger.clientX, y: finger.clientY } : undefined;
+    };
 
     const triggerCloseFromScroll = () => {
       if (closeTriggered || isPaperModalOpenRef.current) return;
@@ -212,12 +232,17 @@ export function EducationDeskShowcase({
           triggerCloseFromScroll();
         }
       } else if (e.type === "touchmove") {
-        triggerCloseFromScroll();
+        const finger = (e as TouchEvent).touches[0];
+        if (finger && touchStart && Math.hypot(finger.clientX - touchStart.x, finger.clientY - touchStart.y) >= 12) {
+          triggerCloseFromScroll();
+        }
       }
     };
 
     const handleScrollKeys = (e: KeyboardEvent) => {
       if (e.defaultPrevented || isPaperModalOpenRef.current) return;
+      if (e.key === " " && e.target instanceof Element &&
+        e.target.closest("button, a, input, textarea, select, [role='button'], [contenteditable]")) return;
       if (
         e.key === "ArrowDown" ||
         e.key === "ArrowUp" ||
@@ -238,6 +263,7 @@ export function EducationDeskShowcase({
       window.addEventListener("touchmove", preventBackgroundScroll, {
         passive: false,
       });
+      window.addEventListener("touchstart", trackTouchStart, { passive: true });
       window.addEventListener("keydown", handleScrollKeys, { passive: false });
     };
 
@@ -258,8 +284,15 @@ export function EducationDeskShowcase({
         applyFreeze();
       }
     } else if (wasOpen && sectionEl) {
-      const sectionTop = window.scrollY + sectionEl.getBoundingClientRect().top;
-      window.scrollTo({ top: sectionTop, behavior: "smooth" });
+      const view = drawerViewRef.current;
+      drawerViewRef.current = null;
+      if (window.matchMedia("(width < 64rem)").matches && view) {
+        drawerReturnRef.current = view;
+      } else {
+        const sectionTop = window.scrollY + sectionEl.getBoundingClientRect().top;
+        window.scrollTo({ top: sectionTop, behavior: "smooth" });
+        view?.trigger.focus({ preventScroll: true });
+      }
     }
 
     return () => {
@@ -267,6 +300,7 @@ export function EducationDeskShowcase({
       unlockScroll?.();
       window.removeEventListener("wheel", preventBackgroundScroll);
       window.removeEventListener("touchmove", preventBackgroundScroll);
+      window.removeEventListener("touchstart", trackTouchStart);
       window.removeEventListener("keydown", handleScrollKeys);
     };
   }, [isDrawerOpen]);
@@ -288,9 +322,7 @@ export function EducationDeskShowcase({
     });
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setIsPaperModalOpen(false);
-      } else if (e.key === "ArrowLeft") {
+      if (e.key === "ArrowLeft") {
         setDirection(-1);
         setActiveIndex((prev) =>
           prev === 0 ? educationItems.length - 1 : prev - 1,
@@ -330,6 +362,7 @@ export function EducationDeskShowcase({
     <section
       ref={sectionRef}
       id="education-showcase"
+      {...touch.sectionHandlers}
       className="min-h-screen w-full min-w-0 flex flex-col lg:block pt-8 sm:pt-10 pb-0 px-6 sm:px-10 md:px-14 relative z-20 overflow-hidden bg-background shadow-[0_-24px_60px_rgba(0,0,0,0.28)]"
     >
       <InteractiveGrid isDark={isDark} />
@@ -350,21 +383,156 @@ export function EducationDeskShowcase({
         />
       </div>
 
-      <div className="w-full min-w-0 max-w-7xl mx-auto relative z-10 flex flex-1 flex-col lg:flex-none">
-        {/* Top-Left Title + Top-Right Segmented Education Level Pill */}
-        <div className="mb-4 flex min-w-0 flex-col items-start gap-3 pt-2 sm:mb-6 lg:flex-row lg:items-center lg:justify-between">
-          <span
-            className={cn(
-              "inline-block shrink-0 text-xs sm:text-sm font-semibold uppercase tracking-[0.22em]",
-              isDark ? "text-white/85" : "text-slate-900/85",
-            )}
-          >
-            {lang === "id" ? "PENDIDIKAN SAYA" : "MY EDUCATION"}
-          </span>
+      {/* Anchor the buttons to the section so content padding does not offset them. */}
+      {isActive && (
+        <div className="pointer-events-none absolute inset-x-0 top-[50svh] -translate-y-1/2 z-30 px-6 sm:px-10 md:px-14">
+          <div className="mx-auto flex w-full min-w-0 items-center justify-between lg:max-w-[980px]">
+            <div className="pointer-events-auto">
+              <Tooltip
+                label={
+                  onPrevSection && isSectionNavigationLocked
+                    ? lang === "id" ? "Tutup laci untuk lanjut" : "Close the drawer to continue"
+                    : onPrevSection
+                    ? lang === "id"
+                      ? "Ke Pengalaman Kerja & Organisasi"
+                      : "To Work & Organization Experience"
+                    : lang === "id"
+                      ? "Sebelumnya"
+                      : "Previous"
+                }
+                side="top"
+                delay={60}
+              >
+                <button
+                  type="button"
+                  disabled={Boolean(onPrevSection) && isSectionNavigationLocked}
+                  onClick={onPrevSection ?? handlePrev}
+                  aria-label={
+                    onPrevSection
+                      ? lang === "id"
+                        ? "Pindah ke Pengalaman Kerja & Organisasi"
+                        : "Switch to Work & Organization Experience"
+                      : lang === "id"
+                        ? "Buku sebelumnya"
+                        : "Previous book"
+                  }
+                  className={cn(
+                    "group relative inline-flex items-center justify-center size-10 lg:size-11 rounded-full border backdrop-blur-md shadow-sm transition-all duration-300 cursor-pointer",
+                    "disabled:pointer-events-none disabled:opacity-40",
+                    isDark
+                      ? "bg-slate-950/50 border-white/15 text-white hover:bg-slate-900/70 hover:border-transparent hover:shadow-[0_0_20px_rgba(96,165,250,0.55)]"
+                      : "bg-white/70 border-slate-900/10 text-slate-900 hover:bg-white/90 hover:border-transparent hover:shadow-[0_0_20px_rgba(37,99,235,0.45)]",
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -inset-[1px] rounded-full p-[1.5px] opacity-0 group-hover:opacity-100 transition-opacity duration-300 overflow-hidden"
+                    style={{
+                      WebkitMask:
+                        "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
+                      WebkitMaskComposite: "xor",
+                      maskComposite: "exclude",
+                    }}
+                  >
+                    <span
+                      className="absolute inset-[-150%] animate-[spin_2.2s_linear_infinite]"
+                      style={{
+                        background: isDark
+                          ? "conic-gradient(from 0deg, transparent 0deg, transparent 190deg, #60a5fa 265deg, #ffffff 330deg, transparent 360deg)"
+                          : "conic-gradient(from 0deg, transparent 0deg, transparent 190deg, #38bdf8 265deg, #2563eb 330deg, transparent 360deg)",
+                      }}
+                    />
+                  </span>
+                  <ChevronLeft className="relative z-10 size-5 transition-transform duration-300 group-hover:-translate-x-0.5" />
+                </button>
+              </Tooltip>
+            </div>
 
+            <div className="pointer-events-auto">
+              <Tooltip
+                label={
+                  onNextSection && isSectionNavigationLocked
+                    ? lang === "id" ? "Tutup laci untuk lanjut" : "Close the drawer to continue"
+                    : onNextSection
+                    ? lang === "id"
+                      ? "Ke Pengalaman Kerja & Organisasi"
+                      : "To Work & Organization Experience"
+                    : lang === "id"
+                      ? "Selanjutnya"
+                      : "Next"
+                }
+                side="top"
+                delay={60}
+              >
+                <button
+                  type="button"
+                  disabled={Boolean(onNextSection) && isSectionNavigationLocked}
+                  onClick={onNextSection ?? handleNext}
+                  data-desk-tour={onNextSection ? "switch-section" : undefined}
+                  aria-label={
+                    onNextSection
+                      ? lang === "id"
+                        ? "Pindah ke Pengalaman Kerja & Organisasi"
+                        : "Switch to Work & Organization Experience"
+                      : lang === "id"
+                        ? "Buku berikutnya"
+                        : "Next book"
+                  }
+                  className={cn(
+                    "group relative inline-flex items-center justify-center size-10 lg:size-11 rounded-full border backdrop-blur-md shadow-sm transition-all duration-300 cursor-pointer",
+                    "disabled:pointer-events-none disabled:opacity-40",
+                    isDark
+                      ? "bg-slate-950/50 border-white/15 text-white hover:bg-slate-900/70 hover:border-transparent hover:shadow-[0_0_20px_rgba(96,165,250,0.55)]"
+                      : "bg-white/70 border-slate-900/10 text-slate-900 hover:bg-white/90 hover:border-transparent hover:shadow-[0_0_20px_rgba(37,99,235,0.45)]",
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -inset-[1px] rounded-full p-[1.5px] opacity-0 group-hover:opacity-100 transition-opacity duration-300 overflow-hidden"
+                    style={{
+                      WebkitMask:
+                        "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
+                      WebkitMaskComposite: "xor",
+                      maskComposite: "exclude",
+                    }}
+                  >
+                    <span
+                      className="absolute inset-[-150%] animate-[spin_2.2s_linear_infinite]"
+                      style={{
+                        background: isDark
+                          ? "conic-gradient(from 0deg, transparent 0deg, transparent 190deg, #60a5fa 265deg, #ffffff 330deg, transparent 360deg)"
+                          : "conic-gradient(from 0deg, transparent 0deg, transparent 190deg, #38bdf8 265deg, #2563eb 330deg, transparent 360deg)",
+                      }}
+                    />
+                  </span>
+                  <ChevronRight className="relative z-10 size-5 transition-transform duration-300 group-hover:translate-x-0.5" />
+                </button>
+              </Tooltip>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="showcase-title-position">
+        <h2
+          className={cn(
+            "showcase-title-text",
+            isDark ? "text-white/85" : "text-slate-900/85",
+          )}
+        >
+          {lang === "id" ? "PENDIDIKAN SAYA" : "MY EDUCATION"}
+          {isActive && !isSectionNavigationLocked && !isPaperModalOpen && (
+            <DeskTourButton kind="education" lang={lang} autoStart={autoStartGuide} />
+          )}
+        </h2>
+      </div>
+
+      <div className="w-full min-w-0 max-w-7xl mx-auto relative z-10 flex flex-1 flex-col lg:flex-none">
+        <div className="mb-4 flex min-h-6 min-w-0 justify-end pt-2 sm:mb-6 sm:min-h-7">
           {educationItems.length > 1 && (
             <div
               role="tablist"
+              data-desk-tour="education-tabs"
               aria-label={
                 lang === "id"
                   ? "Pilih jenjang pendidikan"
@@ -416,135 +584,6 @@ export function EducationDeskShowcase({
             </div>
           )}
         </div>
-
-        {/* Frozen Section Navigation Buttons (only rendered when slide is active so tooltips never overlap) */}
-        {isActive && (
-        <div className="pointer-events-none absolute inset-x-0 top-[50svh] -translate-y-1/2 z-30 px-6 sm:px-10 md:px-14">
-          <div className="w-full min-w-0 max-w-[980px] mx-auto flex items-center justify-between">
-            <div className="pointer-events-auto">
-              <Tooltip
-                label={
-                  onPrevSection && isSectionNavigationLocked
-                    ? lang === "id" ? "Tutup laci untuk lanjut" : "Close the drawer to continue"
-                    : onPrevSection
-                    ? lang === "id"
-                      ? "Ke Pengalaman Kerja & Organisasi"
-                      : "To Work & Organization Experience"
-                    : lang === "id"
-                      ? "Sebelumnya"
-                      : "Previous"
-                }
-                side="top"
-                delay={60}
-              >
-                <button
-                  type="button"
-                  disabled={Boolean(onPrevSection) && isSectionNavigationLocked}
-                  onClick={onPrevSection ?? handlePrev}
-                  aria-label={
-                    onPrevSection
-                      ? lang === "id"
-                        ? "Pindah ke Pengalaman Kerja & Organisasi"
-                        : "Switch to Work & Organization Experience"
-                      : lang === "id"
-                        ? "Buku sebelumnya"
-                        : "Previous book"
-                  }
-                  className={cn(
-                    "group relative inline-flex items-center justify-center size-10 sm:size-11 rounded-full border backdrop-blur-md shadow-sm transition-all duration-300 cursor-pointer",
-                    "disabled:pointer-events-none disabled:opacity-40",
-                    isDark
-                      ? "bg-slate-950/50 border-white/15 text-white hover:bg-slate-900/70 hover:border-transparent hover:shadow-[0_0_20px_rgba(96,165,250,0.55)]"
-                      : "bg-white/70 border-slate-900/10 text-slate-900 hover:bg-white/90 hover:border-transparent hover:shadow-[0_0_20px_rgba(37,99,235,0.45)]",
-                  )}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -inset-[1px] rounded-full p-[1.5px] opacity-0 group-hover:opacity-100 transition-opacity duration-300 overflow-hidden"
-                    style={{
-                      WebkitMask:
-                        "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
-                      WebkitMaskComposite: "xor",
-                      maskComposite: "exclude",
-                    }}
-                  >
-                    <span
-                      className="absolute inset-[-150%] animate-[spin_2.2s_linear_infinite]"
-                      style={{
-                        background: isDark
-                          ? "conic-gradient(from 0deg, transparent 0deg, transparent 190deg, #60a5fa 265deg, #ffffff 330deg, transparent 360deg)"
-                          : "conic-gradient(from 0deg, transparent 0deg, transparent 190deg, #38bdf8 265deg, #2563eb 330deg, transparent 360deg)",
-                      }}
-                    />
-                  </span>
-                  <ChevronLeft className="relative z-10 size-5 transition-transform duration-300 group-hover:-translate-x-0.5" />
-                </button>
-              </Tooltip>
-            </div>
-
-            <div className="pointer-events-auto">
-              <Tooltip
-                label={
-                  onNextSection && isSectionNavigationLocked
-                    ? lang === "id" ? "Tutup laci untuk lanjut" : "Close the drawer to continue"
-                    : onNextSection
-                    ? lang === "id"
-                      ? "Ke Pengalaman Kerja & Organisasi"
-                      : "To Work & Organization Experience"
-                    : lang === "id"
-                      ? "Selanjutnya"
-                      : "Next"
-                }
-                side="top"
-                delay={60}
-              >
-                <button
-                  type="button"
-                  disabled={Boolean(onNextSection) && isSectionNavigationLocked}
-                  onClick={onNextSection ?? handleNext}
-                  aria-label={
-                    onNextSection
-                      ? lang === "id"
-                        ? "Pindah ke Pengalaman Kerja & Organisasi"
-                        : "Switch to Work & Organization Experience"
-                      : lang === "id"
-                        ? "Buku berikutnya"
-                        : "Next book"
-                  }
-                  className={cn(
-                    "group relative inline-flex items-center justify-center size-10 sm:size-11 rounded-full border backdrop-blur-md shadow-sm transition-all duration-300 cursor-pointer",
-                    "disabled:pointer-events-none disabled:opacity-40",
-                    isDark
-                      ? "bg-slate-950/50 border-white/15 text-white hover:bg-slate-900/70 hover:border-transparent hover:shadow-[0_0_20px_rgba(96,165,250,0.55)]"
-                      : "bg-white/70 border-slate-900/10 text-slate-900 hover:bg-white/90 hover:border-transparent hover:shadow-[0_0_20px_rgba(37,99,235,0.45)]",
-                  )}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -inset-[1px] rounded-full p-[1.5px] opacity-0 group-hover:opacity-100 transition-opacity duration-300 overflow-hidden"
-                    style={{
-                      WebkitMask:
-                        "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
-                      WebkitMaskComposite: "xor",
-                      maskComposite: "exclude",
-                    }}
-                  >
-                    <span
-                      className="absolute inset-[-150%] animate-[spin_2.2s_linear_infinite]"
-                      style={{
-                        background: isDark
-                          ? "conic-gradient(from 0deg, transparent 0deg, transparent 190deg, #60a5fa 265deg, #ffffff 330deg, transparent 360deg)"
-                          : "conic-gradient(from 0deg, transparent 0deg, transparent 190deg, #38bdf8 265deg, #2563eb 330deg, transparent 360deg)",
-                      }}
-                    />
-                  </span>
-                  <ChevronRight className="relative z-10 size-5 transition-transform duration-300 group-hover:translate-x-0.5" />
-                </button>
-              </Tooltip>
-            </div>
-          </div>
-        </div>
-        )}
 
         {/* Interactive Wooden Desk Stage: 1 Book at a time */}
         <div
@@ -634,7 +673,7 @@ export function EducationDeskShowcase({
               />
 
               {/* Interactive On-Shelf Certificate Gallery Album */}
-              <ShelfCertificateGallery lang={lang} isDark={isDark} />
+              <ShelfCertificateGallery lang={lang} isDark={isDark} touch={touch} />
 
               {/* Single Centered Book/Diploma with 100% full opacity & instant hover */}
               <AnimatePresence mode="wait" custom={direction}>
@@ -663,13 +702,19 @@ export function EducationDeskShowcase({
                     side="top"
                     offset={10}
                     delay={60}
+                    deskTrigger
                   >
-                    <motion.div
+                    <motion.button
+                      type="button"
+                      data-desk-tour="diploma"
+                      data-desk-object="diploma"
+                      aria-label={bookAction}
                       whileHover={{ y: -4, scale: 1.02 }}
                       drag={educationItems.length > 1 ? "x" : false}
                       dragConstraints={{ left: 0, right: 0 }}
                       dragElastic={0.28}
                       onDragStart={() => {
+                        touch.clear();
                         didDragBookRef.current = true;
                       }}
                       onDragEnd={(_, info) => {
@@ -688,18 +733,15 @@ export function EducationDeskShowcase({
                         damping: 28,
                         mass: 0.5,
                       }}
-                      onPointerDown={(e) => {
-                        bookPointerTypeRef.current = e.pointerType;
-                      }}
-                      onClick={() => {
-                        if (!didDragBookRef.current) {
-                          handleBookAssetClick();
+                      onClick={(event) => {
+                        if (!didDragBookRef.current && !isDrawerOpen && touch.activate(event, bookAction)) {
+                          toggleDrawer(event.currentTarget);
                         }
                       }}
                       className={cn(
-                        "relative w-full touch-pan-y select-none transition-[filter] duration-200 opacity-100 cursor-grab active:cursor-grabbing",
-                        isBookTouchRevealed
-                          ? "drop-shadow-[0_16px_26px_rgba(96,165,250,0.5)]"
+                        "relative block w-full appearance-none border-0 bg-transparent p-0 touch-pan-y select-none transition-[filter] duration-200 opacity-100 cursor-grab active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-ring",
+                        touch.preview?.object === "diploma"
+                          ? deskTouchGlow
                           : "drop-shadow-[0_18px_22px_rgba(0,0,0,0.40)] hover:drop-shadow-[0_16px_26px_rgba(96,165,250,0.5)]",
                       )}
                     >
@@ -709,17 +751,25 @@ export function EducationDeskShowcase({
                         draggable={false}
                         className="w-full h-auto block opacity-100 pointer-events-none select-none"
                       />
-                      {isBookTouchRevealed && (
-                        <span className="pointer-events-none absolute left-1/2 bottom-full z-50 mb-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1 text-[10px] font-semibold text-slate-900 shadow-lg">
-                          {lang === "id"
-                            ? "Klik lagi untuk membuka detail"
-                            : "Tap again to open details"}
-                        </span>
-                      )}
-                    </motion.div>
+                    </motion.button>
                   </Tooltip>
                 </motion.div>}
               </AnimatePresence>
+
+              {educationItems.length > 0 && !isDrawerOpen && (
+                <button
+                  ref={closedDrawerRef}
+                  type="button"
+                  data-desk-tour="drawer"
+                  data-desk-object="drawer"
+                  aria-label={drawerAction}
+                  aria-disabled={!isDrawerRetracted}
+                  onClick={(event) => {
+                    if (isDrawerRetracted && touch.activate(event, drawerAction)) toggleDrawer(event.currentTarget);
+                  }}
+                  className="absolute inset-x-[7%] bottom-[3.5%] z-[27] h-[14%] min-h-12 cursor-pointer appearance-none border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-ring lg:hidden"
+                />
+              )}
 
               {/* Interactive Bottom Drawer Layer (single continuous asset sliding behind desk-top-overlay) */}
               <motion.div
@@ -728,7 +778,12 @@ export function EducationDeskShowcase({
                   if (isDrawerOpen) setIsDrawerRetracted(false);
                 }}
                 onAnimationComplete={() => {
-                  if (!isDrawerOpen) setIsDrawerRetracted(true);
+                  if (!isDrawerOpen) {
+                    setIsDrawerRetracted(true);
+                    const view = drawerReturnRef.current;
+                    drawerReturnRef.current = null;
+                    if (view) window.requestAnimationFrame(() => restoreDeskView(view, closedDrawerRef.current));
+                  }
                 }}
                 animate={{
                   y: isDrawerOpen
@@ -752,42 +807,23 @@ export function EducationDeskShowcase({
                   isDrawerOpen ? "pointer-events-auto" : "pointer-events-none",
                 )}
               >
-                {/* Hitbox: when closed, only cover visible white front panel; when open, cover full drawer */}
-                {educationItems.length > 0 && <div
-                  role="button"
-                  tabIndex={0}
-                  aria-label={
-                    isDrawerOpen
-                      ? lang === "id"
-                        ? "Tutup laci"
-                        : "Close drawer"
-                      : lang === "id"
-                        ? "Buka laci detail"
-                        : "Open detail drawer"
-                  }
-                  onClick={handleDrawerAssetClick}
-                  onPointerDown={(e) => {
-                    drawerPointerTypeRef.current = e.pointerType;
+                {educationItems.length > 0 && <button
+                  type="button"
+                  data-desk-tour="drawer"
+                  data-desk-object="drawer"
+                  aria-label={drawerAction}
+                  onClick={(event) => {
+                    if (touch.activate(event, drawerAction)) toggleDrawer(event.currentTarget);
                   }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      setIsDrawerOpen((prev) => !prev);
-                    }
+                  onPointerEnter={(event) => {
+                    if (event.pointerType === "mouse") setIsDrawerHovered(true);
                   }}
-                  onMouseEnter={(e) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setCanShowDrawerTooltip(
-                      rect.bottom + 54 <= window.innerHeight,
-                    );
-                    setIsDrawerHovered(true);
-                  }}
-                  onMouseLeave={() => setIsDrawerHovered(false)}
+                  onPointerLeave={() => setIsDrawerHovered(false)}
                   className={cn(
-                    "pointer-events-auto cursor-pointer focus:outline-none absolute",
+                    "pointer-events-auto absolute cursor-pointer appearance-none border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-ring",
                     isDrawerOpen
-                      ? "inset-0 z-10"
-                      : "bottom-0 inset-x-[2%] h-[30%] z-30",
+                      ? "bottom-0 inset-x-[2%] z-10 h-[30%] min-h-12 lg:inset-0 lg:h-full"
+                      : "bottom-0 inset-x-[2%] z-30 hidden h-[30%] lg:block",
                   )}
                 />}
 
@@ -805,7 +841,8 @@ export function EducationDeskShowcase({
                   }
                   className={cn(
                     "w-full h-auto block",
-                    isDrawerOpen
+                    touch.preview?.object === "drawer" && deskTouchGlow,
+                    touch.preview?.object === "drawer" ? null : isDrawerOpen
                       ? "drop-shadow-[0_20px_28px_rgba(0,0,0,0.48)]"
                       : isDrawerHovered
                         ? "drop-shadow-[0_6px_14px_rgba(96,165,250,0.45)]"
@@ -818,7 +855,7 @@ export function EducationDeskShowcase({
                   <div
                     role="tooltip"
                     className={cn(
-                      "pointer-events-none absolute bottom-[5%] sm:bottom-[12%] left-1/2 -translate-x-1/2 z-40 whitespace-nowrap rounded-full border px-3 py-1 text-[10px] sm:text-[11px] font-semibold shadow-sm transition-opacity duration-150",
+                      "pointer-events-none absolute bottom-[5%] sm:bottom-[12%] left-1/2 -translate-x-1/2 z-40 hidden whitespace-nowrap rounded-full border px-3 py-1 text-[10px] sm:text-[11px] font-semibold shadow-sm transition-opacity duration-150 lg:block",
                       "border-slate-200 bg-white text-slate-900",
                     )}
                   >
@@ -836,9 +873,11 @@ export function EducationDeskShowcase({
                   <motion.button
                     type="button"
                     disabled={!isDrawerOpen}
+                    data-desk-object="education-paper"
+                    aria-label={paperAction}
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (isDrawerOpen) openPaperModal();
+                      if (isDrawerOpen && touch.activate(e, paperAction)) openPaperModal(e.currentTarget);
                     }}
                     whileHover={isDrawerOpen ? { y: -3, scale: 1.01 } : undefined}
                     transition={{
@@ -862,6 +901,7 @@ export function EducationDeskShowcase({
                       side="right"
                       offset={14}
                       delay={60}
+                      deskTrigger
                       triggerClassName="w-full h-full block"
                     >
                       <AssetImage
@@ -872,7 +912,12 @@ export function EducationDeskShowcase({
                             : "Education Summary Paper"
                         }
                         style={{ height: "100%" }}
-                        className="w-full h-full object-fill block drop-shadow-[0_6px_12px_rgba(0,0,0,0.2)] transition-[filter] duration-200 group-hover/paper:drop-shadow-[0_0_16px_rgba(96,165,250,0.65)] group-hover/paper:brightness-[1.03]"
+                        className={cn(
+                          "block size-full object-fill transition-[filter] duration-200",
+                          touch.preview?.object === "education-paper"
+                            ? deskTouchGlow
+                            : "drop-shadow-[0_6px_12px_rgba(0,0,0,0.2)] group-hover/paper:drop-shadow-[0_0_16px_rgba(96,165,250,0.65)] group-hover/paper:brightness-[1.03]",
+                        )}
                       />
 
                       {/* Summary text overlaid proportionally inside the visible paper area */}
@@ -922,6 +967,8 @@ export function EducationDeskShowcase({
         </div>
       </div>
 
+      {touch.preview && <DeskTouchHint key={touch.preview.object} preview={touch.preview} lang={lang} />}
+
       {/* Full Paper Modal Dialog (portaled to document.body so it sits above navbar stacking context) */}
       {typeof document !== "undefined" &&
         createPortal(
@@ -929,24 +976,34 @@ export function EducationDeskShowcase({
             {isPaperModalOpen && (
               <motion.div
                 data-lenis-prevent
-                initial={{ opacity: 0 }}
+                data-paper-entrance={paperEntrance.origin ? "" : undefined}
+                initial={paperEntrance.mobile ? false : { opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.2 }}
-                onClick={() => {
-                  setIsPaperModalLoading(false);
-                  setIsPaperModalOpen(false);
-                }}
-                className="fixed inset-0 z-[9999] bg-black/75 backdrop-blur-sm overscroll-none flex items-stretch justify-start p-0 cursor-pointer"
+                className="fixed inset-0 z-[9999] bg-black/75 lg:backdrop-blur-sm overscroll-none flex items-stretch justify-start p-0 cursor-pointer"
               >
+            <Dialog.Root open onOpenChange={(open) => { if (!open) closePaperModal(); }}>
+            <Dialog.Overlay className="absolute inset-0" onClick={closePaperModal} />
+            <Dialog.Content
+              asChild
+              aria-describedby={undefined}
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                const view = paperViewRef.current;
+                paperViewRef.current = null;
+                window.requestAnimationFrame(() => restoreDeskView(view, closedDrawerRef.current));
+              }}
+            >
             <motion.div
-              initial={{ opacity: 0, x: -24 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -16 }}
+              initial={paperEntrance.mobile ? false : { opacity: 0, x: -24 }}
+              animate={paperEntrance.mobile ? undefined : { opacity: 1, x: 0 }}
+              exit={paperEntrance.mobile ? undefined : { opacity: 0, x: -16 }}
               transition={{ type: "spring", stiffness: 360, damping: 28 }}
               onClick={(e) => e.stopPropagation()}
-              className="relative h-screen max-h-screen aspect-[782/990] max-w-[92vw] max-lg:w-screen max-lg:max-w-none max-lg:aspect-auto select-text cursor-default z-10"
+              className="relative z-10 aspect-[782/990] h-screen max-h-screen max-w-[92vw] select-text cursor-default outline-none max-lg:aspect-auto max-lg:h-dvh max-lg:w-full max-lg:max-w-none"
             >
+              <Dialog.Title className="sr-only">{paperAction}</Dialog.Title>
               {/* Flat Archival Paper Asset */}
               <AssetImage
                 src="/assets/creative-ledger/education/paper-modal.webp?v=3"
@@ -955,29 +1012,25 @@ export function EducationDeskShowcase({
                     ? "Dokumen Detail Pendidikan"
                     : "Education Detail Document"
                 }
-                className="w-full h-full object-fill drop-shadow-[0_30px_60px_rgba(0,0,0,0.65)] pointer-events-none"
+                className="education-paper-surface w-full h-full object-fill lg:drop-shadow-[0_30px_60px_rgba(0,0,0,0.65)] pointer-events-none"
               />
 
-              {/* Mobile loading transition: avatar leads into the formal education detail modal. */}
-              {isPaperModalLoading && (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="absolute inset-0 z-40 flex items-center justify-center bg-white/80 backdrop-blur-[2px] lg:hidden"
+              {paperEntrance.origin && (
+                <div
+                  aria-hidden="true"
+                  className="education-paper-avatar pointer-events-none absolute inset-0 z-40 select-none overflow-hidden"
+                  style={{
+                    "--paper-origin-x": `${paperEntrance.origin.x}px`,
+                    "--paper-origin-y": `${paperEntrance.origin.y}px`,
+                  } as React.CSSProperties}
                 >
-                  <motion.div
-                    animate={{ y: [24, 0, -5, 0], scale: [0.94, 1, 1.03, 1] }}
-                    transition={{ duration: 0.7, ease: "easeOut" }}
-                    className="w-44"
-                  >
+                  <div className="education-paper-avatar-art">
                     <AssetImage
-                      src="/assets/creative-ledger/education/avatar-reading.webp"
-                      alt={lang === "id" ? "Memuat detail pendidikan" : "Loading education details"}
-                      className="w-full h-auto block drop-shadow-[0_18px_36px_rgba(0,0,0,0.35)]"
+                      src={paperAvatarSrc}
+                      className="relative block size-full object-contain"
                     />
-                  </motion.div>
-                </motion.div>
+                  </div>
+                </div>
               )}
 
               {/* Mobile-only floating navigation and close controls. */}
@@ -986,7 +1039,7 @@ export function EducationDeskShowcase({
                   type="button"
                   onClick={handlePrev}
                   aria-label={lang === "id" ? "Jenjang sebelumnya" : "Previous education"}
-                  className="pointer-events-auto inline-flex size-9 items-center justify-center rounded-full border border-slate-300/90 bg-white/90 text-slate-700 shadow-lg transition-colors hover:bg-slate-900 hover:text-white"
+                  className={cn("pointer-events-auto inline-flex size-9 items-center justify-center rounded-full border shadow-lg transition-colors", paperControlColors)}
                 >
                   <ChevronLeft className="size-4" />
                 </button>
@@ -994,30 +1047,24 @@ export function EducationDeskShowcase({
                   type="button"
                   onClick={handleNext}
                   aria-label={lang === "id" ? "Jenjang berikutnya" : "Next education"}
-                  className="pointer-events-auto inline-flex size-9 items-center justify-center rounded-full border border-slate-300/90 bg-white/90 text-slate-700 shadow-lg transition-colors hover:bg-slate-900 hover:text-white"
+                  className={cn("pointer-events-auto inline-flex size-9 items-center justify-center rounded-full border shadow-lg transition-colors", paperControlColors)}
                 >
                   <ChevronRight className="size-4" />
                 </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setIsPaperModalLoading(false);
-                  setIsPaperModalOpen(false);
-                }}
-                aria-label={lang === "id" ? "Tutup detail pendidikan" : "Close education details"}
-                className="absolute right-3 top-3 z-50 inline-flex size-9 items-center justify-center rounded-full border border-slate-300/90 bg-white/90 text-slate-700 shadow-lg transition-colors hover:bg-slate-900 hover:text-white lg:hidden"
-              >
-                <X className="size-4" />
-              </button>
+              <DeskDialogClose
+                label={lang === "id" ? "Tutup detail pendidikan" : "Close education details"}
+                onClick={closePaperModal}
+                className={cn("lg:hidden", paperControlColors)}
+              />
 
               {/* Document Content Overlaid Inside the HVS Paper (native scrollbar hidden) */}
               <div
                 ref={scrollContainerRef}
                 data-lenis-prevent
                 onScroll={handleModalScroll}
-                className="absolute inset-x-[9%] top-[8.5%] bottom-[7.5%] overflow-y-auto overscroll-contain pr-1 text-slate-800 space-y-5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                className="education-paper-details absolute inset-x-[9%] top-[8.5%] bottom-[7.5%] overflow-y-auto overscroll-contain pr-1 text-slate-800 space-y-5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden max-lg:top-[max(4rem,8.5%,calc(env(safe-area-inset-top)_+_3.5rem))]"
               >
                 {/* Institution Header */}
                 <div className="border-b border-slate-200 pb-5 space-y-3">
@@ -1187,17 +1234,19 @@ export function EducationDeskShowcase({
                 </div>
               )}
             </motion.div>
+            </Dialog.Content>
+            </Dialog.Root>
 
-            {/* Avatar reading document at bottom-right corner */}
+            {/* Desktop avatar reading the document */}
             <motion.div
               initial={{ opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 18 }}
               transition={{ duration: 0.3, ease: "easeOut" }}
-              className="pointer-events-none select-none fixed bottom-0 right-2 sm:right-6 md:right-10 w-52 sm:w-72 md:w-[368px] lg:w-[424px] xl:w-[464px] z-20"
+              className="pointer-events-none select-none fixed bottom-0 right-10 z-20 hidden w-[424px] lg:block xl:w-[464px]"
             >
               <AssetImage
-                src="/assets/creative-ledger/education/avatar-reading.webp"
+                src={paperAvatarSrc}
                 alt={lang === "id" ? "Avatar Membaca Dokumen" : "Avatar Reading Document"}
                 className="w-full h-auto block drop-shadow-[0_18px_36px_rgba(0,0,0,0.55)]"
               />

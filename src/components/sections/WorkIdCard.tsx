@@ -1,11 +1,15 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useLenis } from "lenis/react";
 import { motion, useReducedMotion } from "motion/react";
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { getSafeImageUrl } from "../../lib/imageHelper";
 import { lockPageScroll } from "../../lib/pageScrollLock";
 import { AssetImage } from "../ui/creative-ledger/AssetImage";
 import { Tooltip } from "../ui/Tooltip";
+import { cn } from "../../lib/utils";
+import { DeskDialogClose, deskTouchGlow } from "./DeskObjectControls";
+import { captureDeskView, restoreDeskView, type DeskView } from "../../lib/deskView";
+import type { DeskObjectPreview } from "@/src/features/desk-tour/useDeskObjectPreview";
 import { deskAssetPlacement } from "@/src/features/work-experience/deskAssets";
 import { DEFAULT_WORK_DESK, workImageUrl } from "@/src/features/work-experience/workDeskContent";
 import type { LandingContent } from "@/src/types/siteSettings";
@@ -22,18 +26,21 @@ const lanyardHitArea = `polygon(evenodd,
   65% 18.6%, 70.5% 21.5%, 70% 8%
 )`;
 
-export function WorkIdCard({ lang, disabled, content, fullName }: {
+export function WorkIdCard({ lang, disabled, content, fullName, touch }: {
   lang: "id" | "en";
   disabled: boolean;
   content: LandingContent;
   fullName: string;
+  touch: DeskObjectPreview;
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const viewRef = useRef<DeskView | null>(null);
   const lenis = useLenis();
   const reducedMotion = useReducedMotion();
   const isIndonesian = lang === "id";
   const { labels, assets, showCardHolder } = content.work_desk;
   const label = labels.profileTooltip[lang];
+  const triggerLabel = label || DEFAULT_WORK_DESK.labels.profileTooltip[lang];
   const title = labels.profileTitle[lang] || DEFAULT_WORK_DESK.labels.profileTitle[lang];
   const cardImage = getSafeImageUrl(workImageUrl(content.work_id_card_image_url));
   const customHolderImage = showCardHolder ? getSafeImageUrl(workImageUrl(content.work_id_card_holder_url)) : "";
@@ -63,13 +70,23 @@ export function WorkIdCard({ lang, disabled, content, fullName }: {
         label={label}
         side="top"
         delay={60}
-        triggerClassName={`pointer-events-none absolute z-10 block rounded-md transition-[filter] duration-200 motion-reduce:transition-none has-[button:hover]:drop-shadow-[0_0_7px_rgba(255,255,255,0.5)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${deskAssetPlacement.lanyard}`}
+        deskTrigger
+        triggerClassName={cn(
+          "pointer-events-none absolute z-10 block rounded-md transition-[filter] duration-200 motion-reduce:transition-none has-[button:hover]:drop-shadow-[0_0_7px_rgba(255,255,255,0.5)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary",
+          deskAssetPlacement.lanyard,
+          touch.preview?.object === "id-card" && deskTouchGlow,
+        )}
       >
         <Dialog.Trigger asChild>
           <motion.button
             type="button"
+            data-desk-tour="id-card"
+            data-desk-object="id-card"
             disabled={disabled}
-            aria-label={label || DEFAULT_WORK_DESK.labels.profileTooltip[lang]}
+            aria-label={triggerLabel}
+            onClick={(event) => {
+              if (touch.activate(event, triggerLabel)) viewRef.current = captureDeskView(event.currentTarget);
+            }}
             whileHover={disabled || reducedMotion ? undefined : { y: -5, scale: 1.03 }}
             transition={{ type: "spring", stiffness: 520, damping: 28 }}
             style={{ clipPath: lanyardHitArea }}
@@ -97,6 +114,13 @@ export function WorkIdCard({ lang, disabled, content, fullName }: {
         </Dialog.Overlay>
         <Dialog.Content
           data-lenis-prevent
+          onCloseAutoFocus={(event) => {
+            if (!viewRef.current) return;
+            event.preventDefault();
+            const view = viewRef.current;
+            viewRef.current = null;
+            window.requestAnimationFrame(() => restoreDeskView(view));
+          }}
           style={{
             maxWidth: customHolderImage || !showCardHolder
               ? "min(21rem, calc((100dvh - 4rem) * 2 / 3))"
@@ -110,6 +134,11 @@ export function WorkIdCard({ lang, disabled, content, fullName }: {
           <Dialog.Description className="sr-only">
             {labels.profileDescription[lang]}
           </Dialog.Description>
+          <DeskDialogClose
+            label={isIndonesian ? "Tutup kartu profil" : "Close profile card"}
+            onClick={() => setIsOpen(false)}
+            className="right-2 top-2 lg:hidden"
+          />
           <motion.div
             initial={reducedMotion ? false : { opacity: 0, x: -36, rotate: -3, scale: 0.96 }}
             animate={{ opacity: 1, x: 0, rotate: 0, scale: 1 }}

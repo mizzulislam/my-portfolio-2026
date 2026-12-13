@@ -1,0 +1,55 @@
+.driver-popover.desk-tour-popover {
+  box-sizing: border-box;
+  min-width: 0;
+  width: min(20rem, calc(100vw - 2rem));
+  max-width: none;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 0.25rem);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  --driver-popover-font-family: inherit;
+}
+
+.desk-tour-popover .driver-popover-title {
+  padding-inline-end: 2rem;
+  font-size: 1rem;
+}
+
+.desk-tour-popover .driver-popover-description,
+.desk-tour-popover .driver-popover-progress-text,
+.desk-tour-popover .driver-popover-close-btn {
+  color: var(--muted-foreground);
+}
+
+.desk-tour-popover .driver-popover-close-btn {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius);
+}
+
+.desk-tour-popover .driver-popover-footer button {
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  font-size: 0.8125rem;
+  text-shadow: none;
+}
+
+.desk-tour-popover .driver-popover-footer .driver-popover-next-btn {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.desk-tour-popover button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.desk-tour-popover .driver-popover-arrow-side-top { border-top-color: var(--popover); }
+.desk-tour-popover .driver-popover-arrow-side-bottom { border-bottom-color: var(--popover); }
+.desk-tour-popover .driver-popover-arrow-side-left { border-left-color: var(--popover); }
+.desk-tour-popover .driver-popover-arrow-side-right { border-right-color: var(--popover); }

@@ -22,6 +22,8 @@ interface TooltipProps {
   delay?: number;
   className?: string;
   triggerClassName?: string;
+  /** The desk uses its own touch hint, while mouse and keyboard keep this tooltip. */
+  deskTrigger?: boolean;
 }
 
 const MOTION_OFFSET: Record<Side, { x: number; y: number }> = {
@@ -46,6 +48,7 @@ export function Tooltip({
   delay = 120,
   className,
   triggerClassName,
+  deskTrigger = false,
 }: TooltipProps) {
   const id = useId();
   const triggerRef = useRef<HTMLSpanElement>(null);
@@ -164,9 +167,14 @@ export function Tooltip({
         ref={triggerRef}
         className={cn("inline-flex", triggerClassName)}
         aria-describedby={open && label ? id : undefined}
-        onMouseEnter={show}
+        onMouseEnter={deskTrigger ? undefined : show}
+        onPointerEnter={deskTrigger ? (event) => {
+          if (event.pointerType === "mouse") show();
+        } : undefined}
         onMouseLeave={hide}
-        onFocus={show}
+        onFocus={deskTrigger ? (event) => {
+          if (event.target.matches(":focus-visible")) show();
+        } : show}
         onBlur={hide}
         onClick={hide}
       >

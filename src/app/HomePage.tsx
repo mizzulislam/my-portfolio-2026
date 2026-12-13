@@ -15,6 +15,7 @@ import { Hero } from '../components/sections/Hero';
 import { ModeVideoShowcase } from '../components/sections/ModeVideoShowcase';
 import { EducationDeskShowcase } from '../components/sections/EducationDeskShowcase';
 import { WorkExperienceDeskShowcase } from '../components/sections/WorkExperienceDeskShowcase';
+import { WorkApproachSection } from '../components/sections/WorkApproachSection';
 import { IdentityShowcase } from '../components/sections/IdentityShowcase';
 import { HobbyMap } from '../components/ui/creative-ledger/HobbyMap';
 import { Projects } from '../components/sections/Projects';
@@ -170,6 +171,7 @@ export default function HomePage({
                   isDark={isDark}
                   lang={lang}
                   isActive={section3Slide === "education"}
+                  autoStartGuide={!isMenuOpen}
                   onPrevSection={() => setSection3Slide("work")}
                   onNextSection={() => setSection3Slide("work")}
                 />
@@ -191,12 +193,14 @@ export default function HomePage({
                   content={landing_content}
                   fullName={full_name}
                   isActive={section3Slide === "work"}
+                  autoStartGuide={!isMenuOpen}
                   onPrevSection={() => setSection3Slide("education")}
                   onNextSection={() => setSection3Slide("education")}
                 />
               </div>
             </motion.div>
           </div>
+          <WorkApproachSection isDark={isDark} lang={lang} mode={identityMode} />
           <IdentityShowcase
           isDark={isDark}
           t={t}

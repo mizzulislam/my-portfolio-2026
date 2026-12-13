@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "motion/react";
+import * as Dialog from "@radix-ui/react-dialog";
 import {
   Award,
   Calendar,
@@ -10,13 +11,14 @@ import {
   FileCheck2,
   LayoutGrid,
   MapPin,
-  X,
 } from "lucide-react";
 import { AssetImage } from "../ui/creative-ledger/AssetImage";
 import { Tooltip } from "../ui/Tooltip";
 import { cn } from "../../lib/utils";
 import { educationDeskAssets, openEducationAlbumPosition } from "../../features/education/educationScene";
-import { lockPageScroll } from "../../lib/pageScrollLock";
+import { captureDeskView, restoreDeskView, type DeskView } from "../../lib/deskView";
+import { DeskDialogClose, deskTouchGlow } from "./DeskObjectControls";
+import type { DeskObjectPreview } from "@/src/features/desk-tour/useDeskObjectPreview";
 import {
   siteSettingsApi,
   SITE_SETTINGS_UPDATED_EVENT,
@@ -219,11 +221,13 @@ const SHELF_CERTIFICATES: ShelfCertificate[] = [
 interface ShelfCertificateGalleryProps {
   lang?: "en" | "id";
   isDark?: boolean;
+  touch: DeskObjectPreview;
 }
 
 export function ShelfCertificateGallery({
   lang = "id",
   isDark = false,
+  touch,
 }: ShelfCertificateGalleryProps) {
   const [certificates, setCertificates] = useState<NonFormalCertEntry[]>(() => {
     const cached = siteSettingsApi.getCached().landing_content.non_formal_certs;
@@ -232,8 +236,7 @@ export function ShelfCertificateGallery({
   const [galleryState, setGalleryState] = useState<GalleryState>("closed");
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [isOpenAlbumHovered, setIsOpenAlbumHovered] = useState(false);
-  const [touchRevealTarget, setTouchRevealTarget] = useState<string | null>(null);
-  const touchPointerTypeRef = useRef<string | null>(null);
+  const modalViewRef = useRef<DeskView | null>(null);
   const [modalScrollVisible, setModalScrollVisible] = useState(false);
   const [modalThumbStyle, setModalThumbStyle] = useState({
     topPct: 0,
@@ -403,35 +406,6 @@ export function ShelfCertificateGallery({
     };
   }, [galleryState]);
 
-  // Modal keyboard & body scroll lock
-  useEffect(() => {
-    if (selectedIndex === null) return;
-
-    const releaseScroll = lockPageScroll();
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setSelectedIndex(null);
-      } else if (e.key === "ArrowLeft") {
-        setSelectedIndex((prev) =>
-          prev === null
-            ? 0
-            : (prev - 1 + certificates.length) % certificates.length
-        );
-      } else if (e.key === "ArrowRight") {
-        setSelectedIndex((prev) =>
-          prev === null ? 0 : (prev + 1) % certificates.length
-        );
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      releaseScroll();
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [selectedIndex]);
-
   if (certificates.length === 0) return null;
 
   const showOpenAlbum =
@@ -439,21 +413,9 @@ export function ShelfCertificateGallery({
   const showCertificates =
     galleryState === "opened_stacked" || galleryState === "spread_on_shelf";
 
-  const revealOrRun = (target: string, action: () => void) => {
-    const isTouchInput =
-      touchPointerTypeRef.current === "touch" ||
-      touchPointerTypeRef.current === "pen";
-
-    if (isTouchInput && touchRevealTarget !== target) {
-      setTouchRevealTarget(target);
-      setIsOpenAlbumHovered(true);
-      return;
-    }
-
-    setTouchRevealTarget(null);
-    setIsOpenAlbumHovered(false);
-    action();
-  };
+  const albumAction = lang === "id" ? "Buka album sertifikat" : "Open certificate album";
+  const closeAlbumAction = lang === "id" ? "Tutup album sertifikat" : "Close certificate album";
+  const returnCertificatesAction = lang === "id" ? "Kembalikan sertifikat ke album" : "Return certificates to the album";
 
   return (
     <>
@@ -465,18 +427,17 @@ export function ShelfCertificateGallery({
             <motion.button
               key="album-closed"
               type="button"
-              onPointerDown={(e) => {
-                touchPointerTypeRef.current = e.pointerType;
+              data-desk-object="album"
+              onClick={(event) => {
+                if (touch.activate(event, albumAction)) setGalleryState("opening");
               }}
-              onClick={() =>
-                revealOrRun("album-closed", () => setGalleryState("opening"))
-              }
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.96 }}
               whileHover={{ y: -3, scale: 1.03 }}
               whileTap={{ scale: 0.98 }}
               transition={{ duration: 0.25, ease: "easeOut" }}
+              data-desk-tour="album"
               aria-label={
                 lang === "id"
                   ? "Buka buku galeri sertifikat"
@@ -484,8 +445,8 @@ export function ShelfCertificateGallery({
               }
               className={cn(
                 "pointer-events-auto group/album absolute left-[13.96%] top-[6.51%] w-[16.95%] z-[26] cursor-pointer focus:outline-none transition-[filter] duration-200",
-                touchRevealTarget === "album-closed"
-                  ? "drop-shadow-[0_14px_22px_rgba(96,165,250,0.45)]"
+                touch.preview?.object === "album"
+                  ? deskTouchGlow
                   : "drop-shadow-[0_10px_16px_rgba(0,0,0,0.38)] hover:drop-shadow-[0_14px_22px_rgba(96,165,250,0.45)]",
               )}
             >
@@ -498,6 +459,7 @@ export function ShelfCertificateGallery({
                 side="bottom"
                 offset={8}
                 delay={60}
+                deskTrigger
                 className="block w-full"
               >
                 <div className="relative w-full">
@@ -507,11 +469,6 @@ export function ShelfCertificateGallery({
                     className="w-full h-auto block select-none origin-right scale-x-[1.08]"
                     draggable={false}
                   />
-                  {touchRevealTarget === "album-closed" && (
-                    <span className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[9px] font-semibold text-slate-900 shadow-lg">
-                      {lang === "id" ? "Klik lagi untuk membuka" : "Tap again to open"}
-                    </span>
-                  )}
                 </div>
               </Tooltip>
             </motion.button>
@@ -594,7 +551,9 @@ export function ShelfCertificateGallery({
               className={cn(
                 openEducationAlbumPosition,
                 "pointer-events-none transition-[filter] duration-200",
-                isOpenAlbumHovered
+                touch.preview?.object.startsWith("album-open-")
+                  ? deskTouchGlow
+                  : isOpenAlbumHovered
                   ? "drop-shadow-[0_14px_24px_rgba(96,165,250,0.5)] brightness-[1.04]"
                   : "drop-shadow-[0_12px_20px_rgba(0,0,0,0.42)]"
               )}
@@ -620,33 +579,29 @@ export function ShelfCertificateGallery({
                     side="bottom"
                     offset={6}
                     delay={60}
+                    deskTrigger
                     triggerClassName="pointer-events-auto absolute left-[8%] top-[28%] w-[41%] h-[56%]"
                   >
                     <button
                       type="button"
-                      onPointerDown={(e) => {
-                        touchPointerTypeRef.current = e.pointerType;
+                      data-desk-object="album-open-close"
+                      onClick={(event) => {
+                        if (touch.activate(event, closeAlbumAction)) {
+                          setIsOpenAlbumHovered(false);
+                          setGalleryState("closing");
+                        }
                       }}
-                      onClick={() =>
-                        revealOrRun("album-open-close", () =>
-                          setGalleryState("closing"),
-                        )
-                      }
-                      onMouseEnter={() => setIsOpenAlbumHovered(true)}
-                      onMouseLeave={() => setIsOpenAlbumHovered(false)}
+                      onPointerEnter={(event) => {
+                        if (event.pointerType === "mouse") setIsOpenAlbumHovered(true);
+                      }}
+                      onPointerLeave={() => setIsOpenAlbumHovered(false)}
                       aria-label={
                         lang === "id"
                           ? "Tutup buku galeri sertifikat"
                           : "Close certificate gallery album"
                       }
                       className="relative w-full h-full cursor-pointer focus:outline-none"
-                    >
-                      {touchRevealTarget === "album-open-close" && (
-                        <span className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[9px] font-semibold text-slate-900 shadow-lg">
-                          {lang === "id" ? "Klik lagi untuk menutup" : "Tap again to close"}
-                        </span>
-                      )}
-                    </button>
+                    />
                   </Tooltip>
                 ) : (
                   <Tooltip
@@ -658,33 +613,29 @@ export function ShelfCertificateGallery({
                     side="bottom"
                     offset={6}
                     delay={60}
+                    deskTrigger
                     triggerClassName="pointer-events-auto absolute left-[8%] top-[28%] w-[85%] h-[56%]"
                   >
                     <button
                       type="button"
-                      onPointerDown={(e) => {
-                        touchPointerTypeRef.current = e.pointerType;
+                      data-desk-object="album-open-return"
+                      onClick={(event) => {
+                        if (touch.activate(event, returnCertificatesAction)) {
+                          setIsOpenAlbumHovered(false);
+                          setGalleryState("opened_stacked");
+                        }
                       }}
-                      onClick={() =>
-                        revealOrRun("album-open-return", () =>
-                          setGalleryState("opened_stacked"),
-                        )
-                      }
-                      onMouseEnter={() => setIsOpenAlbumHovered(true)}
-                      onMouseLeave={() => setIsOpenAlbumHovered(false)}
+                      onPointerEnter={(event) => {
+                        if (event.pointerType === "mouse") setIsOpenAlbumHovered(true);
+                      }}
+                      onPointerLeave={() => setIsOpenAlbumHovered(false)}
                       aria-label={
                         lang === "id"
                           ? "Kembalikan sertifikat ke dalam buku"
                           : "Return certificates into album"
                       }
                       className="relative w-full h-full cursor-pointer focus:outline-none"
-                    >
-                      {touchRevealTarget === "album-open-return" && (
-                        <span className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[9px] font-semibold text-slate-900 shadow-lg">
-                          {lang === "id" ? "Klik lagi untuk mengembalikan" : "Tap again to return"}
-                        </span>
-                      )}
-                    </button>
+                    />
                   </Tooltip>
                 )}
               </div>
@@ -698,22 +649,21 @@ export function ShelfCertificateGallery({
             certificates.map((cert, idx) => {
               const isSpread = galleryState === "spread_on_shelf";
               const target = isSpread ? cert.spreadPos : cert.stackedPos;
+              const object = `certificate-${cert.id}`;
 
               return (
                 <motion.button
                   key={cert.id}
                   type="button"
-                  onClick={() => {
-                    revealOrRun(`certificate-${cert.id}`, () => {
-                      if (!isSpread) {
-                        setGalleryState("spread_on_shelf");
-                      } else {
-                        setSelectedIndex(idx);
-                      }
-                    });
-                  }}
-                  onPointerDown={(e) => {
-                    touchPointerTypeRef.current = e.pointerType;
+                  data-desk-object={object}
+                  onClick={(event) => {
+                    if (!touch.activate(event, cert.title[lang], isSpread ? { preview: false } : undefined)) return;
+                    if (!isSpread) {
+                      setGalleryState("spread_on_shelf");
+                      return;
+                    }
+                    modalViewRef.current = captureDeskView(event.currentTarget);
+                    setSelectedIndex(idx);
                   }}
                   initial={{
                     left: cert.stackedPos.left,
@@ -747,26 +697,22 @@ export function ShelfCertificateGallery({
                   aria-label={cert.title[lang]}
                   className={cn(
                     "pointer-events-auto absolute cursor-pointer focus:outline-none transition-[filter] duration-200",
-                    touchRevealTarget === `certificate-${cert.id}`
-                      ? "drop-shadow-[0_16px_26px_rgba(96,165,250,0.48)]"
-                      : isSpread
-                        ? "drop-shadow-[0_10px_18px_rgba(0,0,0,0.4)] hover:drop-shadow-[0_16px_26px_rgba(96,165,250,0.48)]"
-                        : "drop-shadow-[0_6px_12px_rgba(0,0,0,0.35)] hover:drop-shadow-[0_10px_18px_rgba(250,204,21,0.45)]",
+                    isSpread
+                      ? "drop-shadow-[0_10px_18px_rgba(0,0,0,0.4)] hover:drop-shadow-[0_16px_26px_rgba(96,165,250,0.48)]"
+                      : "drop-shadow-[0_6px_12px_rgba(0,0,0,0.35)] hover:drop-shadow-[0_10px_18px_rgba(250,204,21,0.45)]",
                   )}
                 >
                   <Tooltip
-                    label={
-                      isSpread
-                        ? lang === "id"
-                          ? "Klik untuk lihat detail"
-                          : "Click to view details"
-                        : lang === "id"
-                        ? "Klik untuk jejerkan sertifikat di rak"
-                        : "Click to spread certificates on shelf"
-                    }
+                    label={isSpread ? (lang === "id" ? "Klik untuk lihat detail" : "Click to view details") : (
+                      <>
+                        <span className="lg:hidden">{lang === "id" ? "Ketuk lagi untuk jejerkan sertifikat" : "Tap again to spread certificates"}</span>
+                        <span className="hidden lg:inline">{lang === "id" ? "Klik untuk jejerkan sertifikat di rak" : "Click to spread certificates on shelf"}</span>
+                      </>
+                    )}
                     side="bottom"
                     offset={8}
                     delay={60}
+                    deskTrigger
                     className="block w-full"
                   >
                     <div className="relative w-full">
@@ -776,13 +722,6 @@ export function ShelfCertificateGallery({
                         className="w-full h-auto block select-none"
                         draggable={false}
                       />
-                      {touchRevealTarget === `certificate-${cert.id}` && (
-                        <span className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[9px] font-semibold text-slate-900 shadow-lg">
-                          {isSpread
-                            ? lang === "id" ? "Klik lagi untuk detail" : "Tap again for details"
-                            : lang === "id" ? "Klik lagi untuk menjejerkan" : "Tap again to spread"}
-                        </span>
-                      )}
                     </div>
                   </Tooltip>
                 </motion.button>
@@ -803,8 +742,9 @@ export function ShelfCertificateGallery({
                 transition={{ duration: 0.2 }}
                 data-lenis-prevent
                 className="fixed inset-0 z-[9999] bg-black/75 backdrop-blur-sm overscroll-none flex items-stretch justify-end p-0 cursor-pointer"
-                onClick={() => setSelectedIndex(null)}
               >
+                <Dialog.Root open onOpenChange={(open) => { if (!open) setSelectedIndex(null); }}>
+                <Dialog.Overlay className="absolute inset-0" />
                 {/* Avatar pointing toward the right-half modal at bottom-left */}
                 <motion.div
                   initial={{ opacity: 0, y: 24 }}
@@ -826,17 +766,28 @@ export function ShelfCertificateGallery({
                 </motion.div>
 
                 {/* Half-Screen Right-Aligned Modal */}
+                <Dialog.Content
+                  asChild
+                  aria-describedby={undefined}
+                  onCloseAutoFocus={(event) => {
+                    event.preventDefault();
+                    const view = modalViewRef.current;
+                    modalViewRef.current = null;
+                    window.requestAnimationFrame(() => restoreDeskView(view));
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                    const offset = event.key === "ArrowLeft" ? -1 : 1;
+                    setSelectedIndex((index) => index === null ? null : (index + offset + certificates.length) % certificates.length);
+                  }}
+                >
                 <motion.div
-                  ref={modalScrollRef}
-                  onScroll={handleModalScroll}
-                  onWheel={handleModalScroll}
                   initial={{ opacity: 0, x: 28 }}
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: 20 }}
                   transition={{ type: "spring", stiffness: 340, damping: 28 }}
-                  onClick={(e) => e.stopPropagation()}
                   className={cn(
-                    "relative w-full md:w-[54vw] lg:w-[50vw] max-w-[740px] h-screen max-h-screen overflow-y-auto overscroll-contain p-5 sm:p-7 md:p-8 border-l shadow-2xl select-text cursor-default z-30 no-scrollbar",
+                    "relative z-30 h-dvh w-full max-w-[740px] cursor-default select-text overflow-hidden border-l shadow-2xl outline-none md:w-[54vw] lg:w-[50vw]",
                     isDark
                       ? "bg-[#081020]/96 border-white/15 text-white"
                       : "bg-[#f8fafc] border-slate-900/10 text-slate-900"
@@ -846,7 +797,7 @@ export function ShelfCertificateGallery({
                   <div
                     aria-hidden="true"
                     className={cn(
-                      "pointer-events-none fixed right-1.5 top-2 bottom-2 w-1.5 z-[9999] transition-opacity duration-300",
+                      "pointer-events-none absolute right-1.5 top-2 bottom-2 w-1.5 z-[9999] transition-opacity duration-300",
                       modalScrollVisible ? "opacity-100" : "opacity-0"
                     )}
                   >
@@ -863,7 +814,7 @@ export function ShelfCertificateGallery({
                   </div>
 
                   {/* Mobile-only floating navigation controls. */}
-                  <div className="pointer-events-none fixed inset-x-3 top-1/2 z-[10000] flex -translate-y-1/2 items-center justify-between lg:hidden">
+                  <div className="pointer-events-none absolute inset-x-3 top-1/2 z-40 flex -translate-y-1/2 items-center justify-between lg:hidden">
                     <button
                       type="button"
                       onClick={() =>
@@ -894,13 +845,22 @@ export function ShelfCertificateGallery({
                     </button>
                   </div>
 
-                  <div className="space-y-5">
-                    {/* Top Row: Category Eyebrow + Prev / Counter / Next (in place of close button) */}
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-blue-400">
-                        <Award className="size-3.5 shrink-0" />
-                        {selectedCert.category[lang]}
-                      </span>
+                  <div
+                    ref={modalScrollRef}
+                    onScroll={handleModalScroll}
+                    onWheel={handleModalScroll}
+                    className="h-full space-y-5 overflow-y-auto overscroll-contain p-5 no-scrollbar sm:p-7 md:p-8"
+                  >
+                    {/* Modal header: active certificate title, navigation, and close control. */}
+                    <header className="flex items-center justify-between gap-3 border-b border-border/60 pb-4">
+                      <Dialog.Title asChild>
+                        <h2 className="min-w-0 flex-1 inline-flex items-center gap-1.5 text-base font-bold leading-snug text-blue-400 sm:text-lg">
+                          <Award className="size-4 shrink-0" />
+                          <span className="min-w-0">
+                            {lang === "id" ? "Pendidikan Non-Formal" : "Non-formal Education"}
+                          </span>
+                        </h2>
+                      </Dialog.Title>
 
                       <div className="hidden lg:inline-flex items-center gap-1.5 shrink-0">
                         <Tooltip
@@ -1008,20 +968,12 @@ export function ShelfCertificateGallery({
                         </Tooltip>
                       </div>
 
-                      <button
-                        type="button"
+                      <DeskDialogClose
                         onClick={() => setSelectedIndex(null)}
-                        aria-label={lang === "id" ? "Tutup detail sertifikat" : "Close certificate details"}
-                        className={cn(
-                          "inline-flex size-8 items-center justify-center rounded-full border transition-colors lg:hidden",
-                          isDark
-                            ? "border-white/30 bg-white/10 text-white hover:bg-white/20"
-                            : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100",
-                        )}
-                      >
-                        <X className="size-4" />
-                      </button>
-                    </div>
+                        label={lang === "id" ? "Tutup detail sertifikat" : "Close certificate details"}
+                        className="!static !right-auto !top-auto !size-8 !shrink-0"
+                      />
+                    </header>
 
                     {/* Title & Metadata Grid (matching Formal Education header structure) */}
                     <div
@@ -1166,6 +1118,8 @@ export function ShelfCertificateGallery({
                     </div>
                   </div>
                 </motion.div>
+                </Dialog.Content>
+                </Dialog.Root>
               </motion.div>
             )}
           </AnimatePresence>,

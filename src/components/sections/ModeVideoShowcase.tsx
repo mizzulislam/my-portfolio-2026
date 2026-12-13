@@ -456,37 +456,34 @@ export function ModeVideoShowcase({
         )}
       />
 
-      {/* Editorial Foreground Content */}
-      <div className="absolute inset-0 z-10 max-w-7xl mx-auto px-6 sm:px-10 md:px-14 py-10 sm:py-12 flex flex-col justify-between pointer-events-none">
-        {/* Step 2: Top Row — TENTANG SAYA (left) & Social Media Buttons (right, aligned with Lihat Selengkapnya) */}
-        <div className="pt-2 flex items-start justify-between gap-4 sm:items-center">
-          <motion.span
-            initial={{ opacity: 0, y: -8 }}
-            animate={{
-              opacity: showTitle ? 1 : 0,
-              y: showTitle ? 0 : -8,
-            }}
-            transition={{ duration: 1.0, ease: "easeOut" }}
-            className={cn(
-              "inline-block whitespace-nowrap text-xs sm:text-sm font-semibold uppercase tracking-[0.22em]",
-              isDark ? "text-white/85" : "text-slate-900/85",
-            )}
-          >
-            {labelText}
-          </motion.span>
-
-          <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{
-              opacity: showTitle ? 1 : 0,
-              y: showTitle ? 0 : -8,
-              pointerEvents: showTitle ? "auto" : "none",
-            }}
-            transition={{ duration: 1.0, ease: "easeOut" }}
-            className="flex flex-col items-end gap-2 sm:flex-row sm:items-center sm:gap-2.5"
-          >
-            {socials.map((social) => (
-              <Tooltip key={social.label} label={social.label} side="bottom">
+      <div className="showcase-title-position grid grid-cols-[minmax(0,1fr)_auto] grid-rows-[1rem] gap-x-4 sm:grid-rows-[1.25rem]">
+        <motion.h2
+          initial={{ opacity: 0, y: -8 }}
+          animate={{
+            opacity: showTitle ? 1 : 0,
+            y: showTitle ? 0 : -8,
+          }}
+          transition={{ duration: 1.0, ease: "easeOut" }}
+          className={cn(
+            "showcase-title-text",
+            isDark ? "text-white/85" : "text-slate-900/85",
+          )}
+        >
+          {labelText}
+        </motion.h2>
+        {/* Center the first mobile icon on the title line. */}
+        <motion.div
+          initial={{ opacity: 0, y: -8 }}
+          animate={{
+            opacity: showTitle ? 1 : 0,
+            y: showTitle ? 0 : -8,
+            pointerEvents: showTitle ? "auto" : "none",
+          }}
+          transition={{ duration: 1.0, ease: "easeOut" }}
+          className="-mt-2.5 flex flex-col items-end gap-2 self-start sm:mt-0 sm:flex-row sm:items-center sm:gap-2.5 sm:self-center"
+        >
+          {socials.map((social) => (
+            <Tooltip key={social.label} label={social.label} side="bottom">
               <a
                 href={social.href}
                 target="_blank"
@@ -504,12 +501,14 @@ export function ModeVideoShowcase({
                 <span aria-hidden="true" className="glow-border-stroke" />
                 <social.icon className="relative z-10 size-4" />
               </a>
-              </Tooltip>
-            ))}
-          </motion.div>
-        </div>
+            </Tooltip>
+          ))}
+        </motion.div>
+      </div>
 
-          {/* Bottom Row: Left 3-line quote + vertical accent line, Right CTA button */}
+      {/* Editorial Foreground Content */}
+      <div className="absolute inset-0 z-10 max-w-7xl mx-auto px-6 sm:px-10 md:px-14 py-10 sm:py-12 flex flex-col justify-end pointer-events-none">
+        {/* Bottom Row: Left 3-line quote + vertical accent line, Right CTA button */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
           {/* Step 3 & 4: Bottom-Left 3-line text + vertical accent bar */}
           <div className="relative w-[calc(95vw-3rem)] max-w-none overflow-hidden sm:w-full sm:max-w-xl">

@@ -68,6 +68,7 @@ export function Projects({ isDark, t, lang }: ProjectsProps) {
       />
       <section
         id="projects"
+        tabIndex={-1}
         className="pt-14 pb-24 transition-colors bg-background"
       >
       <div className="max-w-7xl mx-auto px-6 text-center">

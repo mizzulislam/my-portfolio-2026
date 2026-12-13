@@ -1,0 +1,102 @@
+.education-paper-avatar {
+  display: none;
+}
+
+@media (width < 64rem) and (prefers-reduced-motion: no-preference) {
+  [data-paper-entrance] {
+    --paper-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    background-color: transparent;
+  }
+
+  [data-paper-entrance]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgb(0 0 0 / 75%);
+    pointer-events: none;
+    animation: education-paper-dim 420ms ease-out;
+  }
+
+  [data-paper-entrance] .education-paper-surface {
+    animation: education-paper-surface-in 340ms ease-out 110ms backwards;
+  }
+
+  .education-paper-avatar {
+    display: block;
+  }
+
+  .education-paper-avatar-art {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    margin-inline: auto;
+    /* Match the illustration's proportions and cap its height at half the viewport. */
+    width: min(96%, calc(50dvh * 973 / 676));
+    aspect-ratio: 973 / 676;
+    animation: education-paper-avatar-enter 780ms var(--paper-ease-out) both;
+  }
+
+  .education-paper-avatar-art::before {
+    content: "";
+    position: absolute;
+    inset: 0 -3% -8%;
+    background: radial-gradient(ellipse at 54% 62%, rgb(59 130 246 / 24%), transparent 69%);
+  }
+
+  [data-paper-entrance] .education-paper-details {
+    animation: education-paper-unclip 360ms cubic-bezier(0.24, 0.65, 0.35, 1) 360ms backwards;
+  }
+
+  [data-paper-entrance] .education-paper-details > div {
+    animation: education-paper-group-in 220ms var(--paper-ease-out) 390ms backwards;
+  }
+
+  [data-paper-entrance] .education-paper-details > div:nth-child(2) {
+    animation-delay: 455ms;
+  }
+
+  [data-paper-entrance] .education-paper-details > div:nth-child(3) {
+    animation-delay: 520ms;
+  }
+}
+
+@keyframes education-paper-dim {
+  from { opacity: 0.12; }
+  to { opacity: 1; }
+}
+
+@keyframes education-paper-surface-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes education-paper-avatar-enter {
+  0% {
+    transform: translate3d(
+      calc(var(--paper-origin-x) - 50vw),
+      calc(var(--paper-origin-y) - 100dvh + 50%),
+      0
+    ) scale(0.78);
+    opacity: 0;
+  }
+  14% { opacity: 1; }
+  57%, 71% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 8px, 0) scale(0.98);
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@keyframes education-paper-unclip {
+  from { clip-path: inset(0 0 100% 0 round 12px); }
+  to { clip-path: inset(0 0 0 0 round 0); }
+}
+
+@keyframes education-paper-group-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
