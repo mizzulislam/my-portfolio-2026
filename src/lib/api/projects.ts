@@ -63,6 +63,8 @@ export const projectsApi = {
         .update({ order: index + 1 })
         .eq("id", item.id!)
     );
-    await Promise.all(updates);
+    const results = await Promise.all(updates);
+    const failure = results.find(({ error }) => error);
+    if (failure?.error) throw failure.error;
   },
 };

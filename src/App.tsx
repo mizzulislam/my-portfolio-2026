@@ -6,6 +6,7 @@
 import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { Routes, Route } from "react-router-dom";
 import { MotionConfig } from 'motion/react';
+import { ProjectPage } from "./features/projects/ProjectPage";
 import { translations } from './constants';
 import { Toaster } from "./components/ui/sonner";
 import { OverlayScrollbar } from "./components/layout/OverlayScrollbar";
@@ -14,7 +15,6 @@ import type { PortfolioMode } from "./types/portfolioMode";
 const HomePage = lazy(() => import("./app/HomePage"));
 const Login = lazy(() => import("./components/Login"));
 const Admin = lazy(() => import("./components/Admin"));
-const ProjectDetail = lazy(() => import("./components/ProjectDetail"));
 const AboutDetailPage = lazy(() => import("./components/AboutDetailPage"));
 
 export default function App() {
@@ -63,7 +63,7 @@ export default function App() {
       <Route
         path="/project/:id"
         element={
-          <ProjectDetail
+          <ProjectPage
             isDark={isDark}
             setIsDark={setIsDark}
             lang={lang}

@@ -162,7 +162,7 @@ export default function OverviewManager({
         <DashboardKpiCard
           label="Total Proyek"
           value={isLoading ? "-" : stats.projectsCount}
-          sublabel="Karya & Studi Kasus"
+          sublabel="Karya di portofolio"
           icon={FolderKanban}
           tone="blue"
           onClick={() => onNavigate("projects")}

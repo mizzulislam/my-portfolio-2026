@@ -87,7 +87,6 @@ export function AdminDraftActions({ onTranslate, onReset, disabled = false }: {
               type="button"
               size="icon"
               variant="outline"
-              className="bg-transparent"
               aria-label="Terjemahkan teks"
               aria-expanded={open}
               aria-controls={open ? menuId : undefined}
@@ -115,12 +114,12 @@ export function AdminDraftActions({ onTranslate, onReset, disabled = false }: {
         </>
       )}
       <Tooltip label="Reset Default">
-        <Button type="button" variant="outline" size="icon" className="bg-transparent" aria-label="Reset Default" onClick={onReset} disabled={disabled || translating !== null}>
+        <Button type="button" variant="outline" size="icon" aria-label="Reset Default" onClick={onReset} disabled={disabled || translating !== null}>
           <RotateCcw aria-hidden="true" />
         </Button>
       </Tooltip>
       {editor && (
-        <div role="group" aria-label="Bahasa editor" className="flex items-center gap-0.5 rounded-2xl border border-border p-1">
+        <div role="group" aria-label="Bahasa editor" className="flex items-center gap-0.5 rounded-2xl border border-input bg-card p-1">
           {(["id", "en"] as const).map((language) => (
             <Button key={language} type="button" size="sm" variant={editor.language === language ? "default" : "ghost"} className="h-7 px-2.5" aria-pressed={editor.language === language} onClick={() => editor.setLanguage(language)}>
               {language.toUpperCase()}

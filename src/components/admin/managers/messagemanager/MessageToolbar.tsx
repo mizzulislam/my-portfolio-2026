@@ -77,7 +77,7 @@ export default function MessageToolbar({
                   type="button"
                   onClick={handleToggleMarkSelected}
                   aria-label={selectedHasUnread ? "Mark as Read" : "Mark as Unread"}
-                  className="p-2 rounded-lg bg-background border border-border text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-all cursor-pointer"
+                  className="p-2 rounded-lg bg-card border border-input text-muted-foreground hover:text-accent-foreground hover:bg-accent transition-colors cursor-pointer"
                 >
                   {selectedHasUnread ? <MailOpen size={15} /> : <Mail size={15} />}
                 </button>
@@ -102,7 +102,7 @@ export default function MessageToolbar({
         />
 
         <Tooltip label="Refresh Pesan" side="bottom">
-          <Button type="button" variant="outline" size="icon" className="shrink-0 bg-muted/35"
+          <Button type="button" variant="outline" size="icon" className="shrink-0"
             onClick={onRefresh} disabled={isLoading} aria-label="Refresh Pesan" aria-busy={isLoading}>
             <RefreshCw aria-hidden="true" className={isLoading ? "motion-safe:animate-spin" : undefined} />
           </Button>

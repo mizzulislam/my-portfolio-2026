@@ -33,6 +33,7 @@ import { siteSettingsApi } from "@/src/lib/api/siteSettings";
 import { getSafeImageUrl } from "@/src/lib/imageHelper";
 import { translateText, TranslateLang } from "@/src/lib/translate";
 import { Tooltip } from "@/src/components/ui/Tooltip";
+import { Button } from "@/src/components/ui/button";
 import {
   SiteSettings,
   DEFAULT_SITE_SETTINGS,
@@ -470,7 +471,7 @@ export default function AboutPhotoManager() {
                     </div>
                     <div className="flex gap-1.5 self-end sm:self-center shrink-0">
                       <Tooltip label="Edit Foto" side="top">
-                        <button
+                        <Button variant="outline" size="table-action"
                           type="button"
                           onClick={() => {
                             setEditPhotoId(item.id ?? null);
@@ -478,20 +479,20 @@ export default function AboutPhotoManager() {
                             window.scrollTo({ top: 0, behavior: "smooth" });
                           }}
                           aria-label="Edit Foto"
-                          className="size-8 rounded-xl bg-background border border-border text-muted-foreground hover:text-primary hover:border-primary/40 flex items-center justify-center transition-colors cursor-pointer"
+                          className="text-muted-foreground"
                         >
                           <Edit2 size={14} />
-                        </button>
+                        </Button>
                       </Tooltip>
                       <Tooltip label="Hapus Foto" side="top">
-                        <button
+                        <Button variant="outline" size="table-action"
                           type="button"
                           onClick={() => item.id && handleDeletePhoto(item.id)}
                           aria-label="Hapus Foto"
-                          className="size-8 rounded-xl bg-background border border-border text-muted-foreground hover:text-destructive hover:border-destructive/40 flex items-center justify-center transition-colors cursor-pointer"
+                          className="text-muted-foreground hover:bg-status-danger-bg hover:text-status-danger-fg"
                         >
                           <Trash2 size={14} />
-                        </button>
+                        </Button>
                       </Tooltip>
                     </div>
                   </div>
@@ -585,31 +586,31 @@ export default function AboutPhotoManager() {
 
                   <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
                     <Tooltip label="Geser Naik" side="top">
-                      <button
+                      <Button variant="outline" size="table-action"
                         type="button"
                         disabled={idx === 0 || isSavingContent}
                         onClick={() => handleMoveChapter(idx, -1)}
                         aria-label="Geser Naik"
-                        className="size-8 rounded-xl bg-background border border-border text-muted-foreground hover:text-foreground disabled:opacity-30 flex items-center justify-center cursor-pointer"
+                        className="text-muted-foreground"
                       >
                         <ArrowUp size={14} />
-                      </button>
+                      </Button>
                     </Tooltip>
                     <Tooltip label="Geser Turun" side="top">
-                      <button
+                      <Button variant="outline" size="table-action"
                         type="button"
                         disabled={
                           idx === aboutContent.chapters.length - 1 || isSavingContent
                         }
                         onClick={() => handleMoveChapter(idx, 1)}
                         aria-label="Geser Turun"
-                        className="size-8 rounded-xl bg-background border border-border text-muted-foreground hover:text-foreground disabled:opacity-30 flex items-center justify-center cursor-pointer"
+                        className="text-muted-foreground"
                       >
                         <ArrowDown size={14} />
-                      </button>
+                      </Button>
                     </Tooltip>
                     <Tooltip label="Edit Bab" side="top">
-                      <button
+                      <Button variant="outline" size="table-action"
                         type="button"
                         onClick={() => {
                           setEditChapterIdx(idx);
@@ -617,20 +618,20 @@ export default function AboutPhotoManager() {
                           window.scrollTo({ top: 0, behavior: "smooth" });
                         }}
                         aria-label="Edit Bab"
-                        className="size-8 rounded-xl bg-background border border-border text-muted-foreground hover:text-primary flex items-center justify-center cursor-pointer"
+                        className="text-muted-foreground"
                       >
                         <Edit2 size={14} />
-                      </button>
+                      </Button>
                     </Tooltip>
                     <Tooltip label="Hapus Bab" side="top">
-                      <button
+                      <Button variant="outline" size="table-action"
                         type="button"
                         onClick={() => handleDeleteChapter(idx)}
                         aria-label="Hapus Bab"
-                        className="size-8 rounded-xl bg-background border border-border text-muted-foreground hover:text-destructive flex items-center justify-center cursor-pointer"
+                        className="text-muted-foreground hover:bg-status-danger-bg hover:text-status-danger-fg"
                       >
                         <Trash2 size={14} />
-                      </button>
+                      </Button>
                     </Tooltip>
                   </div>
                 </div>
@@ -741,20 +742,20 @@ export default function AboutPhotoManager() {
                   </div>
                   <div className="flex gap-1 shrink-0">
                     <Tooltip label="Edit Metrik" side="top">
-                      <button
+                      <Button variant="outline" size="table-action"
                         type="button"
                         onClick={() => {
                           setEditMetricIdx(idx);
                           setMetricForm(m);
                         }}
                         aria-label="Edit Metrik"
-                        className="size-7 rounded-lg bg-background border border-border text-muted-foreground hover:text-primary flex items-center justify-center cursor-pointer"
+                        className="text-muted-foreground"
                       >
                         <Edit2 size={12} />
-                      </button>
+                      </Button>
                     </Tooltip>
                     <Tooltip label="Hapus Metrik" side="top">
-                      <button
+                      <Button variant="outline" size="table-action"
                         type="button"
                         onClick={() =>
                           setAboutContent({
@@ -765,10 +766,10 @@ export default function AboutPhotoManager() {
                           })
                         }
                         aria-label="Hapus Metrik"
-                        className="size-7 rounded-lg bg-background border border-border text-muted-foreground hover:text-destructive flex items-center justify-center cursor-pointer"
+                        className="text-muted-foreground hover:bg-status-danger-bg hover:text-status-danger-fg"
                       >
                         <Trash2 size={12} />
-                      </button>
+                      </Button>
                     </Tooltip>
                   </div>
                 </div>

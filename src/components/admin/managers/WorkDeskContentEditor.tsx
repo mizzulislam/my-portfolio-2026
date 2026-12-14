@@ -16,7 +16,7 @@ const blank = () => ({ id: "", en: "" });
 const disclosureClass = "rounded-lg border border-border px-4 py-3";
 const summaryClass = "cursor-pointer break-words font-semibold";
 const fieldGrid = "grid gap-4 sm:grid-cols-2";
-const selectClass = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
+const selectClass = "h-9 w-full rounded-xl border border-input bg-card px-2 text-sm";
 
 function CopyField({ id, title, value, onChange, multiline = false }: {
   id: string;

@@ -1,0 +1,111 @@
+import { useState } from "react";
+import { ArrowUpRight, CheckCircle2, Github } from "lucide-react";
+import type { Project } from "@/src/types/project";
+import { ProjectBlocks } from "./ProjectBlocks";
+import { ProjectGallery, ProjectImage } from "./ProjectGallery";
+import { isProjectVideo, type ProjectContent } from "./projectContent";
+import { projectAction, projectGutter, type ProjectLanguage } from "./ProjectPage";
+import { cn } from "@/src/lib/utils";
+
+export function ProjectArticle({ project, lang, content }: {
+  project: Project;
+  lang: ProjectLanguage;
+  content: ProjectContent;
+}) {
+  const [failedCover, setFailedCover] = useState("");
+  const id = lang === "id";
+  const title = (id && project.title_id) || project.title;
+  const description = (id && project.desc_id) || project.description;
+  const category = (id && project.category_id) || project.category;
+  const tags = ((id && project.tags_id?.length && project.tags_id) || project.tags || []).filter((tag) => tag.trim());
+  const cover = project.image_url;
+  const showCover = cover && cover !== failedCover;
+  const gallery = project.gallery_images?.filter(Boolean) || [];
+  const { specsLayout, blocks } = content;
+  const visible = blocks.filter(({ isHidden, type, data }) => {
+    if (isHidden) return false;
+    if (type === "media") return Boolean(data.url);
+    if (type === "carousel") return Boolean(data.images?.length);
+    return true;
+  });
+  const showSpecs = specsLayout !== "hidden" && tags.length > 0;
+  const showArticle = visible.length > 0 || gallery.length > 0;
+
+  return (
+    <article lang={lang} className="@container/page bg-card text-foreground [overflow-wrap:anywhere] dark:bg-background">
+      <div className={cn(projectGutter, "pb-16 sm:pb-24")}>
+        <div className={cn("grid items-center gap-8 py-10 sm:py-12 @5xl/page:gap-14", showCover && "@5xl/page:grid-cols-2")}>
+          <div className="min-w-0">
+            <p className="showcase-title-text max-w-full text-accent-foreground">
+              <span aria-hidden="true" className="h-px w-8 shrink-0 bg-current" />
+              {category || (id ? "Proyek" : "Project")}
+            </p>
+            <h1 className={cn("mt-5 max-w-[24ch] font-display text-[clamp(1.875rem,4.2cqw,3.5rem)] leading-[1.12] font-extrabold tracking-[-0.045em] text-balance",
+              !showCover && "max-w-[27ch]")}>{title}</h1>
+            {description && <p className="mt-5 max-w-[65ch] text-base leading-relaxed text-pretty text-muted-foreground @5xl/page:text-lg">{description}</p>}
+            {(project.live_url || project.github_url) && (
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                {project.live_url && (
+                  <a className={`${projectAction} border-transparent bg-foreground px-5 text-background`} href={project.live_url} target="_blank" rel="noopener noreferrer">
+                    <span aria-hidden="true" className="glow-border-stroke" />
+                    {id ? "Buka demo" : "Live demo"}
+                    <ArrowUpRight aria-hidden="true" className="motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5" />
+                  </a>
+                )}
+                {project.github_url && (
+                  <a className={`${projectAction} border-input px-5`} href={project.github_url} target="_blank" rel="noopener noreferrer">
+                    <span aria-hidden="true" className="glow-border-stroke" />
+                    <Github aria-hidden="true" />GitHub
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+          {showCover && (
+            <div className="aspect-[4/3] overflow-hidden bg-muted">
+              {isProjectVideo(cover)
+                ? <video controls playsInline preload="metadata" aria-label={title} className="size-full object-contain" src={cover} onError={() => setFailedCover(cover)} />
+                : <ProjectImage src={cover} alt={title} priority onUnavailable={() => setFailedCover(cover)} />}
+            </div>
+          )}
+        </div>
+        <div className={cn("grid items-start gap-10 border-t pt-10 sm:pt-12 @5xl/page:gap-12",
+          showSpecs && showArticle && (specsLayout === "left"
+            ? "@5xl/page:grid-cols-[minmax(14rem,1fr)_minmax(0,2.5fr)]"
+            : "@5xl/page:grid-cols-[minmax(0,2.5fr)_minmax(14rem,1fr)]"))}>
+          {showArticle && (
+            <div className="@container min-w-0 space-y-12">
+              {visible.length > 0 && (
+                <section className="space-y-6">
+                  <h2 className="showcase-title-text">{id ? "Detail proyek" : "Project details"}</h2>
+                  <ProjectBlocks blocks={visible} lang={lang} />
+                </section>
+              )}
+              {gallery.length > 0 && (
+                <section className="space-y-6">
+                  <h2 className="showcase-title-text">{id ? "Galeri proyek" : "Project gallery"}</h2>
+                  <ProjectGallery images={gallery} title={title} lang={lang} />
+                </section>
+              )}
+            </div>
+          )}
+          {showSpecs && (
+            <aside className={cn("min-w-0", specsLayout === "left" && "@5xl/page:order-first")}>
+              <h2 className="showcase-title-text">{id ? "Hasil utama" : "Key outcomes"}</h2>
+              <ul className="mt-3 max-w-prose divide-y divide-border">
+                {tags.map((tag, i) => (
+                  <li key={i} className="flex gap-3 py-4 text-sm leading-relaxed">
+                    <CheckCircle2 aria-hidden="true" size={17} className="mt-0.5 shrink-0 text-accent-foreground" />{tag}
+                  </li>
+                ))}
+              </ul>
+            </aside>
+          )}
+          {!showArticle && !showSpecs && (
+            <p className="text-muted-foreground">{id ? "Detail proyek belum tersedia." : "Project details are not available yet."}</p>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}

@@ -27,10 +27,10 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { overlayClassName?: string }
+>(({ className, children, overlayClassName, ...props }, ref) => (
   <DialogPortal>
-    <DialogOverlay />
+    <DialogOverlay className={overlayClassName} />
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
@@ -90,7 +90,7 @@ function DialogHeader({
         {children}
       </div>
       {!hideCloseButton && (
-        <DialogPrimitive.Close className="shrink-0 self-center inline-flex size-8 items-center justify-center rounded-xl text-muted-foreground/70 transition-all duration-150 hover:bg-rose-500/15 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-500/30 border border-border/50 focus:outline-none focus-visible:ring-1 focus-visible:ring-ring/45 cursor-pointer bg-background/90">
+        <DialogPrimitive.Close className="shrink-0 self-center inline-flex size-8 items-center justify-center rounded-xl text-muted-foreground transition-all duration-150 hover:bg-rose-500/15 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-500/30 border border-input focus:outline-none focus-visible:ring-1 focus-visible:ring-ring/45 cursor-pointer bg-card">
           <XIcon className="size-4" />
           <span className="sr-only">Tutup</span>
         </DialogPrimitive.Close>

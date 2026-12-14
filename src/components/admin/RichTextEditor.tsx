@@ -1,4 +1,5 @@
 import React, { useCallback } from "react";
+import { Ellipsis } from "lucide-react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
@@ -15,14 +16,12 @@ function ToolBtn({
   title,
   children,
   disabled = false,
-  light = false,
 }: {
   onClick: () => void;
   active?: boolean;
   title?: string;
   children: React.ReactNode;
   disabled?: boolean;
-  light?: boolean;
 }) {
   const btn = (
     <button
@@ -31,15 +30,10 @@ function ToolBtn({
       onClick={onClick}
       disabled={disabled}
       aria-label={title}
-      className={`flex items-center justify-center w-7 h-7 rounded-lg text-xs font-bold transition-all duration-150 select-none ${
-        active
-          ? light
-            ? "bg-blue-50 text-blue-600 border border-blue-200/60"
-            : "bg-blue-600/30 text-blue-300 border border-blue-500/40"
-          : light
-            ? "text-slate-500 hover:text-slate-950 hover:bg-slate-100 border border-transparent"
-            : "text-slate-400 hover:text-white hover:bg-white/8 border border-transparent"
-      } disabled:opacity-30 disabled:cursor-not-allowed`}
+      aria-pressed={active}
+      className={`flex size-8 cursor-pointer select-none items-center justify-center rounded-md text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40 ${
+        active ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+      }`}
     >
       {children}
     </button>
@@ -55,8 +49,8 @@ function ToolBtn({
 }
 
 // ── Separator ────────────────────────────────────────────────────────────────
-function Sep({ light = false }: { light?: boolean }) {
-  return <div className={`w-px h-5 mx-0.5 shrink-0 ${light ? "bg-slate-200" : "bg-white/10"}`} />;
+function Sep() {
+  return <div className="mx-1 hidden h-5 w-px shrink-0 bg-border @2xl:block" />;
 }
 
 // ── Main component ───────────────────────────────────────────────────────────
@@ -65,7 +59,6 @@ interface RichTextEditorProps {
   onChange: (html: string) => void;
   placeholder?: string;
   minHeight?: number;
-  light?: boolean;        // Added support for light theme inside Canvas
 }
 
 export default function RichTextEditor({
@@ -73,8 +66,8 @@ export default function RichTextEditor({
   onChange,
   placeholder = "Mulai menulis konten di sini...",
   minHeight = 180,
-  light = false,
 }: RichTextEditorProps) {
+  const [expanded, setExpanded] = React.useState(false);
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -95,7 +88,7 @@ export default function RichTextEditor({
       Link.configure({
         openOnClick: false,
         HTMLAttributes: {
-          class: "text-blue-500 underline underline-offset-2 cursor-pointer",
+          class: "text-accent-foreground underline underline-offset-2 cursor-pointer",
           rel: "noopener noreferrer",
           target: "_blank",
         },
@@ -108,7 +101,10 @@ export default function RichTextEditor({
     },
     editorProps: {
       attributes: {
-        class: "focus:outline-none",
+        class: "case-study-content focus:outline-none min-h-16",
+        role: "textbox",
+        "aria-label": "Isi teks",
+        "aria-multiline": "true",
       },
     },
   });
@@ -145,197 +141,136 @@ export default function RichTextEditor({
     editor.isActive("heading", { level });
 
   return (
-    <div className={`rounded-2xl border overflow-hidden transition-all duration-200 ${
-      light 
-        ? "border-slate-200 bg-white focus-within:border-blue-500/50 focus-within:ring-4 focus-within:ring-blue-500/10" 
-        : "border-white/10 bg-slate-950 focus-within:border-blue-500/40 focus-within:ring-4 focus-within:ring-blue-500/8"
-    }`}>
-
-      {/* ── Toolbar ── */}
-      <div className={`flex flex-wrap items-center gap-0.5 px-3 py-2 border-b transition-colors ${
-        light 
-          ? "border-slate-100 bg-slate-50" 
-          : "border-white/8 bg-slate-900/60"
-      }`}>
-
+    <div className="bg-card text-foreground">
+      <div role="group" aria-label="Format teks" className="sticky top-0 z-10 flex flex-wrap items-center gap-0.5 border-b bg-card px-1 py-1 @lg:px-2">
         {/* Text format */}
         <ToolBtn
           onClick={() => editor.chain().focus().toggleBold().run()}
           active={editor.isActive("bold")}
-          title="Bold (Ctrl+B)"
-          light={light}
+          title="Tebal (Ctrl+B)"
         >
-          <span className="font-black text-[11px]">B</span>
+          <span className="font-black text-sm">B</span>
         </ToolBtn>
         <ToolBtn
           onClick={() => editor.chain().focus().toggleItalic().run()}
           active={editor.isActive("italic")}
-          title="Italic (Ctrl+I)"
-          light={light}
+          title="Miring (Ctrl+I)"
         >
-          <span className="italic font-semibold text-[11px]">I</span>
+          <span className="italic font-semibold text-sm">I</span>
         </ToolBtn>
         <ToolBtn
           onClick={() => editor.chain().focus().toggleUnderline().run()}
           active={editor.isActive("underline")}
-          title="Underline (Ctrl+U)"
-          light={light}
+          title="Garis bawah (Ctrl+U)"
         >
-          <span className="underline font-semibold text-[11px]">U</span>
+          <span className="underline font-semibold text-sm">U</span>
         </ToolBtn>
         <ToolBtn
           onClick={() => editor.chain().focus().toggleStrike().run()}
           active={editor.isActive("strike")}
-          title="Strikethrough"
-          light={light}
+          title="Coret"
         >
-          <span className="line-through font-semibold text-[11px]">S</span>
+          <span className="line-through font-semibold text-sm">S</span>
         </ToolBtn>
 
-        <Sep light={light} />
+        <button type="button" aria-expanded={expanded} aria-label="Format teks lainnya"
+          className="grid size-8 cursor-pointer place-items-center rounded-md text-muted-foreground hover:bg-muted aria-expanded:bg-accent aria-expanded:text-accent-foreground @2xl:hidden"
+          onMouseDown={(event) => event.preventDefault()} onClick={() => setExpanded(!expanded)}>
+          <Ellipsis size={18} />
+        </button>
+        <div className={expanded ? "contents" : "hidden @2xl:contents"}>
+          <Sep />
 
-        {/* Headings */}
-        {([1, 2, 3] as const).map((lvl) => (
+          {/* Headings */}
+          {([1, 2, 3] as const).map((lvl) => (
+            <ToolBtn
+              key={lvl}
+              onClick={() => editor.chain().focus().toggleHeading({ level: lvl }).run()}
+              active={isHeading(lvl)}
+              title={`Heading ${lvl}`}
+            >
+              <span className="text-xs font-black">H{lvl}</span>
+            </ToolBtn>
+          ))}
+
+          <Sep />
+
+          {/* Alignment */}
           <ToolBtn
-            key={lvl}
-            onClick={() => editor.chain().focus().toggleHeading({ level: lvl }).run()}
-            active={isHeading(lvl)}
-            title={`Heading ${lvl}`}
-            light={light}
+            onClick={() => editor.chain().focus().setTextAlign("left").run()}
+            active={editor.isActive({ textAlign: "left" })}
+            title="Rata kiri"
           >
-            <span className="text-[10px] font-black">H{lvl}</span>
+            <AlignLeftIcon />
           </ToolBtn>
-        ))}
+          <ToolBtn
+            onClick={() => editor.chain().focus().setTextAlign("center").run()}
+            active={editor.isActive({ textAlign: "center" })}
+            title="Rata tengah"
+          >
+            <AlignCenterIcon />
+          </ToolBtn>
+          <ToolBtn
+            onClick={() => editor.chain().focus().setTextAlign("right").run()}
+            active={editor.isActive({ textAlign: "right" })}
+            title="Rata kanan"
+          >
+            <AlignRightIcon />
+          </ToolBtn>
+          <ToolBtn
+            onClick={() => editor.chain().focus().setTextAlign("justify").run()}
+            active={editor.isActive({ textAlign: "justify" })}
+            title="Rata kiri dan kanan"
+          >
+            <AlignJustifyIcon />
+          </ToolBtn>
 
-        <Sep light={light} />
+          <Sep />
 
-        {/* Alignment */}
-        <ToolBtn
-          onClick={() => editor.chain().focus().setTextAlign("left").run()}
-          active={editor.isActive({ textAlign: "left" })}
-          title="Align Left"
-          light={light}
-        >
-          <AlignLeftIcon />
-        </ToolBtn>
-        <ToolBtn
-          onClick={() => editor.chain().focus().setTextAlign("center").run()}
-          active={editor.isActive({ textAlign: "center" })}
-          title="Align Center"
-          light={light}
-        >
-          <AlignCenterIcon />
-        </ToolBtn>
-        <ToolBtn
-          onClick={() => editor.chain().focus().setTextAlign("right").run()}
-          active={editor.isActive({ textAlign: "right" })}
-          title="Align Right"
-          light={light}
-        >
-          <AlignRightIcon />
-        </ToolBtn>
-        <ToolBtn
-          onClick={() => editor.chain().focus().setTextAlign("justify").run()}
-          active={editor.isActive({ textAlign: "justify" })}
-          title="Justify"
-          light={light}
-        >
-          <AlignJustifyIcon />
-        </ToolBtn>
+          {/* Lists */}
+          <ToolBtn
+            onClick={() => editor.chain().focus().toggleBulletList().run()}
+            active={editor.isActive("bulletList")}
+            title="Daftar berpoin"
+          >
+            <BulletListIcon />
+          </ToolBtn>
+          <ToolBtn
+            onClick={() => editor.chain().focus().toggleOrderedList().run()}
+            active={editor.isActive("orderedList")}
+            title="Daftar bernomor"
+          >
+            <NumberedListIcon />
+          </ToolBtn>
 
-        <Sep light={light} />
+          <Sep />
 
-        {/* Lists */}
-        <ToolBtn
-          onClick={() => editor.chain().focus().toggleBulletList().run()}
-          active={editor.isActive("bulletList")}
-          title="Bullet List"
-          light={light}
-        >
-          <BulletListIcon />
-        </ToolBtn>
-        <ToolBtn
-          onClick={() => editor.chain().focus().toggleOrderedList().run()}
-          active={editor.isActive("orderedList")}
-          title="Numbered List"
-          light={light}
-        >
-          <NumberedListIcon />
-        </ToolBtn>
+          {/* Blockquote */}
+          <ToolBtn
+            onClick={() => editor.chain().focus().toggleBlockquote().run()}
+            active={editor.isActive("blockquote")}
+            title="Kutipan"
+          >
+            <BlockquoteIcon />
+          </ToolBtn>
 
-        <Sep light={light} />
-
-        {/* Blockquote */}
-        <ToolBtn
-          onClick={() => editor.chain().focus().toggleBlockquote().run()}
-          active={editor.isActive("blockquote")}
-          title="Blockquote"
-          light={light}
-        >
-          <BlockquoteIcon />
-        </ToolBtn>
-
-        {/* Link */}
-        <ToolBtn
-          onClick={handleSetLink}
-          active={editor.isActive("link")}
-          title="Insert / Edit Link"
-          light={light}
-        >
-          <LinkIcon />
-        </ToolBtn>
+          {/* Link */}
+          <ToolBtn
+            onClick={handleSetLink}
+            active={editor.isActive("link")}
+            title="Sisipkan atau edit tautan"
+          >
+            <LinkIcon />
+          </ToolBtn>
+        </div>
       </div>
 
       {/* ── Content area ── */}
       <EditorContent
         editor={editor}
-        className={`prose-editor px-5 py-4 text-sm leading-relaxed ${light ? "text-slate-800" : "text-slate-200"}`}
+        className="project-prose px-4 py-3 text-base leading-relaxed"
         style={{ minHeight }}
       />
-
-      {/* ── Injected prose styles ── */}
-      <style>{`
-        .prose-editor .tiptap {
-          outline: none;
-          min-height: ${minHeight}px;
-          color: ${light ? "#1e293b" : "#cbd5e1"};
-          font-size: 0.8rem;
-          line-height: 1.75;
-        }
-        .prose-editor .tiptap p.is-editor-empty:first-child::before {
-          content: attr(data-placeholder);
-          float: left;
-          color: ${light ? "#94a3b8" : "#475569"};
-          pointer-events: none;
-          height: 0;
-        }
-        .prose-editor .tiptap h1 { font-size: 1.4rem; font-weight: 900; color: ${light ? "#0f172a" : "#f1f5f9"}; margin: 0.75em 0 0.35em; line-height: 1.2; }
-        .prose-editor .tiptap h2 { font-size: 1.15rem; font-weight: 800; color: ${light ? "#1e293b" : "#e2e8f0"}; margin: 0.7em 0 0.3em; }
-        .prose-editor .tiptap h3 { font-size: 0.95rem; font-weight: 700; color: ${light ? "#334155" : "#cbd5e1"}; margin: 0.65em 0 0.25em; }
-        .prose-editor .tiptap p  { margin: 0.4em 0; }
-        .prose-editor .tiptap strong { color: ${light ? "#0f172a" : "#f1f5f9"}; font-weight: 700; }
-        .prose-editor .tiptap em { color: ${light ? "#475569" : "#94a3b8"}; }
-        .prose-editor .tiptap s  { color: ${light ? "#94a3b8" : "#64748b"}; }
-        .prose-editor .tiptap u  { text-decoration-color: var(--ring); }
-        .prose-editor .tiptap a  { color: var(--color-blue-600); text-decoration: underline; text-underline-offset: 2px; }
-        .prose-editor .tiptap ul { list-style-type: disc; padding-left: 1.4em; margin: 0.4em 0; }
-        .prose-editor .tiptap ol { list-style-type: decimal; padding-left: 1.4em; margin: 0.4em 0; }
-        .prose-editor .tiptap li { margin: 0.15em 0; }
-        .prose-editor .tiptap blockquote {
-          border-left: 3px solid var(--ring);
-          padding-left: 1em;
-          margin: 0.6em 0;
-          color: ${light ? "#475569" : "#94a3b8"};
-          font-style: italic;
-          background: color-mix(in srgb, var(--ring) ${light ? "4%" : "6%"}, transparent);
-          border-radius: 0 0.5rem 0.5rem 0;
-        }
-        /* Text alignment */
-        .prose-editor .tiptap [style*="text-align: left"]    { text-align: left; }
-        .prose-editor .tiptap [style*="text-align: center"]  { text-align: center; }
-        .prose-editor .tiptap [style*="text-align: right"]   { text-align: right; }
-        .prose-editor .tiptap [style*="text-align: justify"] { text-align: justify; }
-      `}</style>
     </div>
   );
 }

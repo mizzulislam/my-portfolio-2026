@@ -118,7 +118,7 @@ function PortfolioModeSwitcher({ portfolioMode, onPortfolioModeChange }: Portfol
     <div
       role="radiogroup"
       aria-label="Mode konten portofolio"
-      className="relative isolate grid h-9 w-24 shrink-0 grid-cols-2 gap-x-[var(--mode-gap)] rounded-xl border border-border bg-background/75 p-[3px] [--mode-gap:0.25rem] md:mr-1 md:w-[12.25rem] md:[--mode-gap:0.375rem]"
+      className="relative isolate grid h-9 w-24 shrink-0 grid-cols-2 gap-x-[var(--mode-gap)] rounded-xl border border-input bg-card p-[3px] [--mode-gap:0.25rem] md:mr-1 md:w-[12.25rem] md:[--mode-gap:0.375rem]"
     >
       <div aria-hidden="true" className="pointer-events-none absolute inset-[3px] grid grid-cols-2 gap-x-[var(--mode-gap)]">
         <span
@@ -268,7 +268,7 @@ export default function AdminLayout({
   const parentMenu = topLevelMenus.find((item) => item.children?.some(({ key }) => key === menuKey));
   const currentMenu = (parentMenu?.children ?? topLevelMenus).find(({ key }) => key === menuKey);
   const breadcrumbParent = isProjectDetail ? currentMenu : parentMenu;
-  const currentPageLabel = isProjectDetail ? "Project Detail" : currentMenu?.pageLabel ?? currentMenu?.label ?? "Overview";
+  const currentPageLabel = isProjectDetail ? "Detail proyek" : currentMenu?.pageLabel ?? currentMenu?.label ?? "Overview";
   const previewHref = portfolioMode === "creator" ? "/?mode=seni" : "/";
 
   const menuButton = (item: MenuEntry, nested = false) => {
@@ -339,7 +339,7 @@ export default function AdminLayout({
           >
             <Menu size={16} />
           </button>
-          <div className="min-w-0">
+          <div className="hidden min-w-0 min-[380px]:block">
             <span className="text-[10px] font-medium text-muted-foreground block truncate leading-none">
               Executive CMS
             </span>

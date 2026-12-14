@@ -116,6 +116,14 @@ export function CustomColorPicker({ value, onChange }: { value: string; onChange
 
   const sbRef = useRef<HTMLDivElement>(null);
 
+  const commitColor = (next: typeof hsv) => {
+    setHsv(next);
+    const rgb = hsvToRgb(next.h, next.s, next.v);
+    onChange(next.a === 1
+      ? rgbToHex(rgb.r, rgb.g, rgb.b)
+      : `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${next.a})`);
+  };
+
   const handleSBDrag = (clientX: number, clientY: number) => {
     if (!sbRef.current) return;
     const rect = sbRef.current.getBoundingClientRect();
@@ -124,15 +132,7 @@ export function CustomColorPicker({ value, onChange }: { value: string; onChange
     const s = Math.round((x / rect.width) * 100);
     const v = Math.round((1 - y / rect.height) * 100);
 
-    setHsv((prev) => {
-      const next = { ...prev, s, v };
-      const rgb = hsvToRgb(next.h, next.s, next.v);
-      const output = next.a === 1.0
-        ? rgbToHex(rgb.r, rgb.g, rgb.b)
-        : `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${next.a})`;
-      onChange(output);
-      return next;
-    });
+    commitColor({ ...hsv, s, v });
   };
 
   const handleSBStart = (e: React.MouseEvent<HTMLDivElement> | React.TouchEvent<HTMLDivElement>) => {
@@ -179,8 +179,10 @@ export function CustomColorPicker({ value, onChange }: { value: string; onChange
     <div ref={containerRef} className="relative inline-block text-left">
       <button
         type="button"
+        aria-label="Pilih warna garis"
+        aria-expanded={isOpen}
         onClick={() => setIsOpen(!isOpen)}
-        className="w-11 h-11 rounded-xl bg-slate-950 hover:bg-slate-900 border border-white/5 flex items-center justify-center shrink-0 transition-all relative overflow-hidden group shadow-md"
+        className="w-11 h-11 rounded-xl bg-field-bg hover:bg-accent border border-border flex items-center justify-center shrink-0 transition-all relative overflow-hidden group shadow-md"
         style={{
           backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 8 8'%3E%3Crect width='4' height='4' fill='%23475569'/%3E%3Crect x='4' y='4' width='4' height='4' fill='%23475569'/%3E%3Crect x='4' width='4' height='4' fill='%231e293b'/%3E%3Crect y='4' width='4' height='4' fill='%231e293b'/%3E%3C/svg%3E")`
         }}
@@ -195,7 +197,7 @@ export function CustomColorPicker({ value, onChange }: { value: string; onChange
         <motion.div
           initial={{ opacity: 0, scale: 0.95, y: 5 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          className="absolute left-0 mt-3 p-4 rounded-2xl bg-slate-950/95 backdrop-blur-xl border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.6)] z-[100] w-[260px] space-y-4 text-left text-slate-350"
+          className="absolute left-0 mt-3 p-4 rounded-2xl bg-popover border border-border shadow-xl z-[100] w-[min(15rem,calc(100vw-5rem))] space-y-4 text-left text-foreground"
         >
           <div
             ref={sbRef}
@@ -214,7 +216,7 @@ export function CustomColorPicker({ value, onChange }: { value: string; onChange
 
           <div className="space-y-2">
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[8px] font-bold text-slate-400 font-mono tracking-wider">
+              <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground font-mono tracking-wider">
                 <span>HUE</span>
                 <span>{hsv.h}°</span>
               </div>
@@ -222,8 +224,9 @@ export function CustomColorPicker({ value, onChange }: { value: string; onChange
                 type="range"
                 min="0"
                 max="360"
+                aria-label="Rona"
                 value={hsv.h}
-                onChange={(e) => setHsv(prev => ({ ...prev, h: parseInt(e.target.value) }))}
+                onChange={(e) => commitColor({ ...hsv, h: Number(e.target.value) })}
                 className="w-full h-2.5 rounded-lg appearance-none cursor-pointer border border-white/10 shadow-sm"
                 style={{
                   background: 'linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%)'
@@ -232,7 +235,7 @@ export function CustomColorPicker({ value, onChange }: { value: string; onChange
             </div>
 
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[8px] font-bold text-slate-400 font-mono tracking-wider">
+              <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground font-mono tracking-wider">
                 <span>ALPHA</span>
                 <span>{Math.round(hsv.a * 100)}%</span>
               </div>
@@ -241,8 +244,9 @@ export function CustomColorPicker({ value, onChange }: { value: string; onChange
                 min="0"
                 max="1"
                 step="0.01"
+                aria-label="Opasitas"
                 value={hsv.a}
-                onChange={(e) => setHsv(prev => ({ ...prev, a: parseFloat(e.target.value) }))}
+                onChange={(e) => commitColor({ ...hsv, a: Number(e.target.value) })}
                 className="w-full h-2.5 rounded-lg appearance-none cursor-pointer border border-white/10 shadow-sm"
                 style={{
                   background: `linear-gradient(to right, rgba(${curR}, ${curG}, ${curB}, 0), rgba(${curR}, ${curG}, ${curB}, 1))`
@@ -251,37 +255,18 @@ export function CustomColorPicker({ value, onChange }: { value: string; onChange
             </div>
           </div>
 
-          <div className="flex items-center gap-2 pt-1">
-            <div className="grid grid-cols-2 gap-1 text-slate-300 flex-1">
-              <div className="space-y-0.5">
-                <span className="text-[7px] font-bold text-slate-500 uppercase tracking-widest block font-mono">HEX</span>
-                <input
-                  type="text"
-                  value={hexString}
-                  readOnly
-                  className="w-full bg-slate-950 border border-white/5 rounded-lg py-1 px-1.5 text-[9px] text-slate-300 text-center font-mono"
-                />
-              </div>
-              <div className="space-y-0.5">
-                <span className="text-[7px] font-bold text-slate-500 uppercase tracking-widest block font-mono">RGBA</span>
-                <input
-                  type="text"
-                  value={rgbaString}
-                  readOnly
-                  className="w-full bg-slate-950 border border-white/5 rounded-lg py-1 px-1 text-[8px] text-slate-300 text-center font-mono"
-                />
-              </div>
-            </div>
+          <div className="space-y-1 font-mono text-xs text-muted-foreground">
+            <p>{hexString}</p><p>{rgbaString}</p>
           </div>
-
-          <div className="space-y-1.5 pt-2 border-t border-white/5">
-            <div className="grid grid-cols-6 gap-1.5">
+          <div className="space-y-1.5 border-t pt-2">
+            <div className="grid grid-cols-3 gap-1.5">
               {presets.map((preset) => (
                 <button
                   key={preset.value}
+                  aria-label={preset.name}
                   type="button"
                   onClick={() => onChange(preset.value)}
-                  className="w-5.5 h-5.5 rounded-md border border-white/10 relative overflow-hidden"
+                  className="w-full h-8 rounded-md border border-border relative overflow-hidden"
                 >
                   <span className="absolute inset-0" style={{ backgroundColor: preset.value }} />
                 </button>

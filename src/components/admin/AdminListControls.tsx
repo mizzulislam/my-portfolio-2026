@@ -61,7 +61,7 @@ export function AdminListDropdown({ label, summary, icon: Icon, active, classNam
           setOpen(!open);
           if (!open) requestAnimationFrame(() => panel.current?.focus());
         }}
-        className={cn("w-full min-w-0 bg-muted/35 px-3 font-medium hover:bg-muted/60", active && "border-primary/40 bg-primary/10 text-primary")}
+        className={cn("w-full min-w-0 px-3 font-medium", active && "border-primary/40 bg-primary/10 text-primary")}
       >
         <Icon aria-hidden="true" className="text-primary" />
         <span className="min-w-0 truncate">{summary}</span>

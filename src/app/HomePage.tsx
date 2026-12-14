@@ -18,6 +18,8 @@ import { WorkExperienceDeskShowcase } from '../components/sections/WorkExperienc
 import { WorkApproachSection } from '../components/sections/WorkApproachSection';
 import { PixelTransition } from '../components/ui/PixelTransition';
 import { ProjectsShowcaseSection } from '../components/sections/ProjectsShowcaseSection';
+import { ProjectArchiveSection } from '../features/projects/ProjectArchiveSection';
+import { usePortfolioProjects } from '../features/projects/usePortfolioProjects';
 import { IdentityShowcase } from '../components/sections/IdentityShowcase';
 import { HobbyMap } from '../components/ui/creative-ledger/HobbyMap';
 import { KineticMarquee } from '../components/ui/creative-ledger/KineticMarquee';
@@ -54,13 +56,18 @@ export default function HomePage({
   const globalMouseY = useMotionValue(0);
   const [isSkillsHovering, setIsSkillsHovering] = useState(false);
   const skillsSectionRef = useRef<HTMLDivElement>(null);
-  const [deskNavigation, setDeskNavigation] = useState<{ id: string; direct: boolean } | null>(null);
+  const [deskNavigation, setDeskNavigation] = useState<{ id: string; direct: boolean } | null>(() => {
+    const id = window.location.hash.slice(1);
+    return id === "my-projects" || id === "project-carousel" ? { id, direct: true } : null;
+  });
+  const portfolio = usePortfolioProjects(t, lang);
   const careerExperience = useCareerExperience(lang);
   const { full_name, landing_content } = useSiteSettings();
 
   const navigateToDesk = (id: string) => {
-    if (id !== workSectionId && id !== educationSectionId) return false;
-    setSection3Slide(id === workSectionId ? "work" : "education");
+    if (id === workSectionId || id === educationSectionId) {
+      setSection3Slide(id === workSectionId ? "work" : "education");
+    } else if (id !== "my-projects") return false;
     setDeskNavigation({ id, direct: false });
     return true;
   };
@@ -205,11 +212,8 @@ export default function HomePage({
           <div className="relative">
             <WorkApproachSection isDark={isDark} lang={lang} mode={identityMode} content={landing_content.work_approach} />
             <PixelTransition isDark={isDark} />
-            <ProjectsShowcaseSection
-              isDark={isDark}
-              t={t}
-              lang={lang}
-            />
+            <ProjectArchiveSection {...portfolio} isDark={isDark} lang={lang} />
+            <ProjectsShowcaseSection {...portfolio} isDark={isDark} lang={lang} />
           </div>
         {identityMode === "creator" && (
           <>

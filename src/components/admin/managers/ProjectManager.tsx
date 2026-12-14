@@ -1,189 +1,102 @@
 import { BilingualInput } from "../AdminBilingualInput";
 import { AdminDraftActions, translateDraftFields } from "../AdminDraftActions";
 import { AdminDraftPreview, DraftContentCard } from "../AdminDraftPreview";
-import { useState, useEffect, useRef } from "react";
-import React from "react";
-import { useNavigate } from "react-router-dom";
-import { motion, AnimatePresence } from "motion/react";
-import { Project } from "@/src/types/project";
-import { translateToIndonesian } from "@/src/lib/translate";
-import { translateArrayToIndonesian } from "@/src/lib/translate";
+import { useState, useRef } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import type { Project } from "@/src/types/project";
+import { translateToIndonesian, translateArrayToIndonesian } from "@/src/lib/translate";
 import { toast } from "sonner";
 import { projectsApi } from "@/src/lib/api/projects";
 import { useProjects } from "@/src/hooks/useProjects";
 import { getSafeImageUrl } from "@/src/lib/imageHelper";
 import { auditLogger } from "@/src/lib/auditLogger";
+import { isProjectVideo, readProjectContent } from "@/src/features/projects/projectContent";
 import {
-  DndContext,
-  closestCenter,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  DragEndEvent,
+  DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent,
 } from "@dnd-kit/core";
 import {
-  arrayMove,
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  rectSortingStrategy,
+  arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
-  Plus,
-  Trash2,
-  Edit2,
-  Check,
-  X,
-  ExternalLink,
-  Award,
-  ListFilter,
-  ChevronDown,
-  Eye,
-  GripVertical,
-  FileText,
-  FolderKanban,
-  Save,
+  Plus, Trash2, Pencil, Check, X, ExternalLink, GripVertical, PanelsTopLeft, FolderKanban, Save, ImageOff,
 } from "lucide-react";
 import {
-  AdminCard,
-  AdminFieldLabel,
-  AdminInput,
-  AdminBtn,
-  AdminSelect,
-  ImageUpload,
-  AdminConfirmModal,
-  AdminEmptyState,
-  AdminPageHeader,
+  AdminCard, AdminFieldLabel, AdminInput, AdminBtn, ImageUpload, AdminConfirmModal, AdminEmptyState, AdminPageHeader,
 } from "../AdminSharedUI";
 import { AdminListSearch, matchesListSearch } from "../AdminListControls";
-import AdminSortDropdown, { SortOption } from "../AdminSortDropdown";
+import AdminSortDropdown, { type SortOption } from "../AdminSortDropdown";
+import { Button } from "@/src/components/ui/button";
 import { Tooltip } from "@/src/components/ui/Tooltip";
 
-function SortableCard({
-  item,
-  onEdit,
-  onDelete,
-  onEditDetail,
-  isDraggable = false,
-}: {
+function ProjectRow({ item, index, onEdit, onDelete, reordering }: {
   item: Project;
+  index: number;
   onEdit: (item: Project) => void;
-  onDelete: (id: string) => void;
-  onEditDetail: (id: string) => void;
-  isDraggable?: boolean;
+  onDelete: (item: Project) => void;
+  reordering: boolean;
 }) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-    isOver,
-  } = useSortable({ id: item.id! });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition: transition || "transform 200ms ease",
-    opacity: isDragging ? 0.3 : 1,
-    zIndex: isDragging ? 999 : 1,
-    scale: isDragging ? "1.05" : "1",
-  };
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
+    useSortable({ id: item.id!, disabled: !reordering });
+  const [failedCover, setFailedCover] = useState("");
+  const cover = getSafeImageUrl(item.image_url);
+  const title = item.title_id || item.title;
+  const tab = item.short_title_id || item.short_title;
+  const details = readProjectContent(item.detailed_content_id?.trim() || item.detailed_content);
+  const count = details.blocks.filter((block) => !block.isHidden).length;
 
   return (
-    <div
+    <li
       ref={setNodeRef}
-      style={style}
-      className={`p-5 rounded-2xl border bg-card group transition-all duration-200 relative flex flex-col h-full shadow-xs ${
-        isDragging
-          ? "border-primary cms-drag-glow cursor-grabbing"
-          : "border-border/80 hover:border-primary/40 cursor-default"
-      }`}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={`relative flex min-w-0 flex-wrap items-center gap-3 bg-card py-4 first:pt-0 last:pb-0 @3xl:flex-nowrap @3xl:gap-5 ${isDragging ? "z-10 ring-2 ring-ring cms-drag-glow" : ""}`}
     >
-      {/* Indikator posisi saat di-drag */}
-      {isDraggable && (
-        <div className="absolute inset-0 rounded-2xl bg-primary/10 border-2 border-primary border-dashed pointer-events-none z-10" />
+      {reordering && (
+        <Button ref={setActivatorNodeRef} {...attributes} {...listeners} size="icon" variant="outline"
+          className="size-11 shrink-0 touch-none cursor-grab active:cursor-grabbing"
+          aria-label={`Pindahkan ${title}, posisi ${index + 1}`}>
+          <GripVertical />
+        </Button>
       )}
-
-      {/* Drag Handle */}
-      {isDraggable && <Tooltip label="Drag to change order" side="top">
-        <div
-          {...attributes}
-          {...listeners}
-          className="absolute top-3.5 right-3.5 size-8 rounded-lg bg-background/85 backdrop-blur-sm border border-border cursor-grab active:cursor-grabbing text-muted-foreground hover:text-primary hover:bg-primary/10 transition-all z-20 flex items-center justify-center"
-        >
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
-            <circle cx="5" cy="4" r="1.5" />
-            <circle cx="11" cy="4" r="1.5" />
-            <circle cx="5" cy="8" r="1.5" />
-            <circle cx="11" cy="8" r="1.5" />
-            <circle cx="5" cy="12" r="1.5" />
-            <circle cx="11" cy="12" r="1.5" />
-          </svg>
+      <div className="flex min-w-0 flex-1 items-center gap-3 @lg:gap-4">
+        <div className="grid aspect-[4/3] w-16 shrink-0 place-items-center overflow-hidden rounded-lg border border-border bg-muted text-muted-foreground @sm:w-24 @3xl:w-32">
+          {cover && cover !== failedCover ? (
+            isProjectVideo(cover)
+              ? <video src={cover} muted preload="metadata" className="size-full object-cover" onError={() => setFailedCover(cover)} />
+              : <img src={cover} alt="" loading="lazy" className="size-full object-cover" onError={() => setFailedCover(cover)} />
+          ) : <ImageOff size={18} aria-label="Sampul tidak tersedia" />}
         </div>
-      </Tooltip>}
-
-      <div className="aspect-video w-full rounded-xl bg-muted mb-4 overflow-hidden border border-border/80 shrink-0">
-        {item.image_url ? (
-          <img
-            src={getSafeImageUrl(item.image_url)}
-            alt={item.title}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-            referrerPolicy="no-referrer"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center text-muted-foreground text-xs">
-            No Image
+        <div className="min-w-0 space-y-1">
+          <p className="truncate text-xs font-medium text-accent-foreground">
+            {reordering ? `Urutan ${index + 1}` : item.category_id || item.category || "Tanpa kategori"}
+          </p>
+          <h3 className="text-sm font-semibold leading-snug tracking-tight [overflow-wrap:anywhere] @lg:text-base">{title}</h3>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-5 text-muted-foreground">
+            {tab && <span className="truncate">Tab <span className="font-medium text-foreground">{tab}</span></span>}
+            <span>{count ? `${count} elemen` : "Tanpa elemen"}</span>
           </div>
-        )}
-      </div>
-
-      <div className="flex-1 flex flex-col justify-between gap-4">
-        <div className="space-y-2.5">
-          <div>
-            <h3 className="text-base font-bold text-foreground tracking-tight leading-snug line-clamp-1">
-              {item.title}
-            </h3>
-            {(item.short_title_id || item.short_title) && (
-              <p className="mt-1 text-[11px] font-medium text-primary/90 truncate">
-                Tab Section 6: {item.short_title_id || item.short_title}
-              </p>
-            )}
-          </div>
-          {item.description && (
-            <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">
-              {item.description}
-            </p>
-          )}
-          {(item.tags ?? []).length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pt-0.5">
-              {(item.tags ?? []).map((tag) => (
-                <span
-                  key={tag}
-                  className="px-2 py-0.5 rounded-md bg-primary/10 border border-primary/20 text-primary text-[10px] font-semibold"
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="pt-3.5 flex flex-wrap items-center justify-end gap-2 border-t border-border/70 mt-auto">
-          <AdminBtn variant="secondary" onClick={() => onEdit(item)}>
-            <Edit2 size={14} /> Edit
-          </AdminBtn>
-          <AdminBtn variant="ghost" onClick={() => onEditDetail(item.id!)}>
-            <FileText size={14} /> Detail
-          </AdminBtn>
-          <AdminBtn variant="danger" onClick={() => onDelete(item.id!)}>
-            <Trash2 size={14} />
-          </AdminBtn>
         </div>
       </div>
-    </div>
+      {!reordering && (
+        <div role="group" aria-label={`Aksi untuk ${title}`} className="flex w-full shrink-0 items-center gap-1 @sm:gap-2 @3xl:w-auto">
+          <Button variant="outline" className="flex-auto px-2 @xs:px-3 @3xl:flex-none" onClick={() => onEdit(item)}>
+            <Pencil className="hidden @xs:block" /> Edit
+          </Button>
+          <Button asChild variant="outline" className="flex-auto px-2 @xs:px-3 @3xl:flex-none">
+            <Link to={`/admin/projects/edit-detail/${item.id}`}><PanelsTopLeft className="hidden @xs:block" /> Edit detail</Link>
+          </Button>
+          <Tooltip label="Buka halaman publik">
+            <Button asChild variant="ghost" size="icon" className="text-muted-foreground">
+              <Link to={`/project/${item.id}`} target="_blank" rel="noopener noreferrer" aria-label={`Buka halaman publik ${title} di tab baru`}><ExternalLink /></Link>
+            </Button>
+          </Tooltip>
+          <Tooltip label="Hapus proyek">
+            <Button variant="ghost" size="icon" className="text-muted-foreground hover:bg-status-danger-bg hover:text-status-danger-fg"
+              aria-label={`Hapus proyek ${title}`} onClick={() => onDelete(item)}><Trash2 /></Button>
+          </Tooltip>
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -207,7 +120,8 @@ const INITIAL_PROJECT_FORM: Project = {
 // ─── Projects Manager ─────────────────────────────────
 export default function ProjectManager() {
   const navigate = useNavigate();
-  const [dragSuccess, setDragSuccess] = useState(false);
+  const [showForm, setShowForm] = useState(false);
+  const addButton = useRef<HTMLButtonElement>(null);
   const [isReordering, setIsReordering] = useState(false);
   const [pendingOrder, setPendingOrder] = useState<Project[]>([]);
   const [confirmModal, setConfirmModal] = useState<{
@@ -215,8 +129,9 @@ export default function ProjectManager() {
     title: string;
     message: string;
     onConfirm: () => void;
+    saveOrder?: boolean;
   } | null>(null);
-  const { items, setItems, fetchItems } = useProjects();
+  const { items, isLoading, hasError, fetchItems } = useProjects();
   const [form, setForm] = useState<Project>(INITIAL_PROJECT_FORM);
   const [editId, setEditId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -252,23 +167,20 @@ export default function ProjectManager() {
   });
 
   const sensors = useSensors(
-    useSensor(PointerSensor),
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     }),
   );
 
-  const handleDragEnd = async (event: DragEndEvent) => {
+  const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
 
-    const oldIndex = items.findIndex((i) => i.id === active.id);
-    const newIndex = items.findIndex((i) => i.id === over.id);
-    const newItems = arrayMove(items, oldIndex, newIndex);
-
-    // Simpan urutan baru sementara, belum ke Supabase
-    setPendingOrder(newItems);
-    setItems(newItems);
+    const ordered = pendingOrder.length ? pendingOrder : items;
+    const oldIndex = ordered.findIndex((item) => item.id === active.id);
+    const newIndex = ordered.findIndex((item) => item.id === over.id);
+    setPendingOrder(arrayMove(ordered, oldIndex, newIndex));
   };
 
   const handleConfirmOrder = async () => {
@@ -278,12 +190,10 @@ export default function ProjectManager() {
       setPendingOrder([]);
       setConfirmModal(null);
       setIsReordering(false);
-      setDragSuccess(true);
 
       auditLogger.log("Reorder Projects", "projects", "Urutan tampilan proyek berhasil diperbarui.");
       toast.success("Urutan proyek berhasil diperbarui!");
 
-      setTimeout(() => setDragSuccess(false), 3000);
       fetchItems();
     } catch (err) {
       console.error(err);
@@ -300,9 +210,23 @@ export default function ProjectManager() {
     setForm(INITIAL_PROJECT_FORM);
     setEditId(null);
   };
-  
+
+  const closeForm = () => {
+    resetForm();
+    setShowForm(false);
+    requestAnimationFrame(() => addButton.current?.focus());
+  };
+
+  const openForm = () => {
+    setShowForm(true);
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      document.querySelector<HTMLInputElement>('[id^="project-title-"]')?.focus({ preventScroll: true });
+    });
+  };
+
   const handleSave = async () => {
-    if (!form.title.trim()) return toast.error("Judul proyek wajib diisi!");
+    if (!form.title.trim()) return toast.error("Isi judul proyek di tab EN terlebih dahulu.");
     setIsSubmitting(true);
     try {
       const parsedTags = (form.tags ?? []).map((tag) => tag.trim()).filter(Boolean);
@@ -339,7 +263,7 @@ export default function ProjectManager() {
         await projectsApi.update(editId, dataToSave);
         auditLogger.log("Update Project", "projects", `Proyek "${form.title}" berhasil diperbarui.`);
         toast.success("Proyek berhasil diperbarui!");
-        resetForm();
+        closeForm();
         fetchItems();
       } else {
         // Logika order otomatis: ambil max order + 1
@@ -351,7 +275,7 @@ export default function ProjectManager() {
         newProjectId = newProject.id!;
         auditLogger.log("Create Project", "projects", `Proyek baru "${form.title}" berhasil dibuat.`);
         toast.success("Proyek baru berhasil dibuat!");
-        resetForm();
+        closeForm();
         fetchItems();
         if (newProjectId) {
           navigate(`/admin/projects/edit-detail/${newProjectId}`);
@@ -381,14 +305,15 @@ export default function ProjectManager() {
       tags_id: item.tags_id ?? [],
     });
     setEditId(item.id!);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    openForm();
   };
 
-  const handleDelete = (id: string) => {
+  const handleDelete = (item: Project) => {
+    const id = item.id!;
     setConfirmModal({
       isOpen: true,
       title: "Hapus Proyek secara Permanen?",
-      message: "Proyek ini akan dihapus secara permanen dan tidak dapat dikembalikan.",
+      message: `“${item.title_id || item.title}” beserta seluruh detailnya akan dihapus secara permanen.`,
       onConfirm: async () => {
         try {
           await projectsApi.delete(id);
@@ -403,247 +328,248 @@ export default function ProjectManager() {
     });
   };
 
-  const visibleItems = isReordering ? items : displayedItems;
+  const visibleItems = isReordering ? (pendingOrder.length ? pendingOrder : items) : displayedItems;
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* ── Page Header ── */}
+    <div className="project-cms flex min-w-0 flex-col gap-6">
       <AdminPageHeader
         title="Proyek Saya"
-        subtitle="Kelola showcase Proyek Saya (Section 6): judul singkat tab, judul lengkap, kategori, media sampul, tautan proyek, dan rincian studi kasus."
-        icon={FolderKanban}
+        subtitle={showForm ? "Lengkapi informasi proyek dan periksa tampilan dalam dua bahasa." : "Kelola informasi, halaman detail, dan urutan proyek di portofolio."}
+        actions={!showForm && <Button ref={addButton} onClick={openForm} disabled={isReordering || isLoading || hasError}><Plus /> Tambah proyek</Button>}
       />
 
-      <AdminCard
-        title={editId ? "Edit Proyek" : "Tambah Proyek Baru"}
-        compactHeader
-        preview={
-          <AdminDraftPreview
-            fill
-            bilingual
-            controls={
-              <ImageUpload
-                value={form.image_url}
-                onChange={(url) => setForm({ ...form, image_url: url })}
-                label="Unggah Sampul Proyek"
-                previewClassName="h-[3.875rem]"
-              />
-            }
-          >
-            {(lang) => (
-              <DraftContentCard
-                title={(lang === "id" && form.title_id) || form.title}
-                subtitle={(lang === "id" && form.category_id) || form.category}
-                detail={(lang === "id" && form.desc_id) || form.description}
-                image={form.image_url}
-                imagePlaceholder="Unggah sampul untuk melihat tampilan proyek."
-              >
-                {((lang === "id" ? form.short_title_id : form.short_title)?.trim() || form.short_title?.trim() || form.short_title_id?.trim()) && (
-                  <p className="mt-1.5 inline-flex items-center rounded-md border border-primary/25 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                    Tab Section 6: {(lang === "id" && form.short_title_id?.trim()) || form.short_title?.trim() || form.short_title_id}
-                  </p>
-                )}
-                {(lang === "id" && form.tags_id?.length ? form.tags_id : form.tags ?? []).some(Boolean) && (
-                  <ul className="mt-2 list-disc space-y-1 pl-4 text-sm text-muted-foreground">
-                    {(lang === "id" && form.tags_id?.length ? form.tags_id : form.tags ?? []).filter(Boolean).map((tag, index) => <li key={index}>{tag}</li>)}
-                  </ul>
-                )}
-              </DraftContentCard>
-            )}
-          </AdminDraftPreview>
-        }
-        bilingual
-        defaultLanguage="en"
-        actions={<AdminDraftActions
-            onTranslate={translateDraftFields(form, setForm, [["title_id", "title"], ["short_title_id", "short_title"], ["category_id", "category"], ["desc_id", "description"], ["tags_id", "tags"]])}
-            onReset={resetForm}
-            disabled={isSubmitting}
-          />}
-        footer={<>
-          <AdminBtn onClick={handleSave} disabled={isSubmitting}>
-            {isSubmitting ? (
-              <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-            ) : (
-              <Save size={16} />
-            )}
-            Simpan Proyek
-          </AdminBtn>
-        </>}
-      >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <BilingualInput
-            id="project-title"
-            label="Judul Proyek (Lengkap)"
-            required
-            requiredLanguage="en"
-            hint="Ditampilkan saat hover pada box media Section 6 & sebagai judul halaman detail."
-            value={{ id: form.title_id ?? "", en: form.title }}
-            onChange={({ id, en }) => setForm({ ...form, title_id: id, title: en })}
-          />
-          <BilingualInput
-            id="project-short-title"
-            label="Judul Singkat (Tab Section 6)"
-            placeholder={{ id: "Mis. SIA Pendapatan UMKM", en: "e.g. MSME Revenue AIS" }}
-            hint="Tampil pada bilah tab navigasi Section 6 (disarankan 2–3 kata agar tidak bertabrakan). Jika dikosongkan, memakai judul lengkap."
-            value={{ id: form.short_title_id ?? "", en: form.short_title ?? "" }}
-            onChange={({ id, en }) => setForm({ ...form, short_title_id: id, short_title: en })}
-          />
-          <BilingualInput
-            id="project-category"
-            label="Kategori Proyek"
-            hint="Tampil di atas judul saat hover box media Section 6 & badge halaman detail."
-            value={{ id: form.category_id ?? "", en: form.category }}
-            onChange={({ id, en }) => setForm({ ...form, category_id: id, category: en })}
-          />
-
-          {/* Baris Tautan Proyek: Live Demo + GitHub */}
-          <div className="col-span-full sm:col-span-1">
-            <AdminFieldLabel>Live Demo URL (Tautan Utama)</AdminFieldLabel>
-            <AdminInput
-              placeholder="https://..."
-              value={form.live_url}
-              onChange={(e) => setForm({ ...form, live_url: e.target.value })}
+      {showForm ? (
+        <AdminCard
+          key="project-form"
+          title={editId ? "Edit Proyek" : "Tambah Proyek Baru"}
+          compactHeader
+          preview={
+            <AdminDraftPreview
+              fill
+              bilingual
+              controls={
+                <ImageUpload
+                  value={form.image_url}
+                  onChange={(url) => setForm({ ...form, image_url: url })}
+                  label="Unggah Sampul Proyek"
+                  previewClassName="h-[3.875rem]"
+                />
+              }
+            >
+              {(lang) => (
+                <DraftContentCard
+                  title={(lang === "id" && form.title_id) || form.title}
+                  subtitle={(lang === "id" && form.category_id) || form.category}
+                  detail={(lang === "id" && form.desc_id) || form.description}
+                  image={form.image_url}
+                  imagePlaceholder="Unggah sampul untuk melihat tampilan proyek."
+                >
+                  {((lang === "id" && form.short_title_id?.trim()) || form.short_title?.trim()) && (
+                    <p className="mt-1.5 inline-flex items-center rounded-md border border-primary/25 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                      Tab proyek · {(lang === "id" && form.short_title_id?.trim()) || form.short_title?.trim()}
+                    </p>
+                  )}
+                  {(lang === "id" && form.tags_id?.length ? form.tags_id : form.tags ?? []).some(Boolean) && (
+                    <ul className="mt-2 list-disc space-y-1 pl-4 text-sm text-muted-foreground">
+                      {(lang === "id" && form.tags_id?.length ? form.tags_id : form.tags ?? []).filter(Boolean).map((tag, index) => <li key={index}>{tag}</li>)}
+                    </ul>
+                  )}
+                </DraftContentCard>
+              )}
+            </AdminDraftPreview>
+          }
+          bilingual
+          defaultLanguage="en"
+          actions={<AdminDraftActions
+              onTranslate={translateDraftFields(form, setForm, [["title_id", "title"], ["short_title_id", "short_title"], ["category_id", "category"], ["desc_id", "description"], ["tags_id", "tags"]])}
+              onReset={() => {
+                const original = items.find((item) => item.id === editId);
+                if (original) handleEdit(original);
+                else resetForm();
+              }}
+              disabled={isSubmitting}
+            />}
+          footer={<>
+            <AdminBtn variant="secondary" onClick={closeForm} disabled={isSubmitting}>Batal</AdminBtn>
+            <AdminBtn onClick={handleSave} disabled={isSubmitting}>
+              {isSubmitting ? (
+                <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+              ) : (
+                <Save size={16} />
+              )}
+              {editId ? "Simpan perubahan" : "Simpan dan edit detail"}
+            </AdminBtn>
+          </>}
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <BilingualInput
+              id="project-title"
+              className="sm:col-span-2"
+              label="Judul lengkap"
+              required
+              requiredLanguage="en"
+              hint="Tampil di sampul dan halaman detail. Judul bahasa Inggris wajib diisi."
+              value={{ id: form.title_id ?? "", en: form.title }}
+              onChange={({ id, en }) => setForm({ ...form, title_id: id, title: en })}
             />
-          </div>
-          <div className="col-span-full sm:col-span-1">
-            <AdminFieldLabel>GitHub URL (Cadangan / Detail)</AdminFieldLabel>
-            <AdminInput
-              placeholder="https://github.com/..."
-              value={form.github_url}
-              onChange={(e) => setForm({ ...form, github_url: e.target.value })}
+            <BilingualInput
+              id="project-short-title"
+              label="Judul tab"
+              placeholder={{ id: "Mis. SIA Pendapatan UMKM", en: "e.g. MSME Revenue AIS" }}
+              hint="Gunakan 2–3 kata. Kosongkan untuk memakai judul lengkap."
+              value={{ id: form.short_title_id ?? "", en: form.short_title ?? "" }}
+              onChange={({ id, en }) => setForm({ ...form, short_title_id: id, short_title: en })}
             />
-          </div>
+            <BilingualInput
+              id="project-category"
+              label="Kategori"
+              hint="Tampil di atas judul proyek."
+              value={{ id: form.category_id ?? "", en: form.category }}
+              onChange={({ id, en }) => setForm({ ...form, category_id: id, category: en })}
+            />
 
-          {/* Field Opsional: Hanya dipakai oleh Halaman Detail (/project/:id) & Section Legacy */}
-          <div className="col-span-full pt-2 border-t border-border/60">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-              Opsional — Hanya Tampil di Halaman Detail Proyek (/project/:id)
-            </p>
-            <div className="grid gap-4">
-              <BilingualInput
-                id="project-description"
-                label="Deskripsi"
-                hint="Tidak ditampilkan di Section 6 Proyek Saya; tampil di subjudul halaman Detail Proyek."
-                multiline
-                rows={3}
-                value={{ id: form.desc_id ?? "", en: form.description }}
-                onChange={({ id, en }) => setForm({ ...form, desc_id: id, description: en })}
-              />
-              <BilingualInput
-                id="project-outputs"
-                label="Hasil Utama / Output Kritis"
-                hint="Tidak ditampilkan di Section 6 Proyek Saya; tampil di sidebar halaman Detail Proyek. Satu poin per baris."
-                multiline
-                rows={3}
-                value={{ id: (form.tags_id ?? []).join("\n"), en: (form.tags ?? []).join("\n") }}
-                onChange={({ id, en }) => setForm({ ...form, tags_id: id.split(/\r?\n/), tags: en.split(/\r?\n/) })}
+            {/* Baris Tautan Proyek: Live Demo + GitHub */}
+            <div className="col-span-full sm:col-span-1">
+              <AdminFieldLabel htmlFor="project-live">Tautan demo</AdminFieldLabel>
+              <AdminInput id="project-live"
+                placeholder="https://..."
+                value={form.live_url}
+                onChange={(e) => setForm({ ...form, live_url: e.target.value })}
               />
             </div>
-          </div>
-        </div>
-        {dragSuccess && (
-          <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[999] bg-green-500/20 border border-green-500/40 text-green-400 px-6 py-3 rounded-2xl font-bold text-sm backdrop-blur-xl shadow-2xl flex items-center gap-3 animate-fade-in">
-            <Check size={18} /> The order has been successfully saved!
-          </div>
-        )}
-      </AdminCard>
-
-      {/* Tombol Edit Urutan & Sort Toolbar */}
-      <AdminCard
-        title={`Daftar Proyek (${visibleItems.length})`}
-        compactHeader
-        actions={
-        <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 lg:w-auto lg:flex-1">
-          {!isReordering && (
-            <>
-              <AdminListSearch label="Cari proyek" placeholder="Cari judul, kategori, atau hasil…" value={searchQuery} onChange={setSearchQuery} className="lg:max-w-xs" />
-              <AdminSortDropdown
-                options={projectSortOptions}
-                sortBy={sortBy}
-                onSortByChange={setSortBy}
-                sortOrder={sortOrder}
-                onSortOrderChange={setSortOrder}
+            <div className="col-span-full sm:col-span-1">
+              <AdminFieldLabel htmlFor="project-repo">Tautan GitHub</AdminFieldLabel>
+              <AdminInput id="project-repo"
+                placeholder="https://github.com/..."
+                value={form.github_url}
+                onChange={(e) => setForm({ ...form, github_url: e.target.value })}
               />
-            </>
-          )}
-          {isReordering ? (
-            <>
-              {pendingOrder.length > 0 && (
-                <AdminBtn
-                  onClick={() =>
-                    setConfirmModal({
-                      isOpen: true,
-                      title: "Simpan Urutan Baru?",
-                      message: "Urutan project akan diperbarui dan langsung terlihat di halaman portfolio.",
-                      onConfirm: handleConfirmOrder,
-                    })
-                  }
-                >
-                  <Check size={16} /> Simpan Urutan
-                </AdminBtn>
-              )}
-              <AdminBtn variant="secondary" onClick={handleDiscardOrder}>
-                <X size={16} /> Batal
-              </AdminBtn>
-            </>
-          ) : (
-            <AdminBtn variant="secondary" onClick={() => setIsReordering(true)}>
-              <GripVertical size={16} />
-              Edit Urutan
-            </AdminBtn>
-          )}
-        </div>
-        }
-      >
+            </div>
 
-        {visibleItems.length === 0 ? (
-          <AdminEmptyState
-            icon={FolderKanban}
-            title={items.length ? "Proyek tidak ditemukan" : "Belum Ada Proyek"}
-            description={items.length ? "Coba kata kunci lain." : "Tambahkan proyek baru melalui formulir di atas."}
-          />
-        ) : (
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragEnd={isReordering ? handleDragEnd : () => {}}
-          >
-            <SortableContext
-              items={visibleItems.map((i) => i.id!)}
-              strategy={rectSortingStrategy}
-            >
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                {visibleItems.map((item) => (
-                  <SortableCard
-                    key={item.id}
-                    item={item}
-                    onEdit={handleEdit}
-                    onDelete={handleDelete}
-                    onEditDetail={(id) => navigate(`/admin/projects/edit-detail/${id}`)}
-                    isDraggable={isReordering}
-                  />
-                ))}
+            {/* Field Opsional: Hanya dipakai oleh Halaman Detail (/project/:id) & Section Legacy */}
+            <div className="col-span-full pt-2 border-t border-border/60">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+                Halaman detail · Opsional
+              </p>
+              <div className="grid gap-4">
+                <BilingualInput
+                  id="project-description"
+                  label="Deskripsi"
+                  hint="Ringkasan singkat di bawah judul proyek."
+                  multiline
+                  rows={3}
+                  value={{ id: form.desc_id ?? "", en: form.description }}
+                  onChange={({ id, en }) => setForm({ ...form, desc_id: id, description: en })}
+                />
+                <BilingualInput
+                  id="project-outputs"
+                  label="Hasil utama"
+                  hint="Tulis satu hasil per baris untuk bagian hasil utama."
+                  multiline
+                  rows={3}
+                  value={{ id: (form.tags_id ?? []).join("\n"), en: (form.tags ?? []).join("\n") }}
+                  onChange={({ id, en }) => setForm({ ...form, tags_id: id.split(/\r?\n/), tags: en.split(/\r?\n/) })}
+                />
               </div>
-            </SortableContext>
-          </DndContext>
-        )}
-      </AdminCard>
+            </div>
+          </div>
+        </AdminCard>
+      ) : (
+        <AdminCard
+          key="project-list"
+          title={`Daftar Proyek (${visibleItems.length})`}
+          description={isReordering ? "Seret pegangan atau tekan Spasi, gunakan panah, lalu tekan Spasi lagi untuk melepas." : undefined}
+          compactHeader
+          actions={
+          <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 lg:w-auto lg:flex-1">
+            {!isReordering && (
+              <>
+                <AdminListSearch label="Cari proyek" placeholder="Cari judul, kategori, atau hasil…" value={searchQuery} onChange={setSearchQuery} className="sm:min-w-[15rem] lg:max-w-xs" />
+                <AdminSortDropdown
+                  className="max-sm:flex-1 max-[360px]:[&_button]:gap-1 max-[360px]:[&_button]:px-2 max-[360px]:[&_button>svg:first-child]:hidden"
+                  options={projectSortOptions}
+                  sortBy={sortBy}
+                  onSortByChange={setSortBy}
+                  sortOrder={sortOrder}
+                  onSortOrderChange={setSortOrder}
+                />
+              </>
+            )}
+            {isReordering ? (
+              <>
+                {pendingOrder.length > 0 && (
+                  <AdminBtn
+                    onClick={() =>
+                      setConfirmModal({
+                        isOpen: true,
+                        title: "Simpan Urutan Baru?",
+                        message: "Urutan baru akan langsung tampil di portofolio.",
+                        saveOrder: true,
+                        onConfirm: handleConfirmOrder,
+                      })
+                    }
+                  >
+                    <Check size={16} /> Simpan Urutan
+                  </AdminBtn>
+                )}
+                <AdminBtn variant="secondary" onClick={handleDiscardOrder}>
+                  <X size={16} /> Batal
+                </AdminBtn>
+              </>
+            ) : (
+              <AdminBtn variant="secondary" disabled={isLoading || items.length < 2} onClick={() => setIsReordering(true)}>
+                <GripVertical size={16} className="max-[360px]:hidden" />
+                Edit Urutan
+              </AdminBtn>
+            )}
+          </div>
+          }
+        >
 
-      {/* Custom Confirmation Modal */}
+          {isLoading ? (
+            <div role="status" className="space-y-4">
+              <span className="sr-only">Memuat daftar proyek…</span>
+              {[1, 2, 3].map((i) => <div key={i} className="h-24 rounded-xl bg-muted motion-safe:animate-pulse" />)}
+            </div>
+          ) : hasError ? (
+            <AdminEmptyState icon={FolderKanban} title="Daftar proyek gagal dimuat" description="Periksa koneksi lalu coba lagi." actionLabel="Coba lagi" onAction={fetchItems} />
+          ) : visibleItems.length === 0 ? (
+            <AdminEmptyState
+              icon={FolderKanban}
+              title={items.length ? "Proyek tidak ditemukan" : "Belum Ada Proyek"}
+              description={items.length ? "Coba kata kunci lain." : "Buat proyek pertama untuk ditampilkan di portofolio."}
+              actionLabel={items.length ? "Hapus pencarian" : "Tambah proyek"} onAction={items.length ? () => setSearchQuery("") : openForm}
+            />
+          ) : (
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={isReordering ? handleDragEnd : () => {}}
+            >
+              <SortableContext
+                items={visibleItems.map((i) => i.id!)}
+                strategy={verticalListSortingStrategy}
+              >
+                <ul className="@container divide-y divide-border">
+                  {visibleItems.map((item, index) => (
+                    <ProjectRow key={item.id} item={item} index={index} onEdit={handleEdit}
+                      onDelete={handleDelete} reordering={isReordering} />
+                  ))}
+                </ul>
+              </SortableContext>
+            </DndContext>
+          )}
+        </AdminCard>
+      )}
       <AdminConfirmModal
         isOpen={confirmModal?.isOpen || false}
+        variant={confirmModal?.saveOrder ? "primary" : "danger"}
+        confirmText={confirmModal?.saveOrder ? "Simpan urutan" : "Hapus proyek"}
         title={confirmModal?.title || ""}
         message={confirmModal?.message || ""}
         onConfirm={confirmModal?.onConfirm || (() => {})}
         onCancel={() => setConfirmModal(null)}
       />
-
-      {/* Notifikasi Sukses */}
-      {dragSuccess && (
-        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[999] bg-green-500/20 border border-green-500/40 text-green-400 px-8 py-4 rounded-2xl font-bold text-sm backdrop-blur-xl shadow-2xl flex items-center gap-3">
-          <Check size={18} /> Urutan berhasil disimpan!
-        </div>
-      )}
     </div>
   );
 }

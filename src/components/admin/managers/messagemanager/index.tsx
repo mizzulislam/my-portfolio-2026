@@ -239,7 +239,7 @@ export default function MessageManager() {
                   )}
 
                   <Select value={String(MESSAGES_PER_PAGE)} onValueChange={(value) => setMessagesPerPage(Number(value))}>
-                    <SelectTrigger aria-label="Jumlah baris per halaman" className="h-8 w-[76px] shrink-0 gap-1.5 bg-background/35 text-sm font-medium tabular-nums hover:bg-muted/60">
+                    <SelectTrigger aria-label="Jumlah baris per halaman" className="h-8 w-[76px] shrink-0 gap-1.5 border-input bg-card text-sm font-medium tabular-nums hover:bg-accent">
                       <SelectValue>{MESSAGES_PER_PAGE}</SelectValue>
                     </SelectTrigger>
                     <SelectContent side="top" align="end">

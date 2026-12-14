@@ -1,112 +1,100 @@
-import type React from "react";
-import { Eye, EyeOff, GripVertical } from "lucide-react";
-import { Tooltip } from "@/src/components/ui/Tooltip";
+import { useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { EyeOff, GripVertical, Scaling } from "lucide-react";
+import { cn } from "@/src/lib/utils";
 import type { BlockItem } from "./editorBlockTypes";
+import { canvasWidth } from "./projectContent";
 
-export function CanvasBlockWrapper({
-  block,
-  isSelected,
-  onClick,
-  onDragStart,
-  onResizeStart,
-  onDelete,
-  onDuplicate,
-  onToggleHide,
-  children
-}: {
+type Position = NonNullable<BlockItem["position"]>;
+
+export function constrainPosition(pos: Position): Position {
+  const x = Math.round(Math.max(0, Math.min(canvasWidth - 150, pos.x)));
+  return {
+    x,
+    y: Math.round(Math.max(0, pos.y)),
+    w: Math.round(Math.max(150, Math.min(canvasWidth - x, pos.w))),
+    h: Math.round(Math.max(40, pos.h)),
+  };
+}
+
+export function CanvasBlockWrapper({ block, label, selected, onSelect, onPosition, scale, flow, children }: {
   block: BlockItem;
-  isSelected: boolean;
-  onClick: (e: React.MouseEvent) => void;
-  onDragStart: (e: React.MouseEvent, blockId: string) => void;
-  onResizeStart: (e: React.MouseEvent, blockId: string) => void;
-  onDelete: () => void;
-  onDuplicate: () => void;
-  onToggleHide: () => void;
-  children: React.ReactNode;
+  label: string;
+  selected: boolean;
+  onSelect: () => void;
+  onPosition: (position: Position) => void;
+  scale: number;
+  flow: boolean;
+  children: ReactNode;
 }) {
-  const pos = block.position || { x: 50, y: 50, w: 700, h: 200 };
+  const pos = block.position!;
+  const gesture = useRef<{ x: number; y: number; pos: Position } | null>(null);
+
+  function adjust(origin: Position, dx: number, dy: number, resize: boolean) {
+    onPosition(constrainPosition(resize
+      ? { ...origin, w: origin.w + dx, h: origin.h + dy }
+      : { ...origin, x: Math.min(canvasWidth - origin.w, origin.x + dx), y: origin.y + dy }));
+  }
+
+  function handle(resize: boolean) {
+    const action = resize ? "Ubah ukuran" : "Pindahkan";
+    return {
+      "aria-label": `${action} ${label} dengan tombol panah`,
+      title: `${action} · Seret atau gunakan tombol panah`,
+      onPointerDown(event: PointerEvent<HTMLButtonElement>) {
+        if (event.button !== 0 || !event.isPrimary) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        gesture.current = { x: event.clientX, y: event.clientY, pos };
+      },
+      onPointerMove(event: PointerEvent<HTMLButtonElement>) {
+        const start = gesture.current;
+        if (!start || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+        adjust(start.pos, (event.clientX - start.x) / scale, (event.clientY - start.y) / scale, resize);
+      },
+      onLostPointerCapture() { gesture.current = null; },
+      onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+        const step = event.shiftKey ? 10 : 1;
+        const delta: Record<string, number[]> = {
+          ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step],
+        };
+        if (!delta[event.key]) return;
+        event.preventDefault();
+        const [dx, dy] = delta[event.key];
+        adjust(pos, dx, dy, resize);
+      },
+    };
+  }
 
   return (
     <div
-      onClick={onClick}
-      className={`absolute transition-shadow duration-200 select-none bg-white/70 backdrop-blur-sm rounded-[1.5rem] border ${
-        block.isHidden ? "opacity-30 border-dashed border-red-300 bg-red-50/10" : ""
-      } ${
-        isSelected
-          ? "border-blue-500 shadow-xl ring-2 ring-blue-500/20"
-          : "border-slate-200/60 hover:border-slate-400"
-      }`}
-      style={{
-        left: `${pos.x}px`,
-        top: `${pos.y}px`,
-        width: `${pos.w}px`,
-        height: `${pos.h}px`,
-        zIndex: isSelected ? 40 : 10
-      }}
+      role="group" aria-label={label} tabIndex={0} data-project-block={block.id}
+      onFocus={onSelect}
+      onClick={(event) => { event.stopPropagation(); onSelect(); }}
+      className={cn("scroll-mt-48 rounded-lg bg-card text-card-foreground ring-1 ring-border hover:ring-ring focus-visible:outline-2 focus-visible:outline-ring",
+        flow ? "relative" : "absolute", selected && "z-10 ring-2 ring-primary")}
+      style={flow ? undefined : { left: pos.x, top: pos.y, width: pos.w, height: pos.h }}
     >
-      {/* Visual Bounding Overlay controls */}
-      {isSelected && (
-        <>
-          {/* Top-Left Drag Button */}
-          <Tooltip label="Seret untuk memindahkan elemen" side="top">
-            <div
-              onMouseDown={(e) => onDragStart(e, block.id)}
-              className="absolute -top-3.5 -left-3.5 w-7 h-7 bg-blue-600 hover:bg-blue-700 border-2 border-white rounded-full flex items-center justify-center cursor-move shadow-md z-50 text-white transition-all hover:scale-110 active:scale-95"
-            >
-              <GripVertical size={11} />
-            </div>
-          </Tooltip>
-
-          {/* Element Floating Quick Actions Menu */}
-          <div className="absolute -top-9.5 right-2 bg-slate-900 border border-white/10 text-white rounded-lg flex items-center gap-1 p-1 shadow-2xl z-50 animate-fade-in text-[9px] font-bold">
-            <Tooltip label={block.isHidden ? "Tampilkan di frontend" : "Sembunyikan dari frontend"} side="top">
-              <button
-                type="button"
-                onClick={(e) => { e.stopPropagation(); onToggleHide(); }}
-                className="p-1 hover:bg-white/10 rounded text-slate-300 hover:text-white cursor-pointer"
-                aria-label={block.isHidden ? "Tampilkan di frontend" : "Sembunyikan dari frontend"}
-              >
-                {block.isHidden ? <Eye size={12} className="text-red-400" /> : <Eye size={12} />}
-              </button>
-            </Tooltip>
-            <div className="w-[1px] h-3 bg-white/10" />
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onDuplicate(); }}
-              className="px-1.5 py-0.5 hover:bg-white/10 rounded cursor-pointer"
-            >
-              Duplicate
-            </button>
-            <div className="w-[1px] h-3 bg-white/10" />
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onDelete(); }}
-              className="px-1.5 py-0.5 hover:bg-red-500/20 text-red-400 hover:text-red-300 rounded cursor-pointer"
-            >
-              Delete
-            </button>
-          </div>
-        </>
+      {block.isHidden && (
+        <span className="absolute top-1 right-1 z-10 flex items-center gap-1 rounded-md bg-status-warning-bg px-2 py-1 text-xs text-status-warning-fg">
+          <EyeOff size={14} /> Tersembunyi
+        </span>
       )}
-
-      {/* Actual Block editor content area */}
-      <div className="w-full h-full overflow-y-auto no-scrollbar p-5 text-left">
-        {block.isHidden && (
-          <div className="absolute top-1 right-2 flex items-center gap-1 text-[8px] font-black uppercase text-red-500 tracking-wider select-none bg-red-50 px-2 py-0.5 rounded border border-red-200/50">
-            <EyeOff size={8} /> Hidden from Frontend
-          </div>
-        )}
+      <div className={cn("@container min-w-0 overflow-auto rounded-lg text-left [overflow-wrap:anywhere]",
+        !flow && "h-full", block.isHidden && "opacity-60", block.type !== "text" && "p-3", block.type === "divider" && "py-0")}>
         {children}
       </div>
-
-      {/* Bottom-Right Resize Handle */}
-      {isSelected && (
-        <Tooltip label="Tarik untuk memperlebar/tinggi" side="bottom">
-          <div
-            onMouseDown={(e) => onResizeStart(e, block.id)}
-            className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 bg-blue-600 border border-white rounded-full cursor-se-resize z-50 shadow-md hover:scale-125 transition-transform"
-          />
-        </Tooltip>
+      {selected && !flow && (
+        <>
+          <button type="button" {...handle(false)}
+            style={{ top: Math.max(-16, -pos.y), left: Math.max(-12, -pos.x) }}
+            className="absolute z-20 grid size-8 touch-none cursor-move place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+            <GripVertical size={18} />
+          </button>
+          <button type="button" {...handle(true)}
+            style={{ right: Math.max(-12, pos.x + pos.w - canvasWidth) }}
+            className="absolute -bottom-3 z-20 grid size-7 touch-none cursor-se-resize place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+            <Scaling size={16} />
+          </button>
+        </>
       )}
     </div>
   );

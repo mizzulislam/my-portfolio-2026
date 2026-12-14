@@ -6,7 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight, ExternalLink } from "lucide-react";
 import {
   animate,
@@ -14,116 +14,39 @@ import {
   useMotionValue,
   useReducedMotion,
   useSpring,
-  useTransform,
-  type MotionValue,
 } from "motion/react";
 import { useLenis } from "lenis/react";
-import { projectsApi } from "../../lib/api/projects";
-import { getSafeImageUrl } from "../../lib/imageHelper";
 import {
   CrtCarouselRenderer,
   type CrtCardDraw,
 } from "../../lib/crtCarouselGl";
 import { cn } from "../../lib/utils";
 import { lockPageScroll } from "../../lib/pageScrollLock";
-import type { Project, Translation } from "../../types";
+import { ProjectDockTitle } from "../../features/projects/ProjectDockTitle";
+import type { NormalizedProject } from "../../features/projects/usePortfolioProjects";
 
 interface ProjectsShowcaseSectionProps {
   isDark: boolean;
-  t: Translation;
+  projects: NormalizedProject[];
+  loading: boolean;
   lang: "en" | "id";
   skipIntro?: boolean;
 }
 
-interface NormalizedProject {
-  id: string;
-  title: string;
-  shortTitle: string;
-  category: string;
-  desc: string;
-  details: string[];
-  image: string;
-  link: string;
-  isDbProject: boolean;
-}
-
-// Steps while Section 6 is frozen fullscreen:
+// Steps while Section 7 is frozen fullscreen:
 // 0: Completely blank canvas matching transition surface seamlessly (no shadow, no title yet)
 // 1: Monumental center-center kinetic intro of "PROYEK SAYA" sized cleanly in viewport
 // 2: Giant headline shrinks & docks smoothly into top-left section title position
 // 3: Filter category tabs appear
 // 4: Main featured 4:3 project card appears
 // 5: Left & right neighbor 4:3 peek cards glide inward (skipped on <1024px)
-// 6 (MAX_STEP): Next downward scroll releases freeze toward Section 7
+// 6 (MAX_STEP): Next downward scroll releases freeze toward the next section
 const MAX_STEP = 6;
 
 // Scroll hold before shrink starts (gives generous dwell time at center) + scroll distance to dock top-left
 const DOCK_HOLD_SCROLL = 1300;
 const DOCK_SCRUB_SCROLL = 350;
 const TOTAL_DOCK_EFFORT = DOCK_HOLD_SCROLL + DOCK_SCRUB_SCROLL;
-
-interface HeroTitleMetrics {
-  heroFontPx: number;
-  dockDx: number;
-  dockDy: number;
-  dockScale: number;
-}
-
-/**
- * Computes responsive headline font size inside viewport edges (clearing Smart Edge Panel)
- * and exact GPU transform deltas from the visible viewport center to `.showcase-title-text`.
- */
-function measureHeroTitleMetrics(
-  sectionEl: HTMLElement | null,
-  stageEl: HTMLElement | null,
-  heroTextEl: HTMLElement | null,
-  probeEl: HTMLElement | null,
-  dockEl: HTMLElement | null,
-): HeroTitleMetrics {
-  if (!sectionEl || !stageEl || !probeEl || !dockEl) {
-    return { heroFontPx: 72, dockDx: -240, dockDy: -220, dockScale: 0.16 };
-  }
-
-  const sectionRect = sectionEl.getBoundingClientRect();
-  const stageRect = stageEl.getBoundingClientRect();
-  const probeRect = probeEl.getBoundingClientRect();
-  const dockRect = dockEl.getBoundingClientRect();
-
-  if (sectionRect.width <= 0 || probeRect.width <= 0 || probeRect.height <= 0) {
-    return { heroFontPx: 72, dockDx: -240, dockDy: -220, dockScale: 0.16 };
-  }
-
-  const edgeGap =
-    sectionRect.width < 640
-      ? 36
-      : Math.round(Math.min(116, Math.max(68, sectionRect.width * 0.08)));
-  const availableWidth = Math.max(200, sectionRect.width - edgeGap * 2);
-  const availableHeight = Math.max(64, stageRect.height * 0.24);
-  const fitRatio = Math.min(
-    availableWidth / probeRect.width,
-    availableHeight / probeRect.height,
-  );
-  const heroFontPx = Math.max(24, Math.min(150, Math.floor(100 * fitRatio)));
-
-  // Use actual unscaled DOM width of heroTextEl when synced to heroFontPx; fall back to scaled probe width
-  const renderedHeroWidth =
-    heroTextEl && heroTextEl.offsetWidth > 0
-      ? heroTextEl.offsetWidth
-      : probeRect.width * (heroFontPx / 100);
-  const stageCenterX = stageRect.left + stageRect.width / 2;
-  const stageCenterY = stageRect.top + stageRect.height / 2;
-  const dockCenterX = dockRect.left + dockRect.width / 2;
-  const dockCenterY = dockRect.top + dockRect.height / 2;
-
-  const dockDx = dockCenterX - stageCenterX;
-  const dockDy = dockCenterY - stageCenterY;
-  const dockScale =
-    dockRect.width > 0 && renderedHeroWidth > 0
-      ? Math.max(0.05, Math.min(0.55, dockRect.width / renderedHeroWidth))
-      : 0.16;
-
-  return { heroFontPx, dockDx, dockDy, dockScale };
-}
 
 const REST_OFFSETS = [-2, -1, 0, 1, 2] as const;
 
@@ -330,6 +253,7 @@ function ShowcaseProjectCard({
               {project.isDbProject && (
                 <Link
                   to={`/project/${project.id}`}
+                  state={{ fromCarousel: true }}
                   data-glow-theme="dark"
                   className="glow-border-control group/btn pointer-events-auto relative inline-flex items-center gap-2 rounded-full border border-white/75 bg-transparent px-4 py-2 text-[11px] sm:text-xs font-medium italic text-white focus:outline-none"
                 >
@@ -369,147 +293,19 @@ function ShowcaseProjectCard({
   );
 }
 
-/**
- * Architectural centerpiece entrance for Section 6:
- * matches `.showcase-title-text` typography identically, reveals slowly from center outward,
- * holds during initial scroll effort, then scrubs continuously onto `.showcase-title-text` with zero overlap.
- */
-function Section6HeroTitleIntro({
-  title,
-  isSectionLight,
-  phase,
-  heroFontPx,
-  stageRef,
-  heroTextRef,
-  smoothDock,
-  dockDxMV,
-  dockDyMV,
-  dockScaleMV,
-}: {
-  title: string;
-  isSectionLight: boolean;
-  phase: "hidden" | "center" | "docked";
-  heroFontPx: number;
-  stageRef: React.RefObject<HTMLDivElement | null>;
-  heroTextRef: React.RefObject<HTMLSpanElement | null>;
-  smoothDock: MotionValue<number>;
-  dockDxMV: MotionValue<number>;
-  dockDyMV: MotionValue<number>;
-  dockScaleMV: MotionValue<number>;
-}) {
-  const chars = useMemo(() => Array.from(title), [title]);
-  const centerIndex = (chars.length - 1) / 2;
-  const isCenter = phase === "center";
-  const isDocked = phase === "docked";
-  const isActive = isCenter || isDocked;
-
-  const x = useTransform(() => smoothDock.get() * dockDxMV.get());
-  const y = useTransform(() => smoothDock.get() * dockDyMV.get());
-  const scale = useTransform(
-    () => 1 + (dockScaleMV.get() - 1) * smoothDock.get(),
-  );
-
-  return (
-    <div
-      ref={stageRef}
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-x-0 top-0 h-dvh z-30 flex items-center justify-center overflow-hidden"
-    >
-      <motion.div
-        style={{
-          fontSize: `${heroFontPx}px`,
-          x,
-          y,
-          scale,
-          opacity: isCenter ? 1 : 0,
-        }}
-        className="relative flex items-center justify-center whitespace-nowrap font-sans font-semibold uppercase leading-[1.4286] tracking-[0.22em] select-none will-change-transform"
-      >
-        {/* Subtle wireframe echo settling slowly into crisp solid font-semibold strokes */}
-        <motion.span
-          initial={false}
-          animate={{
-            opacity: isCenter ? [0, 0.36, 0] : 0,
-            scale: isCenter ? [1.05, 1.015, 1] : 1,
-            letterSpacing: isCenter ? ["0.34em", "0.24em", "0.22em"] : "0.22em",
-          }}
-          transition={{
-            duration: 1.4,
-            times: [0, 0.38, 1],
-            ease: [0.16, 1, 0.3, 1],
-          }}
-          style={{
-            WebkitTextStroke: isSectionLight
-              ? "1.25px rgba(37, 99, 235, 0.38)"
-              : "1.25px rgba(148, 163, 184, 0.42)",
-          }}
-          className="pointer-events-none absolute inset-0 flex items-center justify-center text-transparent"
-        >
-          {title}
-        </motion.span>
-
-        {/* Per-glyph radial center-out alternating vertical aperture reveal (unhurried timing) */}
-        <span ref={heroTextRef} className="relative inline-flex items-baseline">
-          {chars.map((char, index) => {
-            if (char === " ") {
-              return (
-                <span key={`sp-${index}`} className="inline-block whitespace-pre">
-                  {" "}
-                </span>
-              );
-            }
-            const distFromCenter = Math.abs(index - centerIndex);
-            const fromBottom = index % 2 === 0;
-            const staggerDelay = isCenter ? 0.1 + distFromCenter * 0.068 : 0;
-
-            return (
-              <span
-                key={`ch-${index}-${char}`}
-                className="relative inline-block overflow-hidden py-[0.08em] -my-[0.08em]"
-              >
-                <motion.span
-                  initial={false}
-                  animate={{
-                    y: isActive ? "0%" : fromBottom ? "112%" : "-112%",
-                    skewY: isActive ? 0 : fromBottom ? 6 : -6,
-                    scaleY: isActive ? 1 : 1.15,
-                    opacity: isActive ? 1 : 0,
-                  }}
-                  transition={{
-                    duration: isCenter ? 1.05 : 0.25,
-                    delay: staggerDelay,
-                    ease: [0.16, 1, 0.3, 1],
-                  }}
-                  className={cn(
-                    "inline-block will-change-transform",
-                    isSectionLight ? "text-slate-900/85" : "text-white/85",
-                  )}
-                >
-                  {char}
-                </motion.span>
-              </span>
-            );
-          })}
-        </span>
-      </motion.div>
-    </div>
-  );
-}
-
 export function ProjectsShowcaseSection({
   isDark,
-  t,
+  projects: allProjects,
+  loading,
   lang,
   skipIntro = false,
 }: ProjectsShowcaseSectionProps) {
   const navigate = useNavigate();
+  const { state, hash } = useLocation();
+  const returningId = hash === "#project-carousel" ? state?.projectId : undefined;
   const lenis = useLenis();
   const prefersReducedMotion = useReducedMotion();
   const sectionRef = useRef<HTMLElement>(null);
-  const heroStageRef = useRef<HTMLDivElement>(null);
-  const heroTextRef = useRef<HTMLSpanElement>(null);
-  const heroProbeRef = useRef<HTMLSpanElement>(null);
-  const dockTargetRef = useRef<HTMLSpanElement>(null);
   const hadCenterIntroRef = useRef<boolean>(false);
   const dockEffortRef = useRef<number>(0);
   const dockMV = useMotionValue(0);
@@ -520,10 +316,6 @@ export function ProjectsShowcaseSection({
     restDelta: 0.0005,
     restSpeed: 0.005,
   });
-  const dockDxMV = useMotionValue(-240);
-  const dockDyMV = useMotionValue(-220);
-  const dockScaleMV = useMotionValue(0.16);
-  const [heroFontPx, setHeroFontPx] = useState<number>(72);
   const [step, setStep] = useState<number>(() =>
     skipIntro ? MAX_STEP : 0,
   );
@@ -533,8 +325,6 @@ export function ProjectsShowcaseSection({
   const lastStepTimeRef = useRef<number>(0);
   const touchStartYRef = useRef<number | null>(null);
   const scrollUpCooldownUntilRef = useRef<number>(0);
-  const [projectsFromDB, setProjectsFromDB] = useState<Project[]>([]);
-  const [loading, setLoading] = useState(true);
   const [virtualIndex, setVirtualIndex] = useState<number>(0);
   const [emphasizedVirtual, setEmphasizedVirtual] = useState<number>(0);
   const [fallbackSpan, setFallbackSpan] = useState<number>(0);
@@ -607,10 +397,20 @@ export function ProjectsShowcaseSection({
     [step],
   );
 
-  // Reveal Section 6 immediately when navigated directly via #my-projects anchor/CTA
+  useLayoutEffect(() => {
+    if (!returningId) return;
+    const frame = requestAnimationFrame(() => {
+      const section = sectionRef.current;
+      section?.scrollIntoView({ block: "start", behavior: "instant" });
+      section?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [returningId]);
+
+  // Reveal Section 7 immediately when navigated directly via #project-carousel anchor/CTA
   useEffect(() => {
     const handleAnchorJump = () => {
-      if (window.location.hash === "#my-projects") {
+      if (window.location.hash === "#project-carousel") {
         setStep(MAX_STEP);
         setIsFrozen(false);
       }
@@ -620,7 +420,7 @@ export function ProjectsShowcaseSection({
     return () => window.removeEventListener("hashchange", handleAnchorJump);
   }, []);
 
-  // Engage scroll freeze once Section 6 rises to top: 0 over Section 5b
+  // Engage scroll freeze once Section 7 rises to top: 0 after the archive
   useEffect(() => {
     if (skipIntro || prefersReducedMotion) {
       setStep(MAX_STEP);
@@ -641,7 +441,7 @@ export function ProjectsShowcaseSection({
         return;
       }
 
-      // Already scrolled cleanly past Section 6 (e.g. deep scroll restoration or anchor jump)
+      // Already scrolled cleanly past Section 7 (e.g. deep scroll restoration or anchor jump)
       if (!isFrozen && rect.top < -120) {
         setStep(MAX_STEP);
         setIsFrozen(false);
@@ -671,7 +471,7 @@ export function ProjectsShowcaseSection({
     };
   }, [step, isFrozen, lenis, skipIntro, prefersReducedMotion]);
 
-  // Lock page scroll while frozen at Section 6 until all elements finish revealing (step === MAX_STEP)
+  // Lock page scroll while frozen at Section 7 until all elements finish revealing (step === MAX_STEP)
   useEffect(() => {
     if (skipIntro || prefersReducedMotion || !isFrozen || step >= MAX_STEP) return;
 
@@ -816,69 +616,12 @@ export function ProjectsShowcaseSection({
     dockMV,
   ]);
 
+  const returnIndex = returningId && !loading ? allProjects.findIndex(({ id }) => id === returningId) : -1;
   useEffect(() => {
-    let mounted = true;
-    const fetchProjects = async () => {
-      try {
-        const data = await projectsApi.getAll();
-
-        if (mounted && data.length > 0) {
-          setProjectsFromDB(data);
-        }
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    };
-
-    fetchProjects();
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  const allProjects: NormalizedProject[] = useMemo(() => {
-    if (projectsFromDB.length > 0) {
-      return projectsFromDB.map((p, idx) => {
-        const fullTitle = lang === "id" && p.title_id ? p.title_id : p.title;
-        const shortTitle =
-          (lang === "id"
-            ? p.short_title_id?.trim() || p.short_title?.trim()
-            : p.short_title?.trim()) || fullTitle;
-
-        return {
-          id: String(p.id ?? `db-proj-${idx}`),
-          title: fullTitle,
-          shortTitle,
-          category:
-            lang === "id" && p.category_id
-              ? p.category_id
-              : p.category || (lang === "id" ? "Proyek" : "Project"),
-          desc: lang === "id" && p.desc_id ? p.desc_id : p.description || "",
-          details:
-            lang === "id" && Array.isArray(p.tags_id) && p.tags_id.length > 0
-              ? p.tags_id.filter((tag: string) => tag.trim() !== "")
-              : Array.isArray(p.tags)
-                ? p.tags.filter((tag: string) => tag.trim() !== "")
-                : [],
-          image: getSafeImageUrl(p.image_url) || "",
-          link: p.live_url || p.github_url || "#",
-          isDbProject: true,
-        };
-      });
-    }
-
-    return (t.projectsData || []).map((p, idx) => ({
-      id: `static-proj-${idx}`,
-      title: p.title,
-      shortTitle: p.shortTitle || p.title,
-      category: p.category || (lang === "id" ? "Proyek" : "Project"),
-      desc: p.desc || "",
-      details: p.details || [],
-      image: p.image || "",
-      link: p.link || "#",
-      isDbProject: false,
-    }));
-  }, [projectsFromDB, t.projectsData, lang]);
+    if (returnIndex < 0) return;
+    setVirtualIndex(returnIndex);
+    setEmphasizedVirtual(returnIndex);
+  }, [returnIndex]);
 
   const projectCount = allProjects.length;
   const allProjectsRef = useRef<NormalizedProject[]>(allProjects);
@@ -1265,7 +1008,7 @@ export function ProjectsShowcaseSection({
 
   const handleOpenProject = (project: NormalizedProject) => {
     if (project.isDbProject) {
-      navigate(`/project/${project.id}`);
+      navigate(`/project/${project.id}`, { state: { fromCarousel: true } });
       return;
     }
     if (project.link && project.link !== "#") {
@@ -1274,46 +1017,6 @@ export function ProjectsShowcaseSection({
   };
 
   const sectionTitleText = lang === "id" ? "PROYEK SAYA" : "MY PROJECTS";
-
-  useLayoutEffect(() => {
-    const updateMetrics = () => {
-      const m = measureHeroTitleMetrics(
-        sectionRef.current,
-        heroStageRef.current,
-        heroTextRef.current,
-        heroProbeRef.current,
-        dockTargetRef.current,
-      );
-      setHeroFontPx(m.heroFontPx);
-      dockDxMV.set(m.dockDx);
-      dockDyMV.set(m.dockDy);
-      dockScaleMV.set(m.dockScale);
-    };
-
-    updateMetrics();
-
-    let observer: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== "undefined") {
-      observer = new ResizeObserver(updateMetrics);
-      if (sectionRef.current) observer.observe(sectionRef.current);
-      if (heroStageRef.current) observer.observe(heroStageRef.current);
-      if (heroTextRef.current) observer.observe(heroTextRef.current);
-      if (dockTargetRef.current) observer.observe(dockTargetRef.current);
-      if (heroProbeRef.current) observer.observe(heroProbeRef.current);
-    }
-
-    let cancelled = false;
-    document.fonts?.ready.then(() => {
-      if (!cancelled) updateMetrics();
-    });
-
-    window.addEventListener("resize", updateMetrics);
-    return () => {
-      cancelled = true;
-      observer?.disconnect();
-      window.removeEventListener("resize", updateMetrics);
-    };
-  }, [sectionTitleText, heroFontPx, dockDxMV, dockDyMV, dockScaleMV]);
 
   useEffect(() => {
     if (step !== 1) return;
@@ -1357,7 +1060,7 @@ export function ProjectsShowcaseSection({
   return (
     <section
       ref={sectionRef}
-      id="my-projects"
+      id="project-carousel"
       tabIndex={-1}
       aria-label={lang === "id" ? "Proyek Saya" : "My Projects"}
       onClick={(e) => {
@@ -1388,56 +1091,9 @@ export function ProjectsShowcaseSection({
           : "bg-[#08090c] text-white",
       )}
     >
-      {/* Hidden 100px typography probe matching .showcase-title-text font & weight */}
-      <span
-        ref={heroProbeRef}
-        aria-hidden="true"
-        style={{ fontSize: "100px" }}
-        className="pointer-events-none fixed left-0 top-0 -z-50 invisible whitespace-nowrap font-sans font-semibold uppercase leading-[1.4286] tracking-[0.22em] select-none"
-      >
-        {sectionTitleText}
-      </span>
-
-      {/* Step 1 -> Step 2: Scroll-scrubbed center-to-eyebrow typography transition */}
-      {showHeroOverlay && (
-        <Section6HeroTitleIntro
-          title={sectionTitleText}
-          isSectionLight={isSectionLight}
-          phase={heroPhase}
-          heroFontPx={heroFontPx}
-          stageRef={heroStageRef}
-          heroTextRef={heroTextRef}
-          smoothDock={smoothDock}
-          dockDxMV={dockDxMV}
-          dockDyMV={dockDyMV}
-          dockScaleMV={dockScaleMV}
-        />
-      )}
-
-      {/* Step 2+: Instant swap on identical coordinates when dock lands; fades in if intro was skipped */}
-      <div className="showcase-title-position overflow-hidden">
-        <span
-          ref={dockTargetRef}
-          className={cn(
-            "showcase-title-text",
-            isSectionLight ? "text-slate-900/85" : "text-white/85",
-          )}
-        >
-          <motion.span
-            initial={false}
-            animate={{
-              opacity: showDockedTitle ? 1 : 0,
-            }}
-            transition={{
-              duration: hadCenterIntroRef.current ? 0 : 0.25,
-              ease: "easeOut",
-            }}
-            className="inline-block will-change-transform"
-          >
-            {sectionTitleText}
-          </motion.span>
-        </span>
-      </div>
+      <ProjectDockTitle sectionRef={sectionRef} sectionTitleText={sectionTitleText}
+        isSectionLight={isSectionLight} heroPhase={heroPhase} smoothDock={smoothDock}
+        showHeroOverlay={showHeroOverlay} showDockedTitle={showDockedTitle} />
 
       {/* Subtle ambient glow fading in with Step 3 centerpiece so Step 0 stays exact seamless white/dark */}
       <motion.div

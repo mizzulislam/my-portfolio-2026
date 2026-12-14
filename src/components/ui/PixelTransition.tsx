@@ -426,12 +426,12 @@ function TransitionPixelCell({
  * - Rows 5, 4, 3 retract bottom-up ahead of top close-out, leaving <= 2 rows with <= 1 black pixel/row.
  */
 export function PixelTransition({ isDark, className }: PixelTransitionProps) {
-  const sectionRef = useRef<HTMLDivElement>(null);
+  const scrollAnchorRef = useRef<HTMLDivElement>(null);
   const prefersReducedMotion = useReducedMotion();
   const [cols, setCols] = useState(24);
 
   useLayoutEffect(() => {
-    const el = sectionRef.current;
+    const el = scrollAnchorRef.current;
     if (!el) return;
     const measure = () => {
       const width = el.getBoundingClientRect().width;
@@ -443,10 +443,10 @@ export function PixelTransition({ isDark, className }: PixelTransitionProps) {
     return () => observer.disconnect();
   }, []);
 
-  // Maps Section 5b entry (start 96%) through full close-out when Row 1 reaches viewport top (start 0%)
+  // Single continuous reversible curve: Row 1 entry at 96% vh -> Section 5 bottom clearing 0% vh (non-sticky anchor avoids sticky clamping when scrolling up from Section 6)
   const { scrollYProgress: phaseProgress } = useScroll({
-    target: sectionRef,
-    offset: ["start 96%", "start 0%"],
+    target: scrollAnchorRef,
+    offset: ["start 96%", "end 0%"],
   });
 
   const sourceHex = isDark ? "#0a0a0a" : "#ffffff";
@@ -659,38 +659,49 @@ export function PixelTransition({ isDark, className }: PixelTransitionProps) {
   }
 
   return (
-    <div
-      ref={sectionRef}
-      aria-hidden="true"
-      style={{ marginTop: `calc(-100% / ${cols})` }}
-      className={cn(
-        "pointer-events-none sticky top-0 z-10 w-full overflow-x-clip select-none",
-        className,
-      )}
-    >
-      {/* Solid target background strictly covers rows 1..4 so row 0 cleanly reveals Section 5 beneath */}
+    <>
+      {/* Non-sticky 1-row flow anchor spanning from Row 1 top to Section 5 bottom edge */}
       <div
+        ref={scrollAnchorRef}
         aria-hidden="true"
-        style={{ top: `${100 / FIXED_ROWS}%` }}
-        className={cn(
-          "absolute inset-x-0 bottom-0 transition-colors duration-300",
-          targetBgClass,
-        )}
+        style={{
+          aspectRatio: `${cols} / 1`,
+          marginTop: `calc(-100% / ${cols})`,
+        }}
+        className="pointer-events-none w-full"
       />
       <div
-        className="relative grid w-full"
-        style={{
-          gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
-        }}
+        aria-hidden="true"
+        style={{ marginTop: `calc(-100% / ${cols})` }}
+        className={cn(
+          "pointer-events-none sticky top-0 z-10 w-full overflow-x-clip select-none",
+          className,
+        )}
       >
-        {cells.map((cell) => (
-          <TransitionPixelCell
-            key={cell.key}
-            phaseProgress={phaseProgress}
-            cell={cell}
-          />
-        ))}
+        {/* Solid target background strictly covers rows 1..4 so row 0 cleanly reveals Section 5 beneath */}
+        <div
+          aria-hidden="true"
+          style={{ top: `${100 / FIXED_ROWS}%` }}
+          className={cn(
+            "absolute inset-x-0 bottom-0 transition-colors duration-300",
+            targetBgClass,
+          )}
+        />
+        <div
+          className="relative grid w-full"
+          style={{
+            gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+          }}
+        >
+          {cells.map((cell) => (
+            <TransitionPixelCell
+              key={cell.key}
+              phaseProgress={phaseProgress}
+              cell={cell}
+            />
+          ))}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
