@@ -3,7 +3,7 @@ import { Project } from "@/src/types";
 import { getSafeImageUrl } from "../imageHelper";
 
 const PROJECT_COLUMNS =
-  "id, title, title_id, description, desc_id, category, category_id, image_url, github_url, live_url, tags, tags_id, order, detailed_content, detailed_content_id, gallery_images, created_at";
+  "id, title, title_id, short_title, short_title_id, description, desc_id, category, category_id, image_url, github_url, live_url, tags, tags_id, order, detailed_content, detailed_content_id, gallery_images, created_at";
 
 export const projectsApi = {
   getById: async (id: string, signal?: AbortSignal): Promise<Project | null> => {
@@ -14,11 +14,12 @@ export const projectsApi = {
     if (error) throw error;
     return data as Project | null;
   },
-  // Ambil semua proyek
+  // Ambil semua proyek terurut sesuai urutan showcase ("order")
   getAll: async (limit = 100) => {
     const { data, error } = await supabase
       .from("projects")
       .select(PROJECT_COLUMNS)
+      .order("order", { ascending: true })
       .order("created_at", { ascending: false })
       .limit(limit);
     if (error) throw error;

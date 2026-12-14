@@ -87,7 +87,7 @@ function SortableExperienceCard({
     <div
       ref={setNodeRef}
       style={style}
-      className={`p-5 bg-card border rounded-2xl relative group overflow-hidden transition-all duration-200 shadow-xs ${isDragging ? "border-primary shadow-[0_0_24px_rgba(59,130,246,0.2)]" : "border-border/80 hover:border-primary/40"}`}
+      className={`p-5 bg-card border rounded-2xl relative group overflow-hidden transition-all duration-200 shadow-xs ${isDragging ? "border-primary cms-drag-glow" : "border-border/80 hover:border-primary/40"}`}
     >
       {isDraggable && (
         <Tooltip label="Drag to reorder" side="top">

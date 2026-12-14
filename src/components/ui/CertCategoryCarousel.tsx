@@ -51,7 +51,6 @@ import {
   SectionHeaderProps,
   EducationCardProps,
   ExperienceRoadmapProps,
-  ProjectFoldersProps,
   TechnicalToolsProps,
   SoftSkillsGridProps,
   CertZoomCarouselProps,

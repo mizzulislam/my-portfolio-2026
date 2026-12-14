@@ -144,7 +144,7 @@ function SortableCertCard({ item, onEdit, onDelete, isDraggable, categoryName, c
       style={style}
       className={`relative grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-xl border bg-muted/20 p-3 transition-colors sm:px-4 lg:grid-cols-[auto_minmax(0,1fr)_auto] ${
         isDragging
-          ? "border-primary shadow-[0_0_24px_rgba(59,130,246,0.2)] cursor-grabbing"
+          ? "border-primary cms-drag-glow cursor-grabbing"
           : "border-border/80 hover:border-primary/40 cursor-default"
       }`}
     >

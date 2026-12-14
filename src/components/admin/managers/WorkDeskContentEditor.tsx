@@ -52,7 +52,9 @@ function PositionField({ id, label, value, onChange }: { id: string; label: stri
   );
 }
 
-function CollectionEditor<T extends { id: string }>({ name, items, getTitle, onAdd, onRemove, onMove, renderFields }: {
+export function CollectionEditor<T extends { id: string }>({
+  name, items, getTitle, onAdd, onRemove, onMove, renderFields, itemsClassName = "space-y-3", collapsible = true, iconActions = false,
+}: {
   name: string;
   items: T[];
   getTitle: (entry: T, index: number) => string;
@@ -60,23 +62,40 @@ function CollectionEditor<T extends { id: string }>({ name, items, getTitle, onA
   onRemove: (id: string) => void;
   onMove: (id: string, step: -1 | 1) => void;
   renderFields: (entry: T) => ReactNode;
+  itemsClassName?: string;
+  collapsible?: boolean;
+  iconActions?: boolean;
 }) {
+  const Item = collapsible ? "details" : "div";
+  const actionSize = iconActions ? "icon" : "sm";
+  const removeLabel = `Hapus ${name}`;
   return (
     <div className="mt-4 space-y-3">
-      {items.length === 0 && <p className="text-sm text-muted-foreground">Daftar kosong.</p>}
-      {items.map((item, index) => (
-        <details key={item.id} className={disclosureClass}>
-          <summary className={summaryClass}>{getTitle(item, index)}</summary>
-          <div className="mt-4 space-y-4">
-            {renderFields(item)}
-            <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
-              <Button type="button" size="sm" variant="outline" disabled={index === 0} onClick={() => onMove(item.id, -1)}><ArrowUp /> Naik</Button>
-              <Button type="button" size="sm" variant="outline" disabled={index === items.length - 1} onClick={() => onMove(item.id, 1)}><ArrowDown /> Turun</Button>
-              <Button type="button" size="sm" variant="outline" className="text-destructive" onClick={() => onRemove(item.id)}><Trash2 /> Hapus {name}</Button>
-            </div>
-          </div>
-        </details>
-      ))}
+      {items.length > 0 ? (
+        <div className={itemsClassName}>
+          {items.map((item, index) => (
+            <Item key={item.id} className={collapsible ? disclosureClass : `${disclosureClass} flex min-w-0 flex-col`}>
+              {collapsible
+                ? <summary className={summaryClass}>{getTitle(item, index)}</summary>
+                : <h4 className="font-semibold wrap-anywhere">{getTitle(item, index)}</h4>}
+              <div className={collapsible ? "mt-4 space-y-4" : "mt-4 flex flex-1 flex-col gap-4"}>
+                {renderFields(item)}
+                <div className={`mt-auto flex justify-end gap-2 border-t border-border pt-3 ${iconActions ? "" : "flex-wrap"}`}>
+                  <Button type="button" size={actionSize} variant="outline" aria-label="Naik" title={iconActions ? "Naik" : undefined} disabled={index === 0} onClick={() => onMove(item.id, -1)}>
+                    <ArrowUp aria-hidden="true" />{!iconActions && "Naik"}
+                  </Button>
+                  <Button type="button" size={actionSize} variant="outline" aria-label="Turun" title={iconActions ? "Turun" : undefined} disabled={index === items.length - 1} onClick={() => onMove(item.id, 1)}>
+                    <ArrowDown aria-hidden="true" />{!iconActions && "Turun"}
+                  </Button>
+                  <Button type="button" size={actionSize} variant="outline" aria-label={removeLabel} title={iconActions ? removeLabel : undefined} className="text-destructive" onClick={() => onRemove(item.id)}>
+                    <Trash2 aria-hidden="true" />{!iconActions && removeLabel}
+                  </Button>
+                </div>
+              </div>
+            </Item>
+          ))}
+        </div>
+      ) : <p className="text-sm text-muted-foreground">Daftar kosong.</p>}
       <div className="flex justify-end">
         <Button type="button" size="sm" variant="outline" onClick={onAdd}><Plus /> Tambah {name}</Button>
       </div>
@@ -84,7 +103,7 @@ function CollectionEditor<T extends { id: string }>({ name, items, getTitle, onA
   );
 }
 
-function moveEntry<T extends { id: string }>(items: T[], id: string, step: -1 | 1) {
+export function moveEntry<T extends { id: string }>(items: T[], id: string, step: -1 | 1) {
   const index = items.findIndex((item) => item.id === id);
   const target = index + step;
   if (index < 0 || target < 0 || target >= items.length) return items;

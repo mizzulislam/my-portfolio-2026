@@ -1,8 +1,21 @@
 import type { SiteSettings } from "@/src/types/siteSettings";
 import type { WorkDeskContent } from "@/src/features/work-experience/workDeskContent";
+import type { PortfolioMode } from "@/src/types/portfolioMode";
 
-export const siteEditorModes = ["hero", "about-me", "experience", "settings"] as const;
+export const siteEditorModes = ["hero", "about-me", "experience", "work-approach", "settings"] as const;
 export type SiteEditorMode = (typeof siteEditorModes)[number];
+export const siteEditorScopes = [
+  "hero", "about-me", "experience", "work-approach-label", "work-approach-analyst", "work-approach-creator", "settings",
+] as const;
+export type SiteEditorScope = (typeof siteEditorScopes)[number];
+
+export function getSiteEditorScope(menu: SiteEditorMode, portfolioMode: PortfolioMode): SiteEditorScope {
+  return menu === "work-approach" ? `work-approach-${portfolioMode}` : menu;
+}
+
+export function isSiteEditorMode(mode: string): mode is SiteEditorMode {
+  return siteEditorModes.some((scope) => scope === mode);
+}
 
 export const experienceCopyKeys = [
   "heading", "workTitle", "workSubtitle", "organizationTitle", "notesTitle", "notesDescription",
@@ -13,8 +26,22 @@ export const experienceCopyKeys = [
 const contentKeys = new Set<keyof WorkDeskContent["labels"]>(experienceCopyKeys);
 export const isExperienceCopy = (key: keyof WorkDeskContent["labels"]) => contentKeys.has(key);
 
-export function hasSiteEditorChanges(base: SiteSettings, draft: SiteSettings, mode: SiteEditorMode) {
-  return JSON.stringify(applySiteEditorScope(base, draft, mode)) !== JSON.stringify(base);
+function equalSettingsValue(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return Array.isArray(left) && Array.isArray(right) &&
+      left.length === right.length && left.every((entry, index) => equalSettingsValue(entry, right[index]));
+  }
+  if (!left || !right || typeof left !== "object" || typeof right !== "object") return false;
+  const first = left as Record<string, unknown>;
+  const second = right as Record<string, unknown>;
+  const keys = Object.keys(first).filter((key) => first[key] !== undefined);
+  return keys.length === Object.keys(second).filter((key) => second[key] !== undefined).length &&
+    keys.every((key) => Object.hasOwn(second, key) && equalSettingsValue(first[key], second[key]));
+}
+
+export function hasSiteEditorChanges(base: SiteSettings, draft: SiteSettings, scope: SiteEditorScope) {
+  return !equalSettingsValue(applySiteEditorScope(base, draft, scope), base);
 }
 
 function withPositions<T extends { id: string; left: number; top: number; width: number; rotation?: number }>(entries: T[], from: T[]) {
@@ -27,7 +54,7 @@ function withPositions<T extends { id: string; left: number; top: number; width:
   });
 }
 
-export function applySiteEditorScope(base: SiteSettings, draft: SiteSettings, mode: SiteEditorMode): SiteSettings {
+export function applySiteEditorScope(base: SiteSettings, draft: SiteSettings, mode: SiteEditorScope): SiteSettings {
   const settings = base.landing_content;
   const edited = draft.landing_content;
   const { intro, presents, title, backdrop_url, ...heroControls } = edited.hero;
@@ -47,6 +74,25 @@ export function applySiteEditorScope(base: SiteSettings, draft: SiteSettings, mo
       landing_content: {
         ...settings,
         showcase: { ...settings.showcase, label, quote, video_url },
+      },
+    };
+  }
+  if (mode === "work-approach-label") {
+    return {
+      ...base,
+      landing_content: {
+        ...settings,
+        work_approach: { ...settings.work_approach, label: edited.work_approach.label },
+      },
+    };
+  }
+  if (mode === "work-approach-analyst" || mode === "work-approach-creator") {
+    const portfolioMode = mode === "work-approach-analyst" ? "analyst" : "creator";
+    return {
+      ...base,
+      landing_content: {
+        ...settings,
+        work_approach: { ...settings.work_approach, [portfolioMode]: edited.work_approach[portfolioMode] },
       },
     };
   }
@@ -88,6 +134,10 @@ export function applySiteEditorScope(base: SiteSettings, draft: SiteSettings, mo
       ...settings,
       hero: { ...settings.hero, ...heroControls },
       showcase: { ...settings.showcase, ...showcaseControls },
+      work_approach: {
+        ...settings.work_approach,
+        projects: edited.work_approach.projects,
+      },
       work_id_card_holder_url: edited.work_id_card_holder_url,
       non_formal_prompt_template: edited.non_formal_prompt_template,
       ...(settings.education_desk && {

@@ -316,18 +316,18 @@ export default function RichTextEditor({
         .prose-editor .tiptap strong { color: ${light ? "#0f172a" : "#f1f5f9"}; font-weight: 700; }
         .prose-editor .tiptap em { color: ${light ? "#475569" : "#94a3b8"}; }
         .prose-editor .tiptap s  { color: ${light ? "#94a3b8" : "#64748b"}; }
-        .prose-editor .tiptap u  { text-decoration-color: #3b82f6; }
-        .prose-editor .tiptap a  { color: #2563eb; text-decoration: underline; text-underline-offset: 2px; }
+        .prose-editor .tiptap u  { text-decoration-color: var(--ring); }
+        .prose-editor .tiptap a  { color: var(--color-blue-600); text-decoration: underline; text-underline-offset: 2px; }
         .prose-editor .tiptap ul { list-style-type: disc; padding-left: 1.4em; margin: 0.4em 0; }
         .prose-editor .tiptap ol { list-style-type: decimal; padding-left: 1.4em; margin: 0.4em 0; }
         .prose-editor .tiptap li { margin: 0.15em 0; }
         .prose-editor .tiptap blockquote {
-          border-left: 3px solid #3b82f6;
+          border-left: 3px solid var(--ring);
           padding-left: 1em;
           margin: 0.6em 0;
           color: ${light ? "#475569" : "#94a3b8"};
           font-style: italic;
-          background: ${light ? "rgba(59,130,246,0.04)" : "rgba(59,130,246,0.06)"};
+          background: color-mix(in srgb, var(--ring) ${light ? "4%" : "6%"}, transparent);
           border-radius: 0 0.5rem 0.5rem 0;
         }
         /* Text alignment */

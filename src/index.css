@@ -458,26 +458,26 @@ body.work-experience-dialog-open [data-overlay-scrollbar] {
 }
 
 .case-study-content blockquote {
-  border-left: 4px solid #3b82f6;
+  border-left: 4px solid var(--case-study-accent, #3b82f6);
   padding-left: 1rem;
   margin: 1.5rem 0;
   font-style: italic;
   opacity: 0.8;
-  background: rgba(59, 130, 246, 0.05);
+  background: color-mix(in srgb, var(--case-study-accent, #3b82f6) 5%, transparent);
   padding-top: 0.5rem;
   padding-bottom: 0.5rem;
   border-radius: 0 0.5rem 0.5rem 0;
 }
 
 .case-study-content a {
-  color: #3b82f6;
+  color: var(--case-study-accent, #3b82f6);
   text-decoration: underline;
   word-break: break-all;
   overflow-wrap: break-word;
 }
 
 .case-study-content a:hover {
-  color: #2563eb;
+  color: var(--case-study-accent-strong, #2563eb);
 }
 
 .case-study-content strong {

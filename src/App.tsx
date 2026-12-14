@@ -9,6 +9,7 @@ import { MotionConfig } from 'motion/react';
 import { translations } from './constants';
 import { Toaster } from "./components/ui/sonner";
 import { OverlayScrollbar } from "./components/layout/OverlayScrollbar";
+import type { PortfolioMode } from "./types/portfolioMode";
 
 const HomePage = lazy(() => import("./app/HomePage"));
 const Login = lazy(() => import("./components/Login"));
@@ -20,7 +21,11 @@ export default function App() {
   const [lang, setLang] = useState<'en' | 'id'>('id');
   const [isDark, setIsDark] = useState(true);
   const [isMusicPlaying, setIsMusicPlaying] = useState(false);
-  const [identityMode, setIdentityMode] = useState<"analyst" | "creator">("analyst");
+  const [identityMode, setIdentityMode] = useState<PortfolioMode>(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("mode") === "seni"
+      ? "creator"
+      : "analyst",
+  );
   const [section3Slide, setSection3Slide] = useState<'education' | 'work'>('education');
   const audioRef = useRef<HTMLAudioElement>(null);
 

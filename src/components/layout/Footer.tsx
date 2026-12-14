@@ -61,7 +61,7 @@ export function Footer({ isDark }: FooterProps) {
               About
             </a>
             <a
-              href="#projects"
+              href="#my-projects"
               className="text-muted-foreground hover:text-primary transition-colors"
             >
               Projects

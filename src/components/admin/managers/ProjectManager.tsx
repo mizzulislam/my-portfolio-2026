@@ -98,7 +98,7 @@ function SortableCard({
       style={style}
       className={`p-5 rounded-2xl border bg-card group transition-all duration-200 relative flex flex-col h-full shadow-xs ${
         isDragging
-          ? "border-primary shadow-[0_0_24px_rgba(59,130,246,0.2)] cursor-grabbing"
+          ? "border-primary cms-drag-glow cursor-grabbing"
           : "border-border/80 hover:border-primary/40 cursor-default"
       }`}
     >
@@ -142,22 +142,33 @@ function SortableCard({
 
       <div className="flex-1 flex flex-col justify-between gap-4">
         <div className="space-y-2.5">
-          <h3 className="text-base font-bold text-foreground tracking-tight leading-snug line-clamp-1">
-            {item.title}
-          </h3>
-          <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">
-            {item.description}
-          </p>
-          <div className="flex flex-wrap gap-1.5 pt-0.5">
-            {item.tags.map((tag) => (
-              <span
-                key={tag}
-                className="px-2 py-0.5 rounded-md bg-primary/10 border border-primary/20 text-primary text-[10px] font-semibold"
-              >
-                {tag}
-              </span>
-            ))}
+          <div>
+            <h3 className="text-base font-bold text-foreground tracking-tight leading-snug line-clamp-1">
+              {item.title}
+            </h3>
+            {(item.short_title_id || item.short_title) && (
+              <p className="mt-1 text-[11px] font-medium text-primary/90 truncate">
+                Tab Section 6: {item.short_title_id || item.short_title}
+              </p>
+            )}
           </div>
+          {item.description && (
+            <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">
+              {item.description}
+            </p>
+          )}
+          {(item.tags ?? []).length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {(item.tags ?? []).map((tag) => (
+                <span
+                  key={tag}
+                  className="px-2 py-0.5 rounded-md bg-primary/10 border border-primary/20 text-primary text-[10px] font-semibold"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="pt-3.5 flex flex-wrap items-center justify-end gap-2 border-t border-border/70 mt-auto">
@@ -176,6 +187,23 @@ function SortableCard({
   );
 }
 
+const INITIAL_PROJECT_FORM: Project = {
+  title: "",
+  title_id: "",
+  short_title: "",
+  short_title_id: "",
+  description: "",
+  desc_id: "",
+  category: "",
+  category_id: "",
+  image_url: "",
+  github_url: "",
+  live_url: "",
+  tags: [],
+  tags_id: [],
+  order: 0,
+};
+
 // ─── Projects Manager ─────────────────────────────────
 export default function ProjectManager() {
   const navigate = useNavigate();
@@ -189,20 +217,7 @@ export default function ProjectManager() {
     onConfirm: () => void;
   } | null>(null);
   const { items, setItems, fetchItems } = useProjects();
-  const [form, setForm] = useState<Project>({
-    title: "",
-    title_id: "",
-    description: "",
-    desc_id: "",
-    category: "",
-    category_id: "",
-    image_url: "",
-    github_url: "",
-    live_url: "",
-    tags: [],
-    tags_id: [],
-    order: 0,
-  });
+  const [form, setForm] = useState<Project>(INITIAL_PROJECT_FORM);
   const [editId, setEditId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -217,7 +232,8 @@ export default function ProjectManager() {
 
   const query = searchQuery.trim().toLocaleLowerCase();
   const displayedItems = items.filter((item) => !query || matchesListSearch(query,
-    item.title, item.title_id, item.category, item.category_id, item.description, item.desc_id,
+    item.title, item.title_id, item.short_title, item.short_title_id,
+    item.category, item.category_id, item.description, item.desc_id,
     ...(item.tags ?? []), ...(item.tags_id ?? []),
   )).sort((a, b) => {
     if (sortBy === "title") {
@@ -281,20 +297,7 @@ export default function ProjectManager() {
   };
 
   const resetForm = () => {
-    setForm({
-      title: "",
-      title_id: "",
-      description: "",
-      desc_id: "",
-      category: "",
-      category_id: "",
-      image_url: "",
-      github_url: "",
-      live_url: "",
-      tags: [],
-      tags_id: [],
-      order: 0,
-    });
+    setForm(INITIAL_PROJECT_FORM);
     setEditId(null);
   };
   
@@ -304,15 +307,32 @@ export default function ProjectManager() {
     try {
       const parsedTags = (form.tags ?? []).map((tag) => tag.trim()).filter(Boolean);
       const parsedTagsId = (form.tags_id ?? []).map((tag) => tag.trim()).filter(Boolean);
+      const trimmedShortTitle = form.short_title?.trim() ?? "";
 
-      const [title_id, desc_id, category_id, tags_id] = await Promise.all([
+      const [title_id, short_title_id, desc_id, category_id, tags_id] = await Promise.all([
         form.title_id?.trim() || translateToIndonesian(form.title),
-        form.desc_id?.trim() || translateToIndonesian(form.description),
-        form.category_id?.trim() || translateToIndonesian(form.category),
+        form.short_title_id?.trim() || (trimmedShortTitle ? translateToIndonesian(trimmedShortTitle) : Promise.resolve("")),
+        form.desc_id?.trim() || (form.description?.trim() ? translateToIndonesian(form.description) : Promise.resolve("")),
+        form.category_id?.trim() || (form.category?.trim() ? translateToIndonesian(form.category) : Promise.resolve("")),
         parsedTagsId.length ? parsedTagsId : translateArrayToIndonesian(parsedTags),
       ]);
 
-      const dataToSave = { ...form, tags: parsedTags, title_id, desc_id, category_id, tags_id };
+      const dataToSave = {
+        title: form.title.trim(),
+        title_id,
+        short_title: trimmedShortTitle,
+        short_title_id,
+        description: form.description ?? "",
+        desc_id,
+        category: form.category ?? "",
+        category_id,
+        image_url: form.image_url ?? "",
+        github_url: form.github_url?.trim() ?? "",
+        live_url: form.live_url?.trim() ?? "",
+        tags: parsedTags,
+        tags_id,
+        order: form.order,
+      };
 
       let newProjectId = "";
       if (editId) {
@@ -345,7 +365,21 @@ export default function ProjectManager() {
   };
 
   const handleEdit = (item: Project) => {
-    setForm(item);
+    setForm({
+      ...INITIAL_PROJECT_FORM,
+      ...item,
+      short_title: item.short_title ?? "",
+      short_title_id: item.short_title_id ?? "",
+      description: item.description ?? "",
+      desc_id: item.desc_id ?? "",
+      category: item.category ?? "",
+      category_id: item.category_id ?? "",
+      image_url: item.image_url ?? "",
+      github_url: item.github_url ?? "",
+      live_url: item.live_url ?? "",
+      tags: item.tags ?? [],
+      tags_id: item.tags_id ?? [],
+    });
     setEditId(item.id!);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -375,13 +409,13 @@ export default function ProjectManager() {
     <div className="flex flex-col gap-6">
       {/* ── Page Header ── */}
       <AdminPageHeader
-        title="Featured Projects"
-        subtitle="Kelola portofolio karya, kategori proyek, tautan live demo, dan rincian studi kasus."
+        title="Proyek Saya"
+        subtitle="Kelola showcase Proyek Saya (Section 6): judul singkat tab, judul lengkap, kategori, media sampul, tautan proyek, dan rincian studi kasus."
         icon={FolderKanban}
       />
 
       <AdminCard
-        title={editId ? "Edit Project" : "Add New Project"}
+        title={editId ? "Edit Proyek" : "Tambah Proyek Baru"}
         compactHeader
         preview={
           <AdminDraftPreview
@@ -396,19 +430,32 @@ export default function ProjectManager() {
               />
             }
           >
-            {(lang) => <DraftContentCard title={(lang === "id" && form.title_id) || form.title} subtitle={(lang === "id" && form.category_id) || form.category} detail={(lang === "id" && form.desc_id) || form.description} image={form.image_url} imagePlaceholder="Unggah sampul untuk melihat tampilan proyek.">
-              {(lang === "id" && form.tags_id?.length ? form.tags_id : form.tags ?? []).some(Boolean) && (
-                <ul className="mt-2 list-disc space-y-1 pl-4 text-sm text-muted-foreground">
-                  {(lang === "id" && form.tags_id?.length ? form.tags_id : form.tags ?? []).filter(Boolean).map((tag, index) => <li key={index}>{tag}</li>)}
-                </ul>
-              )}
-            </DraftContentCard>}
+            {(lang) => (
+              <DraftContentCard
+                title={(lang === "id" && form.title_id) || form.title}
+                subtitle={(lang === "id" && form.category_id) || form.category}
+                detail={(lang === "id" && form.desc_id) || form.description}
+                image={form.image_url}
+                imagePlaceholder="Unggah sampul untuk melihat tampilan proyek."
+              >
+                {((lang === "id" ? form.short_title_id : form.short_title)?.trim() || form.short_title?.trim() || form.short_title_id?.trim()) && (
+                  <p className="mt-1.5 inline-flex items-center rounded-md border border-primary/25 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                    Tab Section 6: {(lang === "id" && form.short_title_id?.trim()) || form.short_title?.trim() || form.short_title_id}
+                  </p>
+                )}
+                {(lang === "id" && form.tags_id?.length ? form.tags_id : form.tags ?? []).some(Boolean) && (
+                  <ul className="mt-2 list-disc space-y-1 pl-4 text-sm text-muted-foreground">
+                    {(lang === "id" && form.tags_id?.length ? form.tags_id : form.tags ?? []).filter(Boolean).map((tag, index) => <li key={index}>{tag}</li>)}
+                  </ul>
+                )}
+              </DraftContentCard>
+            )}
           </AdminDraftPreview>
         }
         bilingual
         defaultLanguage="en"
         actions={<AdminDraftActions
-            onTranslate={translateDraftFields(form, setForm, [["title_id", "title"], ["category_id", "category"], ["desc_id", "description"], ["tags_id", "tags"]])}
+            onTranslate={translateDraftFields(form, setForm, [["title_id", "title"], ["short_title_id", "short_title"], ["category_id", "category"], ["desc_id", "description"], ["tags_id", "tags"]])}
             onReset={resetForm}
             disabled={isSubmitting}
           />}
@@ -424,32 +471,75 @@ export default function ProjectManager() {
         </>}
       >
         <div className="grid gap-4 sm:grid-cols-2">
-          <BilingualInput id="project-title" label="Judul Proyek" required requiredLanguage="en" value={{ id: form.title_id ?? "", en: form.title }} onChange={({ id, en }) => setForm({ ...form, title_id: id, title: en })} />
-          <BilingualInput id="project-category" label="Kategori Proyek" value={{ id: form.category_id ?? "", en: form.category }} onChange={({ id, en }) => setForm({ ...form, category_id: id, category: en })} />
-          <BilingualInput id="project-description" label="Deskripsi" className="col-span-full" required requiredLanguage="en" multiline rows={4} value={{ id: form.desc_id ?? "", en: form.description }} onChange={({ id, en }) => setForm({ ...form, desc_id: id, description: en })} />
+          <BilingualInput
+            id="project-title"
+            label="Judul Proyek (Lengkap)"
+            required
+            requiredLanguage="en"
+            hint="Ditampilkan saat hover pada box media Section 6 & sebagai judul halaman detail."
+            value={{ id: form.title_id ?? "", en: form.title }}
+            onChange={({ id, en }) => setForm({ ...form, title_id: id, title: en })}
+          />
+          <BilingualInput
+            id="project-short-title"
+            label="Judul Singkat (Tab Section 6)"
+            placeholder={{ id: "Mis. SIA Pendapatan UMKM", en: "e.g. MSME Revenue AIS" }}
+            hint="Tampil pada bilah tab navigasi Section 6 (disarankan 2–3 kata agar tidak bertabrakan). Jika dikosongkan, memakai judul lengkap."
+            value={{ id: form.short_title_id ?? "", en: form.short_title ?? "" }}
+            onChange={({ id, en }) => setForm({ ...form, short_title_id: id, short_title: en })}
+          />
+          <BilingualInput
+            id="project-category"
+            label="Kategori Proyek"
+            hint="Tampil di atas judul saat hover box media Section 6 & badge halaman detail."
+            value={{ id: form.category_id ?? "", en: form.category }}
+            onChange={({ id, en }) => setForm({ ...form, category_id: id, category: en })}
+          />
 
-          {/* Baris 3: GitHub + Live Demo */}
+          {/* Baris Tautan Proyek: Live Demo + GitHub */}
           <div className="col-span-full sm:col-span-1">
-            <AdminFieldLabel>GitHub URL</AdminFieldLabel>
-            <AdminInput
-              placeholder="https://github.com/..."
-              value={form.github_url}
-              onChange={(e) => setForm({ ...form, github_url: e.target.value })}
-            />
-          </div>
-          <div className="col-span-full sm:col-span-1">
-            <AdminFieldLabel>Live Demo URL</AdminFieldLabel>
+            <AdminFieldLabel>Live Demo URL (Tautan Utama)</AdminFieldLabel>
             <AdminInput
               placeholder="https://..."
               value={form.live_url}
               onChange={(e) => setForm({ ...form, live_url: e.target.value })}
             />
           </div>
+          <div className="col-span-full sm:col-span-1">
+            <AdminFieldLabel>GitHub URL (Cadangan / Detail)</AdminFieldLabel>
+            <AdminInput
+              placeholder="https://github.com/..."
+              value={form.github_url}
+              onChange={(e) => setForm({ ...form, github_url: e.target.value })}
+            />
+          </div>
 
-          {/* Baris 4: Critical Outputs */}
-          <BilingualInput id="project-outputs" className="col-span-full" label="Hasil Utama" hint="Satu poin per baris." multiline rows={4} value={{ id: (form.tags_id ?? []).join("\n"), en: (form.tags ?? []).join("\n") }} onChange={({ id, en }) => setForm({ ...form, tags_id: id.split(/\r?\n/), tags: en.split(/\r?\n/) })} />
-
-          {/* Baris 5: Project Image — di atas button */}
+          {/* Field Opsional: Hanya dipakai oleh Halaman Detail (/project/:id) & Section Legacy */}
+          <div className="col-span-full pt-2 border-t border-border/60">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+              Opsional — Hanya Tampil di Halaman Detail Proyek (/project/:id)
+            </p>
+            <div className="grid gap-4">
+              <BilingualInput
+                id="project-description"
+                label="Deskripsi"
+                hint="Tidak ditampilkan di Section 6 Proyek Saya; tampil di subjudul halaman Detail Proyek."
+                multiline
+                rows={3}
+                value={{ id: form.desc_id ?? "", en: form.description }}
+                onChange={({ id, en }) => setForm({ ...form, desc_id: id, description: en })}
+              />
+              <BilingualInput
+                id="project-outputs"
+                label="Hasil Utama / Output Kritis"
+                hint="Tidak ditampilkan di Section 6 Proyek Saya; tampil di sidebar halaman Detail Proyek. Satu poin per baris."
+                multiline
+                rows={3}
+                value={{ id: (form.tags_id ?? []).join("\n"), en: (form.tags ?? []).join("\n") }}
+                onChange={({ id, en }) => setForm({ ...form, tags_id: id.split(/\r?\n/), tags: en.split(/\r?\n/) })}
+              />
+            </div>
+          </div>
         </div>
         {dragSuccess && (
           <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[999] bg-green-500/20 border border-green-500/40 text-green-400 px-6 py-3 rounded-2xl font-bold text-sm backdrop-blur-xl shadow-2xl flex items-center gap-3 animate-fade-in">

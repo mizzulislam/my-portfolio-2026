@@ -80,8 +80,7 @@ export function useMessages() {
     if (changed.size < selectedIds.length) toast.error("Status sebagian pesan tidak dapat diperbarui.");
   };
 
-  const toggleSelect = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const toggleSelect = (id: string) => {
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
     );
@@ -102,6 +101,11 @@ export function useMessages() {
   });
 
   const totalPages = Math.max(1, Math.ceil(filteredMessages.length / MESSAGES_PER_PAGE));
+
+  useEffect(() => {
+    setCurrentPage((page) => Math.min(page, totalPages));
+  }, [totalPages]);
+
   const paginatedMessages = filteredMessages.slice(
     (currentPage - 1) * MESSAGES_PER_PAGE,
     currentPage * MESSAGES_PER_PAGE

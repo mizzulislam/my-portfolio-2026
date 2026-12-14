@@ -1,4 +1,5 @@
-import { DEFAULT_WORK_DESK, normalizeWorkDeskContent, type WorkDeskContent } from "@/src/features/work-experience/workDeskContent";
+import { DEFAULT_WORK_DESK, normalizeWorkDeskContent, workImageUrl, type WorkDeskContent } from "@/src/features/work-experience/workDeskContent";
+import { DEFAULT_WORK_APPROACH, type WorkApproachContent, type WorkApproachModeContent } from "./workApproachContent";
 
 export type Bilingual = { id: string; en: string };
 
@@ -77,6 +78,7 @@ export interface LandingContent {
   hero: HeroContent;
   showcase: ShowcaseContent;
   work_desk: WorkDeskContent;
+  work_approach: WorkApproachContent;
   work_id_card_image_url?: string;
   work_id_card_holder_url?: string;
   education_desk?: EducationDeskEntry[];
@@ -297,6 +299,7 @@ export interface SiteSettings {
 
 export const DEFAULT_LANDING_CONTENT: LandingContent = {
   work_desk: DEFAULT_WORK_DESK,
+  work_approach: DEFAULT_WORK_APPROACH,
   hero: {
     intro: {
       id: "Hai, Saya Muhammad Izzul Islam",
@@ -670,6 +673,39 @@ const pickBilingual = (value: unknown, fallback: Bilingual): Bilingual => {
 const pickString = (value: unknown, fallback: string): string =>
   typeof value === "string" ? value : fallback;
 
+function normalizeWorkApproach(raw: unknown): WorkApproachContent {
+  const value = (raw ?? {}) as Partial<Record<keyof WorkApproachContent, unknown>>;
+  const defaults = DEFAULT_WORK_APPROACH;
+  const normalizeMode = (mode: unknown, fallback: WorkApproachModeContent): WorkApproachModeContent => {
+    const fields = (mode ?? {}) as Partial<Record<keyof WorkApproachModeContent, unknown>>;
+    const empty = { id: "", en: "" };
+    const steps = Array.isArray(fields.steps)
+      ? fields.steps.flatMap((step, index) => {
+        if (!step || typeof step !== "object" || Array.isArray(step)) return [];
+        const id = typeof step.id === "string" ? step.id.trim() : "";
+        return [{
+          id: id || `step-${index + 1}`,
+          title: pickBilingual(step.title, empty),
+          description: pickBilingual(step.description, empty),
+        }];
+      })
+      : fallback.steps;
+    return {
+      title: pickBilingual(fields.title, fallback.title),
+      description: pickBilingual(fields.description, fallback.description),
+      photoUrl: workImageUrl(pickString(fields.photoUrl, fallback.photoUrl).trim()),
+      photoAlt: pickBilingual(fields.photoAlt, fallback.photoAlt),
+      steps,
+    };
+  };
+  return {
+    label: pickBilingual(value.label, defaults.label),
+    projects: pickBilingual(value.projects, defaults.projects),
+    analyst: normalizeMode(value.analyst, defaults.analyst),
+    creator: normalizeMode(value.creator, defaults.creator),
+  };
+}
+
 /** Deep-merges a (possibly partial / legacy) landing_content payload with defaults. */
 export function normalizeLandingContent(raw: unknown): LandingContent {
   const d = DEFAULT_LANDING_CONTENT;
@@ -677,6 +713,7 @@ export function normalizeLandingContent(raw: unknown): LandingContent {
     hero?: any;
     showcase?: any;
     work_desk?: unknown;
+    work_approach?: unknown;
     work_id_card_image_url?: unknown;
     work_id_card_holder_url?: unknown;
     education_desk?: unknown;
@@ -830,6 +867,7 @@ export function normalizeLandingContent(raw: unknown): LandingContent {
       cv_label: pickBilingual(s.cv_label, d.showcase.cv_label),
     },
     work_desk: normalizeWorkDeskContent(src.work_desk),
+    work_approach: normalizeWorkApproach(src.work_approach),
     work_id_card_image_url: pickString(src.work_id_card_image_url, ""),
     work_id_card_holder_url: pickString(src.work_id_card_holder_url, ""),
     education_desk,

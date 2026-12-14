@@ -1,4 +1,4 @@
-import React, { ReactNode, useState, useEffect, useRef } from "react";
+import React, { ReactNode, useState, useEffect, useId, useLayoutEffect, useRef } from "react";
 import { User } from "@supabase/supabase-js";
 import { motion, AnimatePresence } from "motion/react";
 import {
@@ -19,6 +19,9 @@ import {
   Sliders,
   Server,
   GraduationCap,
+  ListChecks,
+  ChartNoAxesCombined,
+  PenTool,
   PanelLeftClose,
   PanelLeftOpen,
   ChevronDown,
@@ -33,6 +36,8 @@ import { cn } from "@/src/lib/utils";
 import { CMS_DATABASE_PING_EVENT, measureDatabaseLatency } from "@/src/lib/api/cmsMaintenance";
 import { Tooltip } from "@/src/components/ui/Tooltip";
 import * as Dialog from "@radix-ui/react-dialog";
+import { portfolioModeLabels, type PortfolioMode } from "@/src/types/portfolioMode";
+import "./admin-theme.css";
 
 interface MenuEntry {
   key: string;
@@ -60,8 +65,9 @@ const MENU_GROUPS: { id: string; entries: MenuEntry[] }[] = [
         { key: "experience-work", label: "Work Experience", icon: Building2 },
         { key: "experience-org", label: "Organizational Experience", icon: Users },
       ] },
+      { key: "work-approach", label: "Cara Saya Bekerja", icon: ListChecks },
       { key: "skills", label: "Skill", icon: Zap },
-      { key: "projects", label: "Project", icon: Folder },
+      { key: "projects", label: "Proyek Saya", icon: Folder },
       { key: "certifications", label: "Certificate", icon: Award },
       { key: "about", label: "About Photos", icon: Image },
     ],
@@ -96,7 +102,56 @@ function AccountMenu({ email, onLogout }: { email?: string; onLogout: () => void
   );
 }
 
-interface AdminLayoutProps {
+interface PortfolioModeSwitcherProps {
+  portfolioMode: PortfolioMode;
+  onPortfolioModeChange: (mode: PortfolioMode) => void;
+}
+
+const portfolioModeOptions = [
+  { value: "analyst", shortLabel: "FAT", icon: ChartNoAxesCombined },
+  { value: "creator", shortLabel: "Seni", icon: PenTool },
+] as const;
+
+function PortfolioModeSwitcher({ portfolioMode, onPortfolioModeChange }: PortfolioModeSwitcherProps) {
+  const groupId = useId();
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Mode konten portofolio"
+      className="relative isolate grid h-9 w-24 shrink-0 grid-cols-2 gap-x-[var(--mode-gap)] rounded-xl border border-border bg-background/75 p-[3px] [--mode-gap:0.25rem] md:mr-1 md:w-[12.25rem] md:[--mode-gap:0.375rem]"
+    >
+      <div aria-hidden="true" className="pointer-events-none absolute inset-[3px] grid grid-cols-2 gap-x-[var(--mode-gap)]">
+        <span
+          className={cn(
+            "relative rounded-lg bg-primary/12 text-primary ring-1 ring-primary/35 ring-inset motion-safe:transition-[translate,background-color,box-shadow] motion-safe:duration-220 motion-safe:ease-out",
+            "after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-t-full after:bg-current after:content-['']",
+            portfolioMode === "creator" && "translate-x-[calc(100%_+_var(--mode-gap))]",
+          )}
+        />
+      </div>
+      {portfolioModeOptions.map(({ value, shortLabel, icon: Icon }) => (
+        <label key={value} className="relative grid min-w-0 cursor-pointer">
+          <input
+            className="peer sr-only"
+            type="radio"
+            name={groupId}
+            value={value}
+            aria-label={portfolioModeLabels[value]}
+            checked={portfolioMode === value}
+            onChange={() => onPortfolioModeChange(value)}
+          />
+          <span className="flex items-center justify-center gap-1.5 rounded-lg px-1 text-[11px] font-semibold whitespace-nowrap text-muted-foreground hover:text-foreground peer-checked:text-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-ring md:text-xs">
+            <Icon aria-hidden="true" className={cn("hidden size-3.5 shrink-0 md:block", portfolioMode === value && "text-primary")} />
+            <span className="md:hidden">{shortLabel}</span>
+            <span className="hidden md:inline">{portfolioModeLabels[value]}</span>
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+interface AdminLayoutProps extends PortfolioModeSwitcherProps {
   user: User;
   onLogout: () => void;
   activeMenu: string;
@@ -109,6 +164,8 @@ export default function AdminLayout({
   onLogout,
   activeMenu,
   setActiveMenu,
+  portfolioMode,
+  onPortfolioModeChange,
   children,
 }: AdminLayoutProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -126,6 +183,13 @@ export default function AdminLayout({
   const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
   const desktopToggleRef = useRef<HTMLButtonElement>(null);
   const railOnly = isCollapsed && !isMobileOpen;
+
+  // Admin menus and dialogs can be portaled to the document body.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.cmsMode = portfolioMode;
+    return () => { delete root.dataset.cmsMode; };
+  }, [portfolioMode]);
 
   const toggleTheme = () => {
     const next = !isDark;
@@ -205,6 +269,7 @@ export default function AdminLayout({
   const currentMenu = (parentMenu?.children ?? topLevelMenus).find(({ key }) => key === menuKey);
   const breadcrumbParent = isProjectDetail ? currentMenu : parentMenu;
   const currentPageLabel = isProjectDetail ? "Project Detail" : currentMenu?.pageLabel ?? currentMenu?.label ?? "Overview";
+  const previewHref = portfolioMode === "creator" ? "/?mode=seni" : "/";
 
   const menuButton = (item: MenuEntry, nested = false) => {
     const selected = item.key === menuKey;
@@ -289,7 +354,7 @@ export default function AdminLayout({
             <div
               aria-label={`${dbTooltipLabel} (${dbLatencyText})`}
               className={cn(
-                "h-8 px-2 rounded-xl border inline-flex items-center gap-1.5 text-[11px] font-semibold tabular-nums",
+                "h-8 rounded-xl border inline-flex items-center gap-1.5 px-1.5 text-[11px] font-semibold tabular-nums min-[420px]:px-2",
                 databaseReady
                   ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
                   : "border-amber-500/30 bg-amber-500/10 text-amber-400",
@@ -301,7 +366,7 @@ export default function AdminLayout({
                   databaseReady ? "bg-emerald-500" : dbLatency === null ? "bg-rose-500" : "bg-amber-500 animate-pulse",
                 )}
               />
-              <span>{dbLatencyText}</span>
+              <span className="hidden min-[420px]:inline">{dbLatencyText}</span>
             </div>
           </Tooltip>
           <button
@@ -312,8 +377,9 @@ export default function AdminLayout({
           >
             {isDark ? <Sun size={14} /> : <Moon size={14} />}
           </button>
+          <PortfolioModeSwitcher portfolioMode={portfolioMode} onPortfolioModeChange={onPortfolioModeChange} />
           <a
-            href="/"
+            href={previewHref}
             target="_blank"
             rel="noreferrer"
             className="size-8 rounded-xl bg-primary/10 border border-primary/25 text-primary flex items-center justify-center"
@@ -471,9 +537,10 @@ export default function AdminLayout({
               </div>
             </Tooltip>
 
+            <PortfolioModeSwitcher portfolioMode={portfolioMode} onPortfolioModeChange={onPortfolioModeChange} />
             <Tooltip label="Live Preview" side="bottom">
               <a
-                href="/"
+                href={previewHref}
                 target="_blank"
                 rel="noreferrer"
                 aria-label="Live Preview"

@@ -102,7 +102,7 @@ export default function MessageDetail({
         <div className="mt-8 flex flex-wrap gap-4 relative z-10">
           <button
             onClick={onReply} // Memicu modal yang ada di index.tsx
-            className="flex items-center gap-2.5 px-8 py-4 bg-blue-600 hover:bg-blue-500 text-white rounded-2xl font-black text-xs uppercase tracking-[0.15em] transition-all shadow-[0_0_20px_rgba(37,99,235,0.4)] hover:shadow-[0_0_30px_rgba(37,99,235,0.6)]"
+            className="flex items-center gap-2.5 px-8 py-4 bg-blue-600 hover:bg-blue-500 text-white rounded-2xl font-black text-xs uppercase tracking-[0.15em] transition-all shadow-[0_0_20px] shadow-blue-600/40 hover:shadow-[0_0_30px] hover:shadow-blue-600/60"
           >
             <Send size={16} /> Reply Message
           </button>

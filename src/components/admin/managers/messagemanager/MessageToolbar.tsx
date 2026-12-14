@@ -3,15 +3,16 @@ import {
   Trash2,
   MailOpen,
   Mail,
-  ChevronLeft,
+  RefreshCw,
 } from "lucide-react";
 import { AdminListFilter, AdminListSearch } from "../../AdminListControls";
 import { AdminCheckbox } from "../../AdminSharedUI";
 import { Tooltip } from "@/src/components/ui/Tooltip";
+import { Button } from "@/src/components/ui/button";
 
 interface MessageToolbarProps {
   allCurrentSelected: boolean;
-  handleSelectAll: (e: any) => void;
+  handleSelectAll: (checked: boolean) => void;
   selectedIds: string[];
   handleDeleteSelected: () => void;
   selectedHasUnread: boolean;
@@ -20,11 +21,8 @@ interface MessageToolbarProps {
   setSearchQuery: (val: string) => void;
   filterStatus: "all" | "unread" | "read";
   setFilterStatus: (val: "all" | "unread" | "read") => void;
-  totalFiltered: number;
-  currentPage: number;
-  setCurrentPage: (val: number | ((p: number) => number)) => void;
-  totalPages: number;
-  MESSAGES_PER_PAGE: number;
+  onRefresh: () => void;
+  isLoading: boolean;
 }
 
 export default function MessageToolbar({
@@ -38,16 +36,13 @@ export default function MessageToolbar({
   setSearchQuery,
   filterStatus,
   setFilterStatus,
-  totalFiltered,
-  currentPage,
-  setCurrentPage,
-  totalPages,
-  MESSAGES_PER_PAGE,
+  onRefresh,
+  isLoading,
 }: MessageToolbarProps) {
   return (
-    <div className="relative z-30 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between border-b border-border/70 bg-muted/20 px-5 py-3.5 rounded-t-2xl">
+    <div role="group" aria-label="Toolbar pesan" className="relative z-30 flex flex-col gap-3 rounded-t-2xl border-b border-border/70 bg-muted/20 px-3 py-3.5 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
       {/* Left: Checkbox + bulk actions */}
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-3">
         <AdminCheckbox
           checked={allCurrentSelected}
           onChange={handleSelectAll}
@@ -92,9 +87,8 @@ export default function MessageToolbar({
         </AnimatePresence>
       </div>
 
-      {/* Right: Search + Filter + Compact Range/Arrows */}
-      <div className="flex items-center gap-2 flex-wrap justify-end">
-        <AdminListSearch label="Search messages" placeholder="Search messages…" value={searchQuery} onChange={setSearchQuery} className="sm:min-w-40" />
+      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
+        <AdminListSearch label="Search messages" placeholder="Search messages…" value={searchQuery} onChange={setSearchQuery} className="sm:min-w-40 lg:w-64" />
         <AdminListFilter
           label="Filter messages"
           heading="Status pesan"
@@ -107,50 +101,12 @@ export default function MessageToolbar({
           onChange={(next) => setFilterStatus(next === "read" || next === "unread" ? next : "all")}
         />
 
-        <span className="text-[11px] text-muted-foreground font-mono px-1.5 whitespace-nowrap hidden sm:inline-block tabular-nums">
-          {totalFiltered === 0
-            ? "0-0 of 0"
-            : `${(currentPage - 1) * MESSAGES_PER_PAGE + 1}-${Math.min(
-                currentPage * MESSAGES_PER_PAGE,
-                totalFiltered,
-              )} of ${totalFiltered}`}
-        </span>
-
-        {totalPages > 1 && (
-          <div className="flex items-center gap-1">
-            <Tooltip label="Previous" side="top">
-              <button
-                type="button"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                aria-label="Previous"
-                className="size-8 rounded-lg bg-background border border-border text-muted-foreground hover:text-foreground hover:bg-muted/60 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-all cursor-pointer"
-              >
-                <ChevronLeft size={15} />
-              </button>
-            </Tooltip>
-            <Tooltip label="Next" side="top">
-              <button
-                type="button"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-                aria-label="Next"
-                className="size-8 rounded-lg bg-background border border-border text-muted-foreground hover:text-foreground hover:bg-muted/60 disabled:opacity-35 disabled:cursor-not-allowed flex items-center justify-center transition-all cursor-pointer"
-              >
-                <svg
-                  width="15"
-                  height="15"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <path d="m9 18 6-6-6-6" />
-                </svg>
-              </button>
-            </Tooltip>
-          </div>
-        )}
+        <Tooltip label="Refresh Pesan" side="bottom">
+          <Button type="button" variant="outline" size="icon" className="shrink-0 bg-muted/35"
+            onClick={onRefresh} disabled={isLoading} aria-label="Refresh Pesan" aria-busy={isLoading}>
+            <RefreshCw aria-hidden="true" className={isLoading ? "motion-safe:animate-spin" : undefined} />
+          </Button>
+        </Tooltip>
       </div>
     </div>
   );

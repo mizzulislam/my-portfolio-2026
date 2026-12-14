@@ -1,0 +1,48 @@
+:root[data-cms-mode="creator"] {
+  accent-color: var(--primary);
+  --primary: #7c3aed;
+  --ring: #8b5cf6;
+  --accent: #ede9fe;
+  --accent-foreground: #6d28d9;
+  --secondary: #ede9fe;
+  --secondary-foreground: #6d28d9;
+  --status-info-bg: #ede9fe;
+  --status-info-fg: #6d28d9;
+  --status-info-border: #c4b5fd;
+  --chart-1: #7c3aed;
+  --chart-4: #9333ea;
+
+  /* The editor also uses these palette utilities directly. */
+  --color-blue-50: #f5f3ff;
+  --color-blue-200: #ddd6fe;
+  --color-blue-300: #c4b5fd;
+  --color-blue-400: #a78bfa;
+  --color-blue-500: #8b5cf6;
+  --color-blue-600: #7c3aed;
+  --color-blue-700: #6d28d9;
+  --color-blue-800: #5b21b6;
+  --color-indigo-400: #c084fc;
+  --color-indigo-500: #a855f7;
+
+  --case-study-accent: var(--color-blue-500);
+  --case-study-accent-strong: var(--color-blue-600);
+}
+
+:root.dark[data-cms-mode="creator"] {
+  --primary: #a78bfa;
+  --primary-foreground: #211335;
+  --ring: #a78bfa;
+  --accent: #2e1d50;
+  --accent-foreground: #c4b5fd;
+  --secondary: #291b43;
+  --secondary-foreground: #ddd6fe;
+  --status-info-bg: rgb(167 139 250 / 0.15);
+  --status-info-fg: #c4b5fd;
+  --status-info-border: rgb(167 139 250 / 0.35);
+  --chart-1: #a78bfa;
+  --chart-4: #c084fc;
+}
+
+.cms-drag-glow {
+  box-shadow: 0 0 24px color-mix(in srgb, var(--ring) 20%, transparent);
+}

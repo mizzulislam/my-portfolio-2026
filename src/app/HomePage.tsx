@@ -16,16 +16,18 @@ import { ModeVideoShowcase } from '../components/sections/ModeVideoShowcase';
 import { EducationDeskShowcase } from '../components/sections/EducationDeskShowcase';
 import { WorkExperienceDeskShowcase } from '../components/sections/WorkExperienceDeskShowcase';
 import { WorkApproachSection } from '../components/sections/WorkApproachSection';
+import { PixelTransition } from '../components/ui/PixelTransition';
+import { ProjectsShowcaseSection } from '../components/sections/ProjectsShowcaseSection';
 import { IdentityShowcase } from '../components/sections/IdentityShowcase';
 import { HobbyMap } from '../components/ui/creative-ledger/HobbyMap';
-import { Projects } from '../components/sections/Projects';
+import { KineticMarquee } from '../components/ui/creative-ledger/KineticMarquee';
 import { Skills } from '../components/sections/Skills';
 import { Certifications } from '../components/sections/Certifications';
 import { Contact } from '../components/sections/Contact';
 
 const workSectionId = "experience-showcase";
 const educationSectionId = "education-showcase";
-const navEnKeys = ['mode-showcase', educationSectionId, workSectionId, 'projects', 'skills', 'certifications'];
+const navEnKeys = ['mode-showcase', educationSectionId, workSectionId, 'my-projects', 'skills', 'certifications'];
 
 interface HomePageProps {
   t: Translation;
@@ -200,19 +202,34 @@ export default function HomePage({
               </div>
             </motion.div>
           </div>
-          <WorkApproachSection isDark={isDark} lang={lang} mode={identityMode} />
-          <IdentityShowcase
-          isDark={isDark}
-          t={t}
-          lang={lang}
-          mode={identityMode}
-        />
+          <div className="relative">
+            <WorkApproachSection isDark={isDark} lang={lang} mode={identityMode} content={landing_content.work_approach} />
+            <PixelTransition isDark={isDark} />
+            <ProjectsShowcaseSection
+              isDark={isDark}
+              t={t}
+              lang={lang}
+            />
+          </div>
         {identityMode === "creator" && (
-          <section id="hobby-map" className="py-14 px-4 sm:px-6 max-w-7xl mx-auto">
-            <HobbyMap />
-          </section>
+          <>
+            <IdentityShowcase isDark={isDark} t={t} lang={lang} mode={identityMode} />
+            <section id="hobby-map" className="py-14 px-4 sm:px-6 max-w-7xl mx-auto">
+              <HobbyMap />
+            </section>
+          </>
         )}
-        <Projects isDark={isDark} t={t} lang={lang} />
+        <KineticMarquee
+          items={[
+            "Sharia Accounting",
+            "Tax Compliance",
+            "Financial Analysis",
+            "Visual Storytelling",
+            "Photography",
+            "Songwriting & Guitar",
+            "Graphic Design",
+          ]}
+        />
         <Skills
           lang={lang}
           isDark={isDark}

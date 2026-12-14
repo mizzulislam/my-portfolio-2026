@@ -2,6 +2,8 @@ export interface Project {
   id?: string;
   title: string;
   title_id: string;
+  short_title?: string;
+  short_title_id?: string;
   description: string;
   desc_id: string;
   category: string;
@@ -20,21 +22,10 @@ export interface Project {
 export interface ProjectItem {
   id: number | string;
   title: string;
+  shortTitle?: string;
   category: string;
   desc: string;
   details: string[];
   image: string;
   link: string;
-}
-
-export interface ProjectFoldersProps {
-  projects: ProjectItem[];
-  isDark: boolean;
-  labels: {
-    projectCriticalOutputs: string;
-    criticalOutputs: string;
-    viewProjectBtn: string;
-    launchArchive: string;
-    caseStudyBtn?: string;
-  };
 }

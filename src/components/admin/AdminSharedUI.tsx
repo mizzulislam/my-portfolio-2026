@@ -318,6 +318,7 @@ export function ImageUpload({
   resetKey,
   portraitPreview = false,
   previewClassName,
+  className,
 }: {
   value: string;
   onChange: (url: string) => void;
@@ -325,6 +326,7 @@ export function ImageUpload({
   resetKey?: number;
   portraitPreview?: boolean;
   previewClassName?: string;
+  className?: string;
   light?: boolean;
 }) {
   const [uploading, setUploading] = useState(false);
@@ -373,7 +375,7 @@ export function ImageUpload({
   };
 
   return (
-    <div className="relative mb-3">
+    <div className={cn("relative mb-3", className)}>
       <input
         ref={inputRef}
         type="file"

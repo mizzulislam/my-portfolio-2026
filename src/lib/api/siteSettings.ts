@@ -57,7 +57,7 @@ export const siteSettingsApi = {
     return siteSettingsApi.getCached();
   },
 
-  update: async (settings: Partial<SiteSettings>): Promise<SiteSettings> => {
+  update: async (settings: Partial<SiteSettings>, auditDetails?: string): Promise<SiteSettings> => {
     const updated: SiteSettings = {
       ...normalizeSiteSettings({ ...DEFAULT_SITE_SETTINGS, ...settings }),
       updated_at: new Date().toISOString(),
@@ -100,9 +100,9 @@ export const siteSettingsApi = {
     }
 
     auditLogger.log(
-      "Update Site & Hero Settings",
+      auditDetails ? "Update Site Settings" : "Update Site & Hero Settings",
       "settings",
-      `Konfigurasi profil situs, Hero, dan Section 2 diperbarui (${saved.full_name}).`
+      auditDetails ?? `Konfigurasi profil situs, Hero, dan Section 2 diperbarui (${saved.full_name}).`
     );
 
     return saved;

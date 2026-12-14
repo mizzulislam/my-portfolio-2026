@@ -1,6 +1,5 @@
-import React, { useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
-import { RefreshCw, ChevronLeft, Mail, ChevronDown, Check } from "lucide-react";
+import { useState } from "react";
+import { ChevronLeft, ChevronRight, Mail } from "lucide-react";
 import { useMessages } from "../../../../hooks/useMessages";
 import MessageToolbar from "./MessageToolbar";
 import MessageDetail from "./MessageDetail";
@@ -10,12 +9,13 @@ import { messagesApi } from "@/src/lib/api/messages";
 import {
   AdminConfirmModal,
   AdminEmptyState,
-  AdminCheckbox,
   AdminPageHeader,
 } from "../../AdminSharedUI";
-import { Tooltip } from "@/src/components/ui/Tooltip";
+import { Checkbox } from "@/src/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/src/components/ui/select";
 import { Button } from "@/src/components/ui/button";
 import { Card, CardFooter } from "@/src/components/ui/card";
+import { Tooltip } from "@/src/components/ui/Tooltip";
 
 export default function MessageManager() {
   const {
@@ -46,7 +46,6 @@ export default function MessageManager() {
     setMessagesPerPage,
   } = useMessages();
   const [isReplyModalOpen, setIsReplyModalOpen] = useState(false);
-  const [isPageSizeOpen, setIsPageSizeOpen] = useState(false);
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
     title: string;
@@ -100,20 +99,6 @@ export default function MessageManager() {
           <AdminPageHeader
             title="Inquiries & Messages"
             subtitle="Pesan masuk dari formulir kontak web portofolio, tawaran kolaborasi, dan pertanyaan klien."
-            actions={
-              <Tooltip label="Refresh Pesan" side="bottom">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  onClick={fetchMessages}
-                  disabled={isLoading}
-                  aria-label="Refresh Pesan"
-                >
-                  <RefreshCw className={isLoading ? "animate-spin" : ""} />
-                </Button>
-              </Tooltip>
-            }
           />
 
           {/* Unified Card: Toolbar + Message List + Pagination Footer */}
@@ -129,11 +114,8 @@ export default function MessageManager() {
               setSearchQuery={setSearchQuery}
               filterStatus={filterStatus}
               setFilterStatus={setFilterStatus}
-              totalFiltered={filteredMessages.length}
-              currentPage={currentPage}
-              setCurrentPage={setCurrentPage}
-              totalPages={totalPages}
-              MESSAGES_PER_PAGE={MESSAGES_PER_PAGE}
+              onRefresh={fetchMessages}
+              isLoading={isLoading}
             />
 
             {/* Message List */}
@@ -152,30 +134,26 @@ export default function MessageManager() {
                 </div>
               ) : (
                 paginatedMessages.map((msg) => (
-                  <motion.div
+                  <div
                     key={msg.id}
                     onClick={() => handleOpenMessage(msg)}
-                    className={`group relative flex items-center gap-4 px-5 py-3.5 transition-colors cursor-pointer ${
+                    className={`group relative flex items-center gap-3 px-3 py-3.5 transition-colors cursor-pointer sm:gap-4 sm:px-5 ${
                       msg.is_read
                         ? "hover:bg-muted/40"
                         : "bg-primary/[0.04] hover:bg-primary/[0.08]"
                     }`}
                   >
+                    <Checkbox
+                      checked={selectedIds.includes(msg.id)}
+                      onClick={(event) => event.stopPropagation()}
+                      onCheckedChange={() => toggleSelect(msg.id)}
+                      aria-label={`Pilih pesan dari ${msg.name}`}
+                      className={selectedIds.includes(msg.id)
+                        ? undefined
+                        : "transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-visible:opacity-100"}
+                    />
                     <div
-                      onClick={(e) => toggleSelect(msg.id!, e)}
-                      className={`shrink-0 transition-opacity duration-200 ${
-                        selectedIds.includes(msg.id!)
-                          ? "opacity-100"
-                          : "opacity-0 group-hover:opacity-100"
-                      }`}
-                    >
-                      <AdminCheckbox
-                        checked={selectedIds.includes(msg.id!)}
-                        onChange={() => {}}
-                      />
-                    </div>
-                    <div
-                      className={`w-28 md:w-48 shrink-0 truncate text-sm ${
+                      className={`w-20 sm:w-28 md:w-48 shrink-0 truncate text-sm ${
                         !msg.is_read
                           ? "font-bold text-foreground"
                           : "font-medium text-muted-foreground"
@@ -196,154 +174,80 @@ export default function MessageManager() {
                     <div className="flex-1 min-w-0 overflow-hidden text-sm whitespace-nowrap text-ellipsis text-muted-foreground sm:hidden">
                       <span>{msg.message}</span>
                     </div>
-                    <div className="w-16 shrink-0 text-right text-[11px] font-mono text-muted-foreground uppercase tracking-tighter tabular-nums">
+                    <div className="w-12 shrink-0 text-right sm:w-16 text-[11px] font-mono text-muted-foreground uppercase tracking-tighter tabular-nums">
                       {formatGmailDate(msg.created_at)}
                     </div>
-                  </motion.div>
+                  </div>
                 ))
               )}
             </div>
 
-            {/* Footer: Pagination + Rows per page */}
             {filteredMessages.length > 0 && (
-              <CardFooter className="border-t border-border/70 px-5 py-3.5 bg-muted/15 flex flex-wrap items-center justify-between gap-3 rounded-b-2xl">
-                <div className="text-[11px] text-muted-foreground tabular-nums">
-                  Menampilkan{" "}
-                  <span className="font-semibold text-foreground">
-                    {(currentPage - 1) * MESSAGES_PER_PAGE + 1}–
-                    {Math.min(currentPage * MESSAGES_PER_PAGE, filteredMessages.length)}
-                  </span>{" "}
-                  dari{" "}
-                  <span className="font-semibold text-foreground">
-                    {filteredMessages.length}
-                  </span>{" "}
-                  pesan
-                </div>
+              <CardFooter className="flex-wrap justify-between gap-x-4 gap-y-2 rounded-b-2xl border-t border-border/70 bg-muted/20 px-3 py-3.5 sm:px-6">
+                <p aria-live="polite" className="text-sm whitespace-nowrap text-muted-foreground tabular-nums">
+                  {(currentPage - 1) * MESSAGES_PER_PAGE + 1}–{Math.min(currentPage * MESSAGES_PER_PAGE, filteredMessages.length)} dari {filteredMessages.length}
+                </p>
 
-                <div className="flex flex-wrap items-center gap-3 ml-auto">
+                <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
                   {totalPages > 1 && (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setCurrentPage(1)}
-                        disabled={currentPage === 1}
-                        className="h-8 px-2.5 rounded-lg bg-background border border-border text-muted-foreground hover:text-foreground hover:bg-muted/60 disabled:opacity-35 disabled:cursor-not-allowed text-[10px] font-bold uppercase tracking-wider transition-all hidden sm:inline-flex items-center cursor-pointer"
-                      >
-                        First
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                        disabled={currentPage === 1}
-                        className="size-8 rounded-lg bg-background border border-border text-muted-foreground hover:text-foreground hover:bg-muted/60 disabled:opacity-35 disabled:cursor-not-allowed inline-flex items-center justify-center transition-all cursor-pointer"
-                      >
-                        <ChevronLeft size={14} />
-                      </button>
-
-                      <div className="flex items-center gap-1">
-                        {getPageNumbers(currentPage, totalPages).map((p, i) =>
-                          p === "..." ? (
-                            <span
-                              key={`dot-${i}`}
-                              className="px-1.5 text-muted-foreground text-xs"
-                            >
-                              …
-                            </span>
-                          ) : (
-                            <button
-                              key={p}
-                              type="button"
-                              onClick={() => setCurrentPage(p as number)}
-                              className={`size-8 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                                currentPage === p
-                                  ? "bg-primary text-primary-foreground shadow-sm"
-                                  : "bg-background border border-border text-muted-foreground hover:text-foreground hover:bg-muted/60"
-                              }`}
-                            >
-                              {p}
-                            </button>
-                          ),
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCurrentPage((p) => Math.min(totalPages, p + 1))
-                        }
-                        disabled={currentPage === totalPages}
-                        className="size-8 rounded-lg bg-background border border-border text-muted-foreground hover:text-foreground hover:bg-muted/60 disabled:opacity-35 disabled:cursor-not-allowed inline-flex items-center justify-center transition-all cursor-pointer"
-                      >
-                        <svg
-                          width="14"
-                          height="14"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
+                    <nav aria-label="Navigasi halaman pesan" className="flex max-w-full flex-wrap items-center justify-end gap-1">
+                      <Tooltip label="Halaman sebelumnya" side="top">
+                        <Button
+                          type="button"
+                          size="table-action"
+                          variant="ghost"
+                          aria-label="Halaman sebelumnya"
+                          onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                          disabled={currentPage === 1}
+                          className="text-muted-foreground hover:text-foreground"
                         >
-                          <path d="m9 18 6-6-6-6" />
-                        </svg>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setCurrentPage(totalPages)}
-                        disabled={currentPage === totalPages}
-                        className="h-8 px-2.5 rounded-lg bg-background border border-border text-muted-foreground hover:text-foreground hover:bg-muted/60 disabled:opacity-35 disabled:cursor-not-allowed text-[10px] font-bold uppercase tracking-wider transition-all hidden sm:inline-flex items-center cursor-pointer"
-                      >
-                        Last
-                      </button>
-                    </div>
+                          <ChevronLeft aria-hidden="true" />
+                        </Button>
+                      </Tooltip>
+                      {getPageNumbers(currentPage, totalPages).map((page, index) =>
+                        page === "..." ? (
+                          <span key={`ellipsis-${index}`} aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center text-xs text-muted-foreground">…</span>
+                        ) : (
+                          <Button
+                            key={page}
+                            type="button"
+                            size="table-action"
+                            variant="ghost"
+                            aria-label={`Halaman ${page}`}
+                            aria-current={currentPage === page ? "page" : undefined}
+                            onClick={() => setCurrentPage(page)}
+                            className="rounded-xl text-muted-foreground tabular-nums hover:text-foreground aria-[current=page]:bg-primary/15 aria-[current=page]:text-primary"
+                          >
+                            {page}
+                          </Button>
+                        ),
+                      )}
+                      <Tooltip label="Halaman berikutnya" side="top">
+                        <Button
+                          type="button"
+                          size="table-action"
+                          variant="ghost"
+                          aria-label="Halaman berikutnya"
+                          onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
+                          disabled={currentPage === totalPages}
+                          className="text-muted-foreground hover:text-foreground"
+                        >
+                          <ChevronRight aria-hidden="true" />
+                        </Button>
+                      </Tooltip>
+                    </nav>
                   )}
 
-                  {/* Rows per page selector */}
-                  <div className="relative z-40">
-                    <Tooltip label="Jumlah baris per halaman" side="top">
-                      <button
-                        type="button"
-                        onClick={() => setIsPageSizeOpen((prev) => !prev)}
-                        className="h-8 px-3 rounded-lg bg-background border border-border text-foreground hover:bg-muted/60 text-[11px] font-semibold tabular-nums inline-flex items-center gap-1.5 transition-all cursor-pointer"
-                      >
-                        <span>{MESSAGES_PER_PAGE} baris</span>
-                        <ChevronDown
-                          size={12}
-                          className={`text-muted-foreground transition-transform ${
-                            isPageSizeOpen ? "rotate-180" : ""
-                          }`}
-                        />
-                      </button>
-                    </Tooltip>
-
-                    <AnimatePresence>
-                      {isPageSizeOpen && (
-                        <motion.div
-                          initial={{ opacity: 0, scale: 0.95, y: 6 }}
-                          animate={{ opacity: 1, scale: 1, y: 0 }}
-                          exit={{ opacity: 0, scale: 0.95, y: 6 }}
-                          className="absolute right-0 bottom-full mb-2 w-28 bg-popover border border-border rounded-xl shadow-xl overflow-hidden py-1 z-50"
-                        >
-                          {([10, 20, 50, 100] as const).map((size) => (
-                            <button
-                              key={size}
-                              type="button"
-                              onClick={() => {
-                                setMessagesPerPage(size);
-                                setIsPageSizeOpen(false);
-                              }}
-                              className={`w-full px-3.5 py-2 text-left text-xs flex items-center justify-between transition-all cursor-pointer ${
-                                MESSAGES_PER_PAGE === size
-                                  ? "text-primary bg-primary/10 font-bold"
-                                  : "text-foreground hover:bg-muted/60 font-medium"
-                              }`}
-                            >
-                              <span className="tabular-nums">{size} baris</span>
-                              {MESSAGES_PER_PAGE === size && <Check size={12} />}
-                            </button>
-                          ))}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
+                  <Select value={String(MESSAGES_PER_PAGE)} onValueChange={(value) => setMessagesPerPage(Number(value))}>
+                    <SelectTrigger aria-label="Jumlah baris per halaman" className="h-8 w-[76px] shrink-0 gap-1.5 bg-background/35 text-sm font-medium tabular-nums hover:bg-muted/60">
+                      <SelectValue>{MESSAGES_PER_PAGE}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent side="top" align="end">
+                      {[10, 20, 50, 100].map((size) => (
+                        <SelectItem key={size} value={String(size)}>{size} baris</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </CardFooter>
             )}
@@ -374,12 +278,12 @@ export default function MessageManager() {
   );
 }
 
-function getPageNumbers(currentPage: number, totalPages: number): (number | string)[] {
+function getPageNumbers(currentPage: number, totalPages: number): (number | "...")[] {
   const pages = Array.from({ length: totalPages }, (_, i) => i + 1);
   const filtered = pages.filter(
     (p) => p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1,
   );
-  const result: (number | string)[] = [];
+  const result: (number | "...")[] = [];
   filtered.forEach((p, i) => {
     if (i > 0 && p - filtered[i - 1] > 1) result.push("...");
     result.push(p);

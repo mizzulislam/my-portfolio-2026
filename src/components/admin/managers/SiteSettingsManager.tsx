@@ -52,8 +52,11 @@ import { AdminDraftActions, translateBilingual } from "../AdminDraftActions";
 import { Tooltip } from "@/src/components/ui/Tooltip";
 import { WorkDeskContentEditor, WorkDeskImageField } from "./WorkDeskContentEditor";
 import { workImageUrl } from "@/src/features/work-experience/workDeskContent";
-import { applySiteEditorScope, experienceCopyKeys, hasSiteEditorChanges, siteEditorModes, type SiteEditorMode } from "./siteEditorScope";
+import { applySiteEditorScope, experienceCopyKeys, getSiteEditorScope, hasSiteEditorChanges, siteEditorScopes, type SiteEditorMode, type SiteEditorScope } from "./siteEditorScope";
 import { WorkDeskPreview } from "./WorkDeskPreview";
+import { WorkApproachContentEditor } from "./WorkApproachContentEditor";
+import { portfolioModeLabels, type PortfolioMode } from "@/src/types/portfolioMode";
+import type { WorkApproachContent } from "@/src/types/workApproachContent";
 
 /* ---------------------------------------------------------------------------
  * Small building blocks
@@ -300,7 +303,7 @@ function ResumeFileUpload({
  * Manager
  * ------------------------------------------------------------------------- */
 
-export default function SiteSettingsManager({ mode }: { mode: SiteEditorMode }) {
+export default function SiteSettingsManager({ mode, portfolioMode }: { mode: SiteEditorMode; portfolioMode: PortfolioMode }) {
   const [form, setForm] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [savedSettings, setSavedSettings] = useState(DEFAULT_SITE_SETTINGS);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -317,10 +320,12 @@ export default function SiteSettingsManager({ mode }: { mode: SiteEditorMode }) 
     });
   }, []);
 
-  const scoped = applySiteEditorScope(savedSettings, form, mode);
-  const dirtyModes = siteEditorModes.filter((scope) => hasSiteEditorChanges(savedSettings, form, scope));
-  const isDirty = dirtyModes.length > 0;
-  const isScopeDirty = dirtyModes.includes(mode);
+  const activeScope = getSiteEditorScope(mode, portfolioMode);
+  const activeScopes: SiteEditorScope[] = mode === "work-approach" ? [activeScope, "work-approach-label"] : [activeScope];
+  const scoped = activeScopes.reduce((draft, scope) => applySiteEditorScope(draft, form, scope), savedSettings);
+  const dirtyScopes = siteEditorScopes.filter((scope) => hasSiteEditorChanges(savedSettings, form, scope));
+  const isDirty = dirtyScopes.length > 0;
+  const isScopeDirty = activeScopes.some((scope) => dirtyScopes.includes(scope));
   useEffect(() => {
     if (!isDirty) return;
     const confirmExit = (event: BeforeUnloadEvent) => {
@@ -335,13 +340,13 @@ export default function SiteSettingsManager({ mode }: { mode: SiteEditorMode }) 
     if (isLoading || isSubmitting) return;
     const sync = (event: Event) => {
       const settings = (event as CustomEvent<SiteSettings>).detail;
-      if (!settings || dirtyModes.some((scope) => hasSiteEditorChanges(savedSettings, settings, scope))) return;
-      setForm((draft) => dirtyModes.reduce((updated, scope) => applySiteEditorScope(updated, draft, scope), settings));
+      if (!settings || dirtyScopes.some((scope) => hasSiteEditorChanges(savedSettings, settings, scope))) return;
+      setForm((draft) => dirtyScopes.reduce((updated, scope) => applySiteEditorScope(updated, draft, scope), settings));
       setSavedSettings(settings);
     };
     window.addEventListener(SITE_SETTINGS_UPDATED_EVENT, sync);
     return () => window.removeEventListener(SITE_SETTINGS_UPDATED_EVENT, sync);
-  }, [dirtyModes, isLoading, isSubmitting, savedSettings]);
+  }, [dirtyScopes, isLoading, isSubmitting, savedSettings]);
 
   const hero = form.landing_content.hero;
   const showcase = form.landing_content.showcase;
@@ -426,25 +431,43 @@ export default function SiteSettingsManager({ mode }: { mode: SiteEditorMode }) 
   };
 
   const handleSave = async () => {
-    const { assets, notes, stickers } = scoped.landing_content.work_desk;
-    const workImages = [
-      ...Object.values(assets),
-      ...notes.map((note) => note.avatar),
-      ...stickers.map((sticker) => sticker.image),
-      scoped.landing_content.work_id_card_holder_url ?? "",
-      scoped.landing_content.work_id_card_image_url ?? "",
-    ];
-    if (workImages.some((url) => url.trim() && !workImageUrl(url))) {
-      toast.error("Periksa URL gambar di Pengalaman Kerja & Organisasi. Gunakan tautan HTTP(S) atau path /assets/.");
-      return;
+    if (mode === "work-approach") {
+      const { photoUrl, steps } = scoped.landing_content.work_approach[portfolioMode];
+      if (photoUrl.trim() && !workImageUrl(photoUrl.trim())) {
+        toast.error(`Gunakan tautan HTTP(S) atau path lokal untuk foto ${portfolioModeLabels[portfolioMode]}.`);
+        return;
+      }
+      const emptyStep = steps.findIndex(({ title, description }) =>
+        ![title.id, title.en, description.id, description.en].some((text) => text.trim()));
+      if (emptyStep >= 0) {
+        toast.error(`Isi atau hapus langkah ${emptyStep + 1} pada ${portfolioModeLabels[portfolioMode]}.`);
+        return;
+      }
+    } else {
+      const { assets, notes, stickers } = scoped.landing_content.work_desk;
+      const workImages = [
+        ...Object.values(assets),
+        ...notes.map((note) => note.avatar),
+        ...stickers.map((sticker) => sticker.image),
+        scoped.landing_content.work_id_card_holder_url ?? "",
+        scoped.landing_content.work_id_card_image_url ?? "",
+      ];
+      if (workImages.some((url) => url.trim() && !workImageUrl(url))) {
+        toast.error("Periksa URL gambar di Pengalaman Kerja & Organisasi. Gunakan tautan HTTP(S) atau path /assets/.");
+        return;
+      }
     }
     setIsSubmitting(true);
     try {
-      const saved = await siteSettingsApi.update(scoped);
+      const auditDetails = mode === "work-approach" ? `Konten Cara Saya Bekerja di ${portfolioModeLabels[portfolioMode]} diperbarui.` : undefined;
+      const saved = await siteSettingsApi.update(scoped, auditDetails);
       setSavedSettings(saved);
-      setForm((current) => siteEditorModes
-        .filter((scope) => scope !== mode || current !== form)
-        .reduce((merged, scope) => applySiteEditorScope(merged, current, scope), saved));
+      setForm((current) => siteEditorScopes.reduce((merged, scope) => {
+        const baseline = activeScopes.includes(scope) ? form : savedSettings;
+        return hasSiteEditorChanges(baseline, current, scope)
+          ? applySiteEditorScope(merged, current, scope)
+          : merged;
+      }, saved));
       toast.success("Pengaturan situs berhasil disimpan dan ditampilkan di portofolio.");
     } catch (err) {
       toast.error(
@@ -476,6 +499,7 @@ export default function SiteSettingsManager({ mode }: { mode: SiteEditorMode }) 
     hero: ["Hero", "Kelola sapaan, judul, dan gambar latar bagian pembuka."],
     "about-me": ["About Me", "Kelola kutipan dan video pada section Tentang Saya di beranda."],
     experience: ["Meja Kerja & Dialog", "Kelola slide sticky notes, stiker, dan isi ID Card."],
+    "work-approach": ["Cara Saya Bekerja", "Kelola teks, foto, dan langkah kerja pada Section 5 di halaman portofolio."],
     settings: ["Pengaturan Situs", "Kelola identitas, kontak, tooltip, navigasi, dan posisi aset."],
   };
   const [title, description] = titles[mode];
@@ -483,6 +507,12 @@ export default function SiteSettingsManager({ mode }: { mode: SiteEditorMode }) 
     ...current,
     landing_content: { ...current.landing_content, work_desk: update(current.landing_content.work_desk) },
   }));
+  const updateApproach = (update: (content: WorkApproachContent) => WorkApproachContent) => setForm((current) => ({
+    ...current,
+    landing_content: { ...current.landing_content, work_approach: update(current.landing_content.work_approach) },
+  }));
+  const updateActiveApproach: React.ComponentProps<typeof WorkApproachContentEditor>["onChange"] = (update) =>
+    updateApproach((current) => ({ ...current, [portfolioMode]: update(current[portfolioMode]) }));
   const updateCardImage = (key: "work_id_card_image_url" | "work_id_card_holder_url", url: string) => setForm((current) => ({
     ...current,
     landing_content: { ...current.landing_content, [key]: url },
@@ -513,11 +543,54 @@ export default function SiteSettingsManager({ mode }: { mode: SiteEditorMode }) 
     } : current);
   };
 
+  const approach = form.landing_content.work_approach;
+  const translateApproach = async (from: TranslateLang, to: TranslateLang) => {
+    const translate = (text: Bilingual) => translateBilingual(text, from, to);
+    const copy = approach[portfolioMode];
+    const [label, title, description, photoAlt, steps] = await Promise.all([
+      translate(approach.label),
+      translate(copy.title),
+      translate(copy.description),
+      translate(copy.photoAlt),
+      Promise.all(copy.steps.map(async (step) => {
+        const [title, description] = await Promise.all([translate(step.title), translate(step.description)]);
+        return { ...step, title, description };
+      })),
+    ]);
+    updateApproach((current) => ({
+      ...current,
+      label: current.label === approach.label ? label : current.label,
+      [portfolioMode]: current[portfolioMode] === copy ? { ...copy, title, description, photoAlt, steps } : current[portfolioMode],
+    }));
+  };
+  const sectionTitles = {
+    hero: "Section 1 — Hero",
+    "about-me": "Section 2 — Tentang Saya",
+    experience: "Konten Meja Kerja",
+    "work-approach": "Section 5 — Cara Saya Bekerja",
+  };
+  const translators = {
+    hero: (from: TranslateLang, to: TranslateLang) => handleTranslateSection("hero", from, to),
+    "about-me": (from: TranslateLang, to: TranslateLang) => handleTranslateSection("showcase", from, to),
+    experience: translateDesk,
+    "work-approach": translateApproach,
+  };
+
+  const unsavedApproachModes = (["analyst", "creator"] as const)
+    .filter((variant) => dirtyScopes.includes(getSiteEditorScope("work-approach", variant)))
+    .map((variant) => portfolioModeLabels[variant]);
+  const draftStatus = mode === "work-approach"
+    ? [
+      unsavedApproachModes.length > 0 && `Draf belum disimpan di ${unsavedApproachModes.join(" dan ")}`,
+      dirtyScopes.includes("work-approach-label") && "Label Section belum disimpan",
+    ].filter(Boolean).join(" · ")
+    : isScopeDirty && "Perubahan belum disimpan";
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title={title}
-        actions={isScopeDirty && <span role="status" className="text-sm font-medium text-muted-foreground">Perubahan belum disimpan</span>}
+        actions={draftStatus && <span role="status" className="text-sm font-medium text-muted-foreground">{draftStatus}</span>}
         description={description}
       />
 
@@ -526,11 +599,14 @@ export default function SiteSettingsManager({ mode }: { mode: SiteEditorMode }) 
         {mode !== "settings" && (
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-3 sm:px-6">
             <CardTitle className={mode === "hero" ? "text-base font-medium" : "text-base"}>
-              {mode === "hero" ? "Section 1 — Hero" : mode === "about-me" ? "Section 2 — Tentang Saya" : "Konten Meja Kerja"}
+              {sectionTitles[mode]}
             </CardTitle>
             <AdminDraftActions
-              onTranslate={mode === "experience" ? translateDesk : (from, to) => handleTranslateSection(mode === "hero" ? "hero" : "showcase", from, to)}
-              onReset={() => setForm((current) => applySiteEditorScope(current, mode === "experience" ? savedSettings : DEFAULT_SITE_SETTINGS, mode))}
+              onTranslate={translators[mode]}
+              onReset={() => setForm((current) => activeScopes.reduce(
+                (draft, scope) => applySiteEditorScope(draft, mode === "experience" ? savedSettings : DEFAULT_SITE_SETTINGS, scope),
+                current,
+              ))}
               disabled={isSubmitting}
             />
           </CardHeader>
@@ -706,6 +782,17 @@ export default function SiteSettingsManager({ mode }: { mode: SiteEditorMode }) 
             </div>
           )}
 
+          {mode === "work-approach" && (
+            <WorkApproachContentEditor
+              key={portfolioMode}
+              content={scoped.landing_content.work_approach}
+              language={previewLang}
+              mode={portfolioMode}
+              onLabelChange={(label) => updateApproach((current) => ({ ...current, label }))}
+              onChange={updateActiveApproach}
+            />
+          )}
+
           {mode === "settings" && <>
             <SectionCard icon={Sparkles} title="Label dan navigasi Landing">
               <div className="grid gap-5 lg:grid-cols-2">
@@ -715,6 +802,7 @@ export default function SiteSettingsManager({ mode }: { mode: SiteEditorMode }) 
                 <BilingualInput id="showcase-cta-label" label="Label tombol Tentang Saya" value={showcase.cta_label} onChange={(value) => setShowcase("cta_label", value)} />
                 <TextInput id="showcase-cta-href" label="Tujuan tombol Tentang Saya" value={showcase.cta_href} onChange={(value) => setShowcase("cta_href", value)} />
                 <BilingualInput id="showcase-cv-label" label="Tooltip tombol CV" value={showcase.cv_label} onChange={(value) => setShowcase("cv_label", value)} />
+                <BilingualInput id="work-approach-projects" label="Teks Tombol Lihat Proyek" value={approach.projects} onChange={(projects) => updateApproach((current) => ({ ...current, projects }))} hint="Berlaku untuk kedua mode. Kosongkan untuk menyembunyikan tombol pada bahasa ini." />
               </div>
             </SectionCard>
             <SectionCard icon={IdCard} title="Pengaturan Meja Kerja">
@@ -850,7 +938,7 @@ export default function SiteSettingsManager({ mode }: { mode: SiteEditorMode }) 
             disabled={isSubmitting || !isScopeDirty || translatingKey !== null}
           >
             <Save className="size-4" />
-            <span>{mode === "hero" ? "Simpan Perubahan" : "Simpan Pengaturan"}</span>
+            <span>{mode === "hero" || mode === "work-approach" ? "Simpan Perubahan" : "Simpan Pengaturan"}</span>
           </Button>
         </CardFooter>
       </Card>

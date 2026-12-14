@@ -11,6 +11,7 @@ export function BilingualInput({
   value,
   onChange,
   hint,
+  hideLabel = false,
   placeholder,
   required = false,
   multiline = false,
@@ -25,6 +26,7 @@ export function BilingualInput({
   value: Bilingual;
   onChange: (value: Bilingual) => void;
   hint?: string;
+  hideLabel?: boolean;
   placeholder?: Partial<Bilingual>;
   required?: boolean;
   multiline?: boolean;
@@ -41,7 +43,7 @@ export function BilingualInput({
 
   return (
     <Field className={className}>
-      <FieldLabel htmlFor={`${id}-${language ?? requiredLanguage}`} required={required && (!language || language === requiredLanguage)}>{label}</FieldLabel>
+      <FieldLabel className={hideLabel ? "sr-only" : undefined} htmlFor={`${id}-${language ?? requiredLanguage}`} required={required && (!language || language === requiredLanguage)}>{label}</FieldLabel>
       <div className={cn(language ? "min-w-0" : "grid grid-cols-1 gap-3 sm:grid-cols-2", fill && "lg:flex-1")}>
         {languages.map((lang) => (
           <div key={lang} className={cn("relative min-w-0", fill && "lg:h-full")}>

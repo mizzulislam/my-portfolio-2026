@@ -9,6 +9,8 @@ import AdminLayout from "./admin/AdminLayout";
 import { User as UserIcon } from "lucide-react";
 import { Button } from "./ui/button";
 import { Spinner } from "./ui/empty";
+import { isSiteEditorMode } from "./admin/managers/siteEditorScope";
+import type { PortfolioMode } from "@/src/types/portfolioMode";
 
 const CertificateManager = lazy(() => import("./admin/managers/CertificateManager"));
 const ExperienceManager = lazy(() => import("./admin/managers/ExperienceManager"));
@@ -21,6 +23,7 @@ const OverviewManager = lazy(() => import("./admin/managers/OverviewManager"));
 const SiteSettingsManager = lazy(() => import("./admin/managers/SiteSettingsManager"));
 const SystemManager = lazy(() => import("./admin/managers/SystemManager"));
 const EducationManager = lazy(() => import("./admin/managers/EducationManager"));
+const PORTFOLIO_MODE_KEY = "portfolio_cms_mode";
 
 const accessMessages = {
   anonymous: { title: "Login diperlukan", message: "Masuk dengan akun administrator untuk membuka CMS." },
@@ -36,6 +39,12 @@ export default function Admin() {
   const [access, setAccess] = useState<AccessState>({ status: "checking" });
   const [accessAttempt, setAccessAttempt] = useState(0);
   const [activeMenu, setActiveMenu] = useState("overview");
+  const [portfolioMode, setPortfolioMode] = useState<PortfolioMode>(() => {
+    try {
+      if (localStorage.getItem(PORTFOLIO_MODE_KEY) === "creator") return "creator";
+    } catch {}
+    return "analyst";
+  });
   const [hasVisitedSettings, setHasVisitedSettings] = useState(false);
   const { id: editDetailId } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -115,12 +124,13 @@ export default function Admin() {
   }
 
   const { user } = access;
-  const editorMode = !editDetailId && (
-    activeMenu === "hero" || activeMenu === "about-me" ||
-    activeMenu === "experience" || activeMenu === "settings"
-  ) ? activeMenu : null;
+  const handlePortfolioModeChange = (mode: PortfolioMode) => {
+    setPortfolioMode(mode);
+    try { localStorage.setItem(PORTFOLIO_MODE_KEY, mode); } catch {}
+  };
+  const editorMode = !editDetailId && isSiteEditorMode(activeMenu) ? activeMenu : null;
   const handleMenuChange = (menu: string) => {
-    if (menu === "settings" || menu === "hero" || menu === "about-me" || menu === "experience") {
+    if (isSiteEditorMode(menu)) {
       setHasVisitedSettings(true);
     }
     if (editDetailId) navigate("/admin");
@@ -135,11 +145,13 @@ export default function Admin() {
       onLogout={handleLogout}
       activeMenu={editDetailId ? "project-detail" : activeMenu}
       setActiveMenu={handleMenuChange}
+      portfolioMode={portfolioMode}
+      onPortfolioModeChange={handlePortfolioModeChange}
     >
       {hasVisitedSettings && (
         <div hidden={!editorMode} className="max-w-7xl mx-auto pb-20">
           <Suspense fallback={loadingPanel}>
-            <SiteSettingsManager mode={editorMode ?? "settings"} />
+            <SiteSettingsManager mode={editorMode ?? "settings"} portfolioMode={portfolioMode} />
           </Suspense>
         </div>
       )}
