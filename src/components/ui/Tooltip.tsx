@@ -34,6 +34,7 @@ const MOTION_OFFSET: Record<Side, { x: number; y: number }> = {
 };
 
 const VIEWPORT_PAD = 8;
+let closeActiveTooltip: (() => void) | null = null;
 
 /**
  * Minimal, elegant custom tooltip that replaces the native browser `title`.
@@ -54,6 +55,7 @@ export function Tooltip({
   const triggerRef = useRef<HTMLSpanElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<number | null>(null);
+  const hideRef = useRef<() => void>(() => {});
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number; ready: boolean }>({
     top: 0,
@@ -122,24 +124,29 @@ export function Tooltip({
     setPos({ top, left, ready: tipEl !== null });
   }, [side, offset]);
 
-  const show = () => {
-    if (!label) return;
-    if (timerRef.current) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => {
-      setOpen(true);
-    }, delay);
-  };
-
-  const hide = () => {
+  const hide = useCallback(() => {
     if (timerRef.current) window.clearTimeout(timerRef.current);
     setOpen(false);
     setPos((prev) => (prev.ready ? { ...prev, ready: false } : prev));
-  };
+    if (closeActiveTooltip === hideRef.current) closeActiveTooltip = null;
+  }, []);
 
-  useLayoutEffect(() => {
-    if (!open) return;
-    updatePosition();
-  }, [open, label, updatePosition]);
+  hideRef.current = hide;
+
+  const show = () => {
+    if (!label) return;
+    if (closeActiveTooltip && closeActiveTooltip !== hideRef.current) {
+      closeActiveTooltip();
+    }
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      if (closeActiveTooltip && closeActiveTooltip !== hideRef.current) {
+        closeActiveTooltip();
+      }
+      closeActiveTooltip = hideRef.current;
+      setOpen(true);
+    }, delay);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -152,9 +159,15 @@ export function Tooltip({
     };
   }, [open, updatePosition]);
 
+  useLayoutEffect(() => {
+    if (!open) return;
+    updatePosition();
+  }, [open, label, updatePosition]);
+
   useEffect(
     () => () => {
       if (timerRef.current) window.clearTimeout(timerRef.current);
+      if (closeActiveTooltip === hideRef.current) closeActiveTooltip = null;
     },
     [],
   );
@@ -172,9 +185,10 @@ export function Tooltip({
           if (event.pointerType === "mouse") show();
         } : undefined}
         onMouseLeave={hide}
-        onFocus={deskTrigger ? (event) => {
+        onPointerDown={hide}
+        onFocus={(event) => {
           if (event.target.matches(":focus-visible")) show();
-        } : show}
+        }}
         onBlur={hide}
         onClick={hide}
       >

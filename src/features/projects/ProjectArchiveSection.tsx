@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useLocation } from "react-router-dom";
+import { useLenis } from "lenis/react";
 import { ArrowDown, ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { useInView, useReducedMotion, useSpring } from "motion/react";
 import { MOTION_DURATIONS, MOTION_SPRINGS } from "../../lib/motion-tokens";
 import { ProjectDockTitle } from "./ProjectDockTitle";
 import { ArchiveFolder, type Paper } from "./ArchiveFolder";
 import { archiveArt } from "./archiveArt";
-import { isProjectVideo } from "./projectContent";
 import type { NormalizedProject } from "./usePortfolioProjects";
 import "./projectArchive.css";
 
@@ -14,37 +14,60 @@ type Props = {
   projects: NormalizedProject[];
   loading: boolean;
   isDark: boolean;
+  setIsDark?: (dark: boolean) => void;
   lang: "id" | "en";
+  setLang?: (lang: "id" | "en") => void;
+  isMusicPlaying?: boolean;
+  toggleMusic?: () => void;
+  contactLabel?: string;
 };
 
 const pageSize = 8;
 const number = (index: number) => String(index + 1).padStart(2, "0");
-const folderColors = ["wine", "orange", "teal", "red", "grape", "blue", "rose", "cobalt"];
-const folderColor = (i: number, count: number) => {
-  if (i === count - 1) return "cobalt";
-  return i === count - 2 && count === 7 ? "rose" : folderColors[i % pageSize];
+const folderColors = ["wine", "orange", "teal", "ink", "grape", "red", "cobalt", "rose"];
+const folderColor = (i: number) => folderColors[i % pageSize];
+
+// Pack real projects into staggered desktop rows ([1, 3, 1, 2]) so middle/right tabs hold real projects.
+const desktopRowPattern = [1, 3, 1, 2];
+
+type ArchiveRowItem = {
+  project: NormalizedProject;
+  index: number;
 };
 
-// Stagger the protruding tabs like a physical file index. All actions also live inside each folder.
-const tabLayouts = ["single", "pair", "single", "notes", "pair", "single", "visit", "notes"];
-function destinationLabel(href: string, id: boolean) {
-  if (href.includes("github.com/")) return "GitHub";
-  if (href.includes("/spreadsheets/")) return id ? "Lembar kerja" : "Spreadsheet";
-  if (href.includes("docs.google.com/")) return id ? "Dokumen" : "Document";
-  if (href.includes("drive.google.com/")) return "Google Drive";
-  return id ? "Kunjungi" : "Visit";
+function groupArchiveRows(rows: NormalizedProject[], start: number, mobile: boolean): ArchiveRowItem[][] {
+  const items: ArchiveRowItem[] = rows.map((project, offset) => ({ project, index: start + offset }));
+  if (mobile) return items.map((item) => [item]);
+
+  const groups: ArchiveRowItem[][] = [];
+  let cursor = 0;
+  let patternIndex = 0;
+  while (cursor < items.length) {
+    const size = desktopRowPattern[patternIndex % desktopRowPattern.length];
+    groups.push(items.slice(cursor, cursor + size));
+    cursor += size;
+    patternIndex += 1;
+  }
+  return groups;
 }
 
 function TabShape() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 320 44" preserveAspectRatio="none">
-      <path fill="currentColor" d="M0 44C23 44 18 0 48 0H272C302 0 297 44 320 44Z" />
-    </svg>
-  );
+  return <span className="archive-tab-bg" aria-hidden="true" />;
 }
 
-export function ProjectArchiveSection({ projects, loading, isDark, lang }: Props) {
+export function ProjectArchiveSection({
+  projects,
+  loading,
+  isDark,
+  setIsDark,
+  lang,
+  setLang,
+  isMusicPlaying = false,
+  toggleMusic,
+  contactLabel,
+}: Props) {
   const id = lang === "id";
+  const lenis = useLenis();
   const { hash, state } = useLocation();
   const returningId = hash === "#my-projects" ? state?.projectId : undefined;
   const section = useRef<HTMLElement>(null);
@@ -57,13 +80,26 @@ export function ProjectArchiveSection({ projects, loading, isDark, lang }: Props
   const ready = skip || landed;
   const [page, setPage] = useState(0);
   const [highlight, setHighlight] = useState<string>();
+  const [mobile, setMobile] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(max-width: 680px)").matches : false,
+  );
   const [opened, setOpened] = useState<{ index: number; paper: Paper } | null>(null);
   const origin = useRef<HTMLElement | null>(null);
 
-  // Use the carousel's measured title and glyph reveal, without a second page scroll lock.
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 680px)");
+    const sync = () => setMobile(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+
+  const folderColorFor = (index: number) => folderColor(index % pageSize);
+
+  // Reveal index promptly after the entrance dock transition (no unnecessary stall).
   useEffect(() => {
     if (!entered || ready) return;
-    const timer = window.setTimeout(() => dock.set(1), 2 * MOTION_DURATIONS.slow * 1000);
+    const timer = window.setTimeout(() => dock.set(1), MOTION_DURATIONS.slow * 760);
     const stop = dock.on("change", (value) => {
       if (value >= 0.996) setLanded(true);
     });
@@ -74,19 +110,19 @@ export function ProjectArchiveSection({ projects, loading, isDark, lang }: Props
   useEffect(() => {
     if (returnIndex < 0) return;
     setPage(Math.floor(returnIndex / pageSize));
-    setHighlight(returningId);
-  }, [returnIndex, returningId]);
+  }, [returnIndex]);
 
   const start = page * pageSize;
   const rows = projects.slice(start, start + pageSize);
-  const active = rows.findIndex((p) => p.id === highlight);
-  const selected = active < 0 ? rows.length - 1 : active;
+  const groupedRows = groupArchiveRows(rows, start, mobile);
+  const activeRow = groupedRows.findIndex((group) => group.some((item) => item.project.id === highlight));
+  const hasActiveRow = activeRow >= 0;
   const heading = id ? "Arsip proyek" : "Project archive";
   const total = String(projects.length).padStart(2, "0");
   const title = id ? "PROYEK SAYA" : "MY PROJECTS";
   const open = (index: number, paper: Paper, trigger: HTMLElement) => {
     origin.current = trigger;
-    setHighlight(projects[index].id);
+    setHighlight(undefined);
     setOpened({ index, paper });
   };
 
@@ -117,66 +153,67 @@ export function ProjectArchiveSection({ projects, loading, isDark, lang }: Props
         {loading || !rows.length ? (
           <p role="status" className="py-24 text-center">{loading ? (id ? "Memuat arsip…" : "Loading files…") : (id ? "Belum ada proyek." : "No projects yet.")}</p>
         ) : (
-          <ol className="archive-stack" style={{ "--rows": rows.length } as CSSProperties}>
-            {rows.map((project, i) => {
-              const index = start + i;
-              const current = i === selected;
-              const layout = tabLayouts[i];
-              const imageCount = new Set(project.gallery.filter((url) => !isProjectVideo(url))).size;
-              const hasGallery = imageCount > 0;
-              const showCover = hasGallery || (layout === "pair" && project.image && !isProjectVideo(project.image));
-              const coverLabel = hasGallery ? `${id ? "Galeri" : "Gallery"} (${imageCount})` : id ? "Pratinjau" : "Preview";
-              const href = project.link && project.link !== "#" ? project.link : null;
+          <ol className="archive-stack" data-open={hasActiveRow} style={{ "--rows": groupedRows.length } as CSSProperties}
+            onPointerLeave={(event) => {
+              if (event.pointerType === "mouse") setHighlight(undefined);
+            }}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHighlight(undefined);
+            }}>
+            {groupedRows.map((group, r) => {
+              const rowKey = group[0].index;
+              const currentRow = r === activeRow;
+              const displayed = currentRow
+                ? (group.find((item) => item.project.id === highlight) ?? group[0])
+                : group[0];
               return (
-                <li key={project.id} className="archive-row" data-folder={folderColor(i, rows.length)}
-                  data-active={current} data-shift={i > selected}
-                  style={{ "--row": i } as CSSProperties}
+                <li key={rowKey} className="archive-row" data-folder={folderColorFor(displayed.index)}
+                  data-active={currentRow} data-shift={hasActiveRow && r > activeRow}
+                  style={{ "--row": r } as CSSProperties}
                   onPointerMove={(event) => {
-                    // Keep secondary tabs under the pointer until the click lands.
-                    if (event.pointerType !== "mouse" || current || (event.target as Element).closest(".archive-extra")) return;
-                    setHighlight(project.id);
+                    if (event.pointerType !== "mouse" || currentRow) return;
+                    const hoveredTab = (event.target as Element).closest<HTMLElement>("[data-project-id]");
+                    setHighlight(hoveredTab?.dataset.projectId ?? displayed.project.id);
                   }}
                   onFocus={(event) => {
-                    if (event.target.matches(":focus-visible")) setHighlight(project.id);
+                    if (!event.target.matches(":focus-visible")) return;
+                    const focusedId = (event.target as HTMLElement).dataset.projectId;
+                    setHighlight(focusedId ?? displayed.project.id);
                   }}>
-                  <div className="archive-tabs">
-                    <button type="button" className="archive-tab" aria-haspopup="dialog"
-                      aria-label={`${id ? "Buka map" : "Open folder"} ${project.title}`}
-                      onClick={(event) => open(index, "summary", event.currentTarget)}>
-                      <TabShape /><span>{project.shortTitle}</span>
-                    </button>
-                    {showCover && (
-                      <button type="button" className="archive-tab archive-extra" data-folder={i % 2 ? "grape" : "blue"}
-                        aria-haspopup="dialog" aria-label={`${coverLabel} · ${project.title}`}
-                        onClick={(event) => open(index, "cover", event.currentTarget)}>
-                        <TabShape /><span>{coverLabel}</span>
-                      </button>
-                    )}
-                    {layout === "notes" && !showCover && project.details.length > 0 && (
-                      <button type="button" className="archive-tab archive-extra" data-folder="blue"
-                        aria-haspopup="dialog" aria-label={`${id ? "Hasil utama" : "Key outcomes"} · ${project.title}`}
-                        onClick={(event) => open(index, "notes", event.currentTarget)}>
-                        <TabShape /><span>{id ? "Hasil utama" : "Key outcomes"}</span>
-                      </button>
-                    )}
-                    {href && (layout === "pair" || layout === "visit") && (
-                      <a className="archive-tab archive-extra" data-folder={i % 2 ? "ink" : "lemon"}
-                        href={href} target="_blank" rel="noopener noreferrer"
-                        aria-label={`${id ? "Buka tautan" : "Visit"} · ${project.title}`}>
-                        <TabShape /><span>{destinationLabel(href, id)}<ArrowUpRight size={15} /></span>
-                      </a>
-                    )}
+                  <div className="archive-tabs" data-count={group.length}>
+                    {group.map((item, col) => {
+                      const isSelectedTab = item.project.id === displayed.project.id;
+                      return (
+                        <button key={item.project.id} type="button"
+                          className={col === 0 ? "archive-tab" : "archive-tab archive-extra"}
+                          data-folder={folderColorFor(item.index)}
+                          data-current={isSelectedTab}
+                          data-project-id={item.project.id}
+                          aria-haspopup="dialog"
+                          aria-label={`${id ? "Buka map" : "Open folder"} ${item.project.title}`}
+                          onPointerEnter={(event) => {
+                            if (event.pointerType === "mouse") setHighlight(item.project.id);
+                          }}
+                          onClick={(event) => open(item.index, "summary", event.currentTarget)}>
+                          <TabShape /><span className="archive-tab-label">{item.project.shortTitle}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                   <div className="archive-face" aria-hidden="true"
-                    onClick={(event) => open(index, "summary", event.currentTarget)}>
-                    <span className="archive-number">{number(index)} / {total}</span>
-                    <span className="archive-caption">
-                      <strong>{project.title}</strong><span>{project.desc || project.details[0]}</span>
-                    </span>
-                    <span className="archive-category">
-                      <span>{project.category}</span>
-                      <ArrowUpRight className="archive-arrow" viewBox="6 6 12 12" strokeWidth={1.8} />
-                    </span>
+                    onClick={(event) => open(displayed.index, "summary", event.currentTarget)}>
+                    <div className="archive-back" />
+                    <div className="archive-sheet">
+                      <span className="archive-number">{number(displayed.index)} / {total}</span>
+                      <span className="archive-caption">
+                        <strong>{displayed.project.title}</strong>
+                        <span>{displayed.project.desc || displayed.project.details[0]}</span>
+                      </span>
+                      <span className="archive-category">
+                        <span>{displayed.project.category}</span>
+                        <ArrowUpRight className="archive-arrow" viewBox="6 6 12 12" strokeWidth={1.8} />
+                      </span>
+                    </div>
                   </div>
                 </li>
               );
@@ -186,17 +223,42 @@ export function ProjectArchiveSection({ projects, loading, isDark, lang }: Props
       </div>
       {opened && projects[opened.index] && (
         <ArchiveFolder projects={projects} index={opened.index} paper={opened.paper}
-          lang={lang} light={isDark} assetNumber={number(opened.index)} total={total}
-          color={folderColor(opened.index % pageSize, rows.length)}
+          lang={lang} setLang={setLang} light={isDark} setIsDark={setIsDark}
+          isMusicPlaying={isMusicPlaying} toggleMusic={toggleMusic}
+          contactLabel={contactLabel}
+          assetNumber={number(opened.index)}
+          color={folderColorFor(opened.index)}
+          prevColor={folderColorFor((opened.index + projects.length - 1) % projects.length)}
+          nextColor={folderColorFor((opened.index + 1) % projects.length)}
           onChange={(index) => {
             setPage(Math.floor(index / pageSize));
-            setHighlight(projects[index].id);
             setOpened({ index, paper: "summary" });
           }}
-          onClose={() => setOpened(null)}
+          onNavigateContact={() => {
+            window.requestAnimationFrame(() => {
+              window.requestAnimationFrame(() => {
+                const contactEl = document.getElementById("contact");
+                if (!contactEl) return;
+                window.history.replaceState(null, "", "#contact");
+                if (lenis) {
+                  lenis.resize();
+                  lenis.scrollTo(contactEl, {
+                    duration: 1.4,
+                    easing: (x) => 1 - Math.pow(1 - x, 4),
+                  });
+                } else {
+                  contactEl.scrollIntoView({ behavior: "smooth" });
+                }
+              });
+            });
+          }}
+          onClose={() => {
+            setOpened(null);
+            setHighlight(undefined);
+          }}
           onRestore={() => {
-            const target = section.current?.querySelector<HTMLElement>('[data-active="true"] .archive-tab');
-            (origin.current?.matches('.archive-tab') && origin.current.closest('[data-active="true"]') ? origin.current : target)?.focus({ preventScroll: true });
+            const target = section.current?.querySelector<HTMLElement>(".archive-tab");
+            (origin.current?.isConnected && origin.current.matches(".archive-tab") ? origin.current : target)?.focus({ preventScroll: true });
           }} />
       )}
     </section>

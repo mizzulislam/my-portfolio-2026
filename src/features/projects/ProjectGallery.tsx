@@ -49,12 +49,37 @@ export function ProjectGallery({ images, title, lang, compact = false, initially
     <Dialog open={active !== null} onOpenChange={(open) => { if (!open) setActive(null); }}>
       <div className="grid gap-3 @sm:grid-cols-2 @3xl:grid-cols-3">
         {(compact ? images.slice(0, 1) : images).map((url, i) => (
-          <button key={i} ref={compact ? opener : undefined} type="button" aria-label={`${id ? "Perbesar" : "Enlarge"} ${label(i)}`}
-            onClick={(event) => { opener.current = event.currentTarget; setActive(i); }}
-            className="group relative aspect-video cursor-zoom-in overflow-hidden rounded-lg border bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring only:col-span-full">
-            <ProjectImage src={url} alt={label(i)} className={images.length === 1 ? "size-full object-contain" : "size-full object-cover"} />
-            <span className="absolute right-2 bottom-2 grid size-9 place-items-center rounded-full border border-input bg-card text-card-foreground shadow-xs transition-colors group-hover:bg-accent group-hover:text-accent-foreground"><Expand size={16} /></span>
-          </button>
+          compact ? (
+            <div
+              key={i}
+              className="group relative aspect-video overflow-hidden rounded-lg border bg-muted only:col-span-full"
+            >
+              <ProjectImage
+                src={url}
+                alt={label(i)}
+                className={`${images.length === 1 ? "size-full object-contain" : "size-full object-cover"} pointer-events-none select-none`}
+              />
+              <button
+                ref={opener}
+                type="button"
+                aria-label={`${id ? "Perbesar" : "Enlarge"} ${label(i)}`}
+                onClick={(event) => {
+                  opener.current = event.currentTarget;
+                  setActive(i);
+                }}
+                className="absolute right-2 bottom-2 z-10 grid size-8 cursor-zoom-in place-items-center rounded-full border border-input bg-card/95 text-card-foreground shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                <Expand size={14} />
+              </button>
+            </div>
+          ) : (
+            <button key={i} type="button" aria-label={`${id ? "Perbesar" : "Enlarge"} ${label(i)}`}
+              onClick={(event) => { opener.current = event.currentTarget; setActive(i); }}
+              className="group relative aspect-video cursor-zoom-in overflow-hidden rounded-lg border bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring only:col-span-full">
+              <ProjectImage src={url} alt={label(i)} className={images.length === 1 ? "size-full object-contain" : "size-full object-cover"} />
+              <span className="absolute right-2 bottom-2 grid size-9 place-items-center rounded-full border border-input bg-card text-card-foreground shadow-xs transition-colors group-hover:bg-accent group-hover:text-accent-foreground"><Expand size={16} /></span>
+            </button>
+          )
         ))}
       </div>
       <DialogContent aria-describedby={undefined} onCloseAutoFocus={(e) => { e.preventDefault(); opener.current?.focus(); }}

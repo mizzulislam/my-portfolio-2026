@@ -12,6 +12,8 @@ interface SmartEdgePanelProps {
   isMusicPlaying: boolean;
   contactLabel: string;
   contactHref?: string;
+  onContactClick?: () => void;
+  className?: string;
 }
 
 export function SmartEdgePanel({
@@ -23,6 +25,8 @@ export function SmartEdgePanel({
   isMusicPlaying,
   contactLabel,
   contactHref = "#contact",
+  onContactClick,
+  className = "",
 }: SmartEdgePanelProps) {
   const [edgeOpen, setEdgeOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
@@ -59,7 +63,7 @@ export function SmartEdgePanel({
       ref={edgeRef}
       onMouseEnter={() => setEdgeOpen(true)}
       onMouseLeave={() => setEdgeOpen(false)}
-      className="fixed left-0 top-1/2 -translate-y-1/2 z-[999] flex items-center"
+      className={`fixed left-0 top-1/2 -translate-y-1/2 z-[999] flex items-center ${className}`}
     >
       <div
         className={`flex items-center rounded-r-xl border border-l-0 shadow-xl backdrop-blur-md transition-colors duration-300 overflow-hidden ${
@@ -157,7 +161,13 @@ export function SmartEdgePanel({
             <Tooltip side="right" offset={18} label={contactLabel}>
             <a
               href={contactHref}
-              onClick={() => setEdgeOpen(false)}
+              onClick={(event) => {
+                setEdgeOpen(false);
+                if (onContactClick) {
+                  event.preventDefault();
+                  onContactClick();
+                }
+              }}
               aria-label={contactLabel}
               className={`size-8 rounded-lg flex items-center justify-center shadow-sm transition-all active:scale-95 sm:size-9 sm:rounded-xl ${
                 isDark

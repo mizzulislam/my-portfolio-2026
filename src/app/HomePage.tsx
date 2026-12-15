@@ -212,7 +212,16 @@ export default function HomePage({
           <div className="relative">
             <WorkApproachSection isDark={isDark} lang={lang} mode={identityMode} content={landing_content.work_approach} />
             <PixelTransition isDark={isDark} />
-            <ProjectArchiveSection {...portfolio} isDark={isDark} lang={lang} />
+            <ProjectArchiveSection
+              {...portfolio}
+              isDark={isDark}
+              setIsDark={setIsDark}
+              lang={lang}
+              setLang={setLang}
+              isMusicPlaying={isMusicPlaying}
+              toggleMusic={toggleMusic}
+              contactLabel={t.contactBtn}
+            />
             <ProjectsShowcaseSection {...portfolio} isDark={isDark} lang={lang} />
           </div>
         {identityMode === "creator" && (

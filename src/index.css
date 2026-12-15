@@ -257,7 +257,8 @@ html::-webkit-scrollbar {
   display: none;
 }
 
-body.work-experience-dialog-open [data-overlay-scrollbar] {
+body.work-experience-dialog-open [data-overlay-scrollbar],
+body.archive-reader-open [data-overlay-scrollbar="root"] {
   display: none !important;
 }
 
