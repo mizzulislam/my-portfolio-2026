@@ -13,16 +13,14 @@ import {
   MapPin,
 } from "lucide-react";
 import { AssetImage } from "../ui/creative-ledger/AssetImage";
+import { landingImage } from "../../lib/landingMedia";
+import { useIdlePreload, useSectionPreload } from "../../hooks/useSectionPreload";
 import { Tooltip } from "../ui/Tooltip";
 import { cn } from "../../lib/utils";
 import { educationDeskAssets, openEducationAlbumPosition } from "../../features/education/educationScene";
 import { captureDeskView, restoreDeskView, type DeskView } from "../../lib/deskView";
 import { DeskDialogClose, deskTouchGlow } from "./DeskObjectControls";
 import type { DeskObjectPreview } from "@/src/features/desk-tour/useDeskObjectPreview";
-import {
-  siteSettingsApi,
-  SITE_SETTINGS_UPDATED_EVENT,
-} from "../../lib/api/siteSettings";
 import {
   DEFAULT_NON_FORMAL_CERTS,
   NonFormalCertEntry,
@@ -35,204 +33,19 @@ type GalleryState =
   | "spread_on_shelf"
   | "closing";
 
-interface ShelfCertificate {
-  id: string;
-  category: { id: string; en: string };
-  title: { id: string; en: string };
-  issuer: string;
-  field: { id: string; en: string };
-  date: string;
-  location: string;
-  credentialNo: string;
-  details: { id: string[]; en: string[] };
-  competencies: { id: string[]; en: string[] };
-  shelfImage: string;
-  fullImage: string;
-  /** Position inside the desk coordinate space when stacked on the open album's right pocket */
-  stackedPos: { left: string; top: string; width: string; zIndex: number };
-  /** Position inside the desk coordinate space when lined up side-by-side on the upper shelf */
-  spreadPos: { left: string; top: string; width: string; zIndex: number };
-}
-
-const SHELF_CERTIFICATES: ShelfCertificate[] = [
-  {
-    id: "bnsp-teknisi-akuntansi",
-    category: {
-      id: "Sertifikasi Kompetensi Nasional",
-      en: "National Competency Certification",
-    },
-    title: {
-      id: "Sertifikat Kompetensi Teknisi Akuntansi",
-      en: "Certificate of Competence — Accounting Technician",
-    },
-    issuer: "Badan Nasional Sertifikasi Profesi (BNSP)",
-    field: {
-      id: "Menyusun Laporan Keuangan Entitas Tunggal",
-      en: "Preparing Single Entity Financial Statements",
-    },
-    date: "Jul 2026",
-    location: "Surakarta, Jawa Tengah",
-    credentialNo: "0000.N69.0.3.1950.00110.2.0725",
-    details: {
-      id: [
-        "Lulus uji kompetensi resmi LSP BPVP Surakarta atas nama BNSP pada skema Teknisi Akuntansi Pratama.",
-        "Memvalidasi penguasaan siklus akuntansi penuh mulai dari pencatatan jurnal, buku besar, hingga penyusunan laporan keuangan entitas tunggal.",
-        "Menguasai penerapan standar akuntansi keuangan serta pengendalian dokumen transaksi secara akurat dan terstruktur.",
-      ],
-      en: [
-        "Passed the official BNSP competency assessment via LSP BPVP Surakarta under the Junior Accounting Technician scheme.",
-        "Validated mastery of the full accounting cycle from journal entries and general ledger to single-entity financial statements.",
-        "Demonstrated accurate financial reporting and structured transaction documentation in compliance with accounting standards.",
-      ],
-    },
-    competencies: {
-      id: [
-        "Siklus Akuntansi",
-        "Jurnal & Buku Besar",
-        "Laporan Keuangan Entitas Tunggal",
-        "Rekonsiliasi Bank",
-        "Kas Kecil & Kas Bank",
-        "Standar Akuntansi",
-      ],
-      en: [
-        "Accounting Cycle",
-        "Journal & General Ledger",
-        "Single Entity Financial Statements",
-        "Bank Reconciliation",
-        "Petty Cash & Cash Flow",
-        "Accounting Standards",
-      ],
-    },
-    shelfImage: "/assets/creative-ledger/certificates/cert-bnsp.webp",
-    fullImage: "/assets/creative-ledger/certificates/cert-bnsp-full.webp",
-    stackedPos: { left: "22.39%", top: "5.25%", width: "11.3%", zIndex: 27 },
-    spreadPos: { left: "41.5%", top: "8.42%", width: "10%", zIndex: 27 },
-  },
-  {
-    id: "psc-brevet-ab",
-    category: {
-      id: "Pelatihan Perpajakan Terapan",
-      en: "Applied Taxation Training",
-    },
-    title: {
-      id: "Pelatihan Perpajakan Brevet A & B Terapan",
-      en: "Applied Tax Training Brevet A & B",
-    },
-    issuer: "Piranha Smart Center",
-    field: {
-      id: "Perpajakan Orang Pribadi & Badan",
-      en: "Individual & Corporate Taxation",
-    },
-    date: "Sep 2023",
-    location: "Yogyakarta, Indonesia",
-    credentialNo: "001/PSC/EBVT-UINSUKA-II/IX/2023",
-    details: {
-      id: [
-        "Menyelesaikan pelatihan intensif perpajakan terapan Brevet A & B berbasis aplikasi dan web.",
-        "Menguasai perhitungan, pemotongan, penyetoran, dan pelaporan PPh Pasal 21, PPh Badan, PPh Pemotongan/Pemungutan, serta PPN.",
-        "Terampil mengoperasikan sistem administrasi perpajakan elektronik (e-Faktur, e-Bupot, dan pelaporan SPT Masa/Tahunan).",
-      ],
-      en: [
-        "Completed intensive application- and web-based Brevet A & B applied taxation training.",
-        "Mastered calculation, withholding, payment, and filing for Income Tax (Art. 21, Corporate, Withholding) and VAT.",
-        "Proficient in electronic tax administration systems including e-Faktur, e-Bupot, and periodic/annual tax return filing.",
-      ],
-    },
-    competencies: {
-      id: [
-        "KUP",
-        "PPh Pasal 21",
-        "PPh Badan",
-        "PPN & PPnBM",
-        "PPh Pot-Put",
-        "e-Faktur & e-Bupot",
-        "Pelaporan SPT",
-      ],
-      en: [
-        "Tax General Provisions",
-        "Income Tax Art. 21",
-        "Corporate Income Tax",
-        "VAT & Luxury Tax",
-        "Withholding Tax",
-        "e-Faktur & e-Bupot",
-        "Tax Return Filing",
-      ],
-    },
-    shelfImage: "/assets/creative-ledger/certificates/cert-psc.webp",
-    fullImage: "/assets/creative-ledger/certificates/cert-psc-full.webp",
-    stackedPos: { left: "21.45%", top: "10.17%", width: "13.73%", zIndex: 28 },
-    spreadPos: { left: "55.2%", top: "10.17%", width: "13.72%", zIndex: 28 },
-  },
-  {
-    id: "google-ai-coursera",
-    category: {
-      id: "Sertifikat Profesional",
-      en: "Professional Certificate",
-    },
-    title: {
-      id: "Google AI Professional Certificate",
-      en: "Google AI Professional Certificate",
-    },
-    issuer: "Google & Coursera",
-    field: {
-      id: "Applied AI & Workflow Automation",
-      en: "Applied AI & Workflow Automation",
-    },
-    date: "Sep 2026",
-    location: "Coursera • Online",
-    credentialNo: "UV4GDQA89R3L",
-    details: {
-      id: [
-        "Menyelesaikan 8 modul sertifikasi profesional dari Google untuk penerapan AI generatif di lingkungan kerja.",
-        "Menguasai prompt engineering, riset & sintesis informasi, analisis data, serta otomasi pembuatan konten dan dokumen.",
-        "Membangun 20+ artefak solusi berbasis AI termasuk perancangan dan deployment aplikasi kustom.",
-      ],
-      en: [
-        "Completed 8 professional modules from Google on applying generative AI across workplace workflows.",
-        "Mastered prompt engineering, research synthesis, data analysis, and automated content/document creation.",
-        "Built 20+ AI-powered artifacts including custom AI application design and deployment.",
-      ],
-    },
-    competencies: {
-      id: [
-        "AI Fundamentals",
-        "Prompt Engineering",
-        "AI for Research",
-        "AI Data Analysis",
-        "App Building",
-        "App Deployment",
-      ],
-      en: [
-        "AI Fundamentals",
-        "Prompt Engineering",
-        "AI for Research",
-        "AI Data Analysis",
-        "App Building",
-        "App Deployment",
-      ],
-    },
-    shelfImage: "/assets/creative-ledger/certificates/cert-google-ai.webp",
-    fullImage: "/assets/creative-ledger/certificates/cert-google-ai-full.webp",
-    stackedPos: { left: "21.98%", top: "12.69%", width: "12.78%", zIndex: 29 },
-    spreadPos: { left: "71.2%", top: "10.70%", width: "13.99%", zIndex: 29 },
-  },
-];
-
 interface ShelfCertificateGalleryProps {
   lang?: "en" | "id";
   isDark?: boolean;
   touch: DeskObjectPreview;
+  certificates?: NonFormalCertEntry[];
 }
 
 export function ShelfCertificateGallery({
   lang = "id",
   isDark = false,
   touch,
+  certificates = DEFAULT_NON_FORMAL_CERTS,
 }: ShelfCertificateGalleryProps) {
-  const [certificates, setCertificates] = useState<NonFormalCertEntry[]>(() => {
-    const cached = siteSettingsApi.getCached().landing_content.non_formal_certs;
-    return cached ?? DEFAULT_NON_FORMAL_CERTS;
-  });
   const [galleryState, setGalleryState] = useState<GalleryState>("closed");
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [isOpenAlbumHovered, setIsOpenAlbumHovered] = useState(false);
@@ -243,32 +56,16 @@ export function ShelfCertificateGallery({
     heightPct: 20,
   });
 
-  const openVideoRef = useRef<HTMLVideoElement | null>(null);
-  const reverseCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const capturedFramesRef = useRef<HTMLCanvasElement[]>([]);
+  const transitionVideo = useRef<HTMLVideoElement>(null);
   const modalScrollRef = useRef<HTMLDivElement | null>(null);
   const modalHideTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    const syncCerts = (list?: NonFormalCertEntry[]) => {
-      if (!list) return;
-      setCertificates(list);
-      if (list.length === 0) {
-        setSelectedIndex(null);
-        setGalleryState("closed");
-      }
-    };
-    siteSettingsApi
-      .get()
-      .then((s) => syncCerts(s.landing_content.non_formal_certs))
-      .catch(() => {});
-    const onUpdated = () => {
-      syncCerts(siteSettingsApi.getCached().landing_content.non_formal_certs);
-    };
-    window.addEventListener(SITE_SETTINGS_UPDATED_EVENT, onUpdated);
-    return () =>
-      window.removeEventListener(SITE_SETTINGS_UPDATED_EVENT, onUpdated);
-  }, []);
+    if (!certificates.length) {
+      setSelectedIndex(null);
+      setGalleryState("closed");
+    }
+  }, [certificates.length]);
 
   const handleModalScroll = () => {
     const el = modalScrollRef.current;
@@ -293,118 +90,48 @@ export function ShelfCertificateGallery({
   const selectedCert =
     selectedIndex !== null ? certificates[selectedIndex] ?? null : null;
 
-  // Preload & decode open album and shelf certificate images so state swap has zero flicker
+  // The closed album is part of the initial scene. Decode its contents in a
+  // later idle slot, or immediately if the user reaches the desk first.
+  const shelf = useRef<HTMLDivElement>(null);
+  const near = useSectionPreload(shelf, 0.5);
+  const idle = useIdlePreload(!near, 1200);
+  const prepare = idle || near || galleryState !== "closed";
   useEffect(() => {
+    if (!prepare || !certificates.length) return;
     const urls = [
       educationDeskAssets.openAlbum,
-      ...certificates.map((c) => c.shelfImage),
+      ...certificates.map((c) => landingImage(c.shelfImage)),
     ];
-    urls.forEach((src) => {
+    new Set(urls.filter(Boolean)).forEach((src) => {
       const img = new Image();
+      img.fetchPriority = "low";
       img.src = src;
       void img.decode?.().catch(() => {});
     });
-  }, [certificates]);
+  }, [prepare, certificates]);
 
-  // Opening transition: play WebM & capture frames for smooth reverse closing
+  // A pre-encoded reverse clip replaces per-frame Full HD canvas snapshots.
+  const transitioning = galleryState === "opening" || galleryState === "closing";
   useEffect(() => {
-    if (galleryState !== "opening") return;
-
-    capturedFramesRef.current = [];
-    const video = openVideoRef.current;
-    let rafId = 0;
-    let lastCapture = 0;
-
-    const captureLoop = (now: number) => {
-      if (
-        video &&
-        !video.paused &&
-        !video.ended &&
-        video.videoWidth > 0 &&
-        now - lastCapture >= 40 &&
-        capturedFramesRef.current.length < 75
-      ) {
-        lastCapture = now;
-        const frame = document.createElement("canvas");
-        frame.width = video.videoWidth;
-        frame.height = video.videoHeight;
-        const ctx = frame.getContext("2d");
-        if (ctx) {
-          ctx.drawImage(video, 0, 0, frame.width, frame.height);
-          capturedFramesRef.current.push(frame);
-        }
-      }
-      if (video && !video.ended) {
-        rafId = window.requestAnimationFrame(captureLoop);
-      }
+    if (!transitioning) return;
+    const video = transitionVideo.current;
+    if (!video) return;
+    let active = true;
+    const finish = () => {
+      if (!active) return;
+      setGalleryState(current => current === galleryState
+        ? (galleryState === "opening" ? "opened_stacked" : "closed")
+        : current);
     };
-
-    if (video) {
-      video.currentTime = 0;
-      void video.play().catch(() => {
-        setGalleryState("opened_stacked");
-      });
-      rafId = window.requestAnimationFrame(captureLoop);
-    }
-
-    const fallbackTimer = window.setTimeout(() => {
-      setGalleryState((prev) => (prev === "opening" ? "opened_stacked" : prev));
-    }, 3000);
-
+    const timer = window.setTimeout(finish, 5000);
+    video.onended = video.onerror = finish;
+    void video.play().catch(finish);
     return () => {
-      window.cancelAnimationFrame(rafId);
-      window.clearTimeout(fallbackTimer);
+      active = false;
+      video.onended = video.onerror = null;
+      window.clearTimeout(timer);
     };
-  }, [galleryState]);
-
-  // Closing transition: play captured frames in reverse onto canvas
-  useEffect(() => {
-    if (galleryState !== "closing") return;
-
-    const frames = capturedFramesRef.current;
-    const canvas = reverseCanvasRef.current;
-
-    if (!frames.length || !canvas) {
-      const timer = window.setTimeout(() => setGalleryState("closed"), 420);
-      return () => window.clearTimeout(timer);
-    }
-
-    let idx = frames.length - 1;
-    let rafId = 0;
-    let lastTick = 0;
-
-    const first = frames[idx];
-    canvas.width = first.width;
-    canvas.height = first.height;
-    const ctx = canvas.getContext("2d");
-
-    const drawNext = (now: number) => {
-      if (now - lastTick >= 40) {
-        lastTick = now;
-        if (idx >= 0 && ctx) {
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(frames[idx], 0, 0);
-          idx -= 1;
-        }
-        if (idx < 0) {
-          setGalleryState("closed");
-          return;
-        }
-      }
-      rafId = window.requestAnimationFrame(drawNext);
-    };
-
-    rafId = window.requestAnimationFrame(drawNext);
-
-    const safetyTimer = window.setTimeout(() => {
-      setGalleryState((prev) => (prev === "closing" ? "closed" : prev));
-    }, 2600);
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      window.clearTimeout(safetyTimer);
-    };
-  }, [galleryState]);
+  }, [transitioning, galleryState]);
 
   if (certificates.length === 0) return null;
 
@@ -420,7 +147,7 @@ export function ShelfCertificateGallery({
   return (
     <>
       {/* Desk-space container aligned with the upper wooden shelf */}
-      <div className="pointer-events-none absolute inset-0 z-[26]">
+      <div ref={shelf} className="pointer-events-none absolute inset-0 z-[26]">
         {/* STATE 1: CLOSED ALBUM */}
         <AnimatePresence>
           {galleryState === "closed" && (
@@ -475,66 +202,25 @@ export function ShelfCertificateGallery({
           )}
         </AnimatePresence>
 
-        {/* STATE 2: OPENING VIDEO */}
         <AnimatePresence>
-          {galleryState === "opening" && (
+          {transitioning && (
             <motion.div
-              key="album-opening-video"
+              key={galleryState}
               initial={{ opacity: 1 }}
-              animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.22, ease: "easeOut" }}
               className="pointer-events-none absolute left-[2.5%] top-[-1%] w-[38.5%] z-[30] drop-shadow-[0_12px_20px_rgba(0,0,0,0.42)]"
             >
               <video
-                ref={openVideoRef}
-                src="/assets/creative-ledger/certificates/album-open-transition.webm"
+                ref={transitionVideo}
+                src={galleryState === "opening"
+                  ? "/assets/creative-ledger/certificates/album-open-transition.webm"
+                  : "/assets/creative-ledger/certificates/album-close-transition.webm"}
+                poster={galleryState === "opening" ? undefined : educationDeskAssets.openAlbum}
                 muted
                 playsInline
-                onTimeUpdate={(e) => {
-                  const v = e.currentTarget;
-                  if (v.duration > 0 && v.currentTime >= v.duration - 0.14) {
-                    setGalleryState((prev) =>
-                      prev === "opening" ? "opened_stacked" : prev
-                    );
-                  }
-                }}
-                onEnded={() => setGalleryState("opened_stacked")}
-                onError={() => setGalleryState("opened_stacked")}
                 className="w-full h-auto block"
               />
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* STATE 5: CLOSING REVERSE ANIMATION */}
-        <AnimatePresence>
-          {galleryState === "closing" && (
-            <motion.div
-              key="album-closing-video"
-              initial={{ opacity: 1, scale: 1 }}
-              animate={
-                capturedFramesRef.current.length > 0
-                  ? { opacity: 1, scale: 1 }
-                  : { opacity: 0, scale: 0.85 }
-              }
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.22, ease: "easeOut" }}
-              className="pointer-events-none absolute left-[2.5%] top-[-1%] w-[38.5%] z-[30] drop-shadow-[0_12px_20px_rgba(0,0,0,0.42)]"
-            >
-              {capturedFramesRef.current.length > 0 ? (
-                <canvas
-                  ref={reverseCanvasRef}
-                  className="w-full h-auto block"
-                />
-              ) : (
-                <AssetImage
-                  src={educationDeskAssets.openAlbum}
-                  alt="Closing Certificate Album"
-                  className="w-full h-auto block select-none"
-                  draggable={false}
-                />
-              )}
             </motion.div>
           )}
         </AnimatePresence>
@@ -1048,6 +734,7 @@ export function ShelfCertificateGallery({
                       )}
                     >
                       <AssetImage
+                        original
                         src={selectedCert.fullImage}
                         alt={selectedCert.title[lang]}
                         className="w-full max-h-[34vh] object-contain rounded-md select-none"

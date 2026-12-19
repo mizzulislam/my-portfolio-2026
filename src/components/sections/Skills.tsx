@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from "react";
-import { motion, AnimatePresence, MotionValue, useTransform } from "motion/react";
+import { listenToSectionPointer } from "../../lib/sectionPointer";
+import { useState, useEffect, type RefObject } from "react";
+import { motion, AnimatePresence, useMotionValue } from "motion/react";
 import { Cpu, User, Layers, Terminal, Rocket, Scale, Sparkles } from "lucide-react";
 import { SectionHeader, UFOScanner, SkillLogoBox, TechnicalCarousel } from "../ui";
-import { Translation, Skill, SoftSkillDB, HardSkillDB } from "../../types";
-import { supabase } from "../../lib/supabase";
-import { getSafeImageUrl } from "../../lib/imageHelper";
+import type { Translation } from "../../types";
+import type { PortfolioSkills } from "../../hooks/usePortfolioSkills";
 import { Badge } from "../ui/badge";
 import { GuitarStringDivider } from "../ui/creative-ledger/GuitarStringDivider";
 import { cn } from "../../lib/utils";
@@ -13,113 +13,46 @@ import { Tooltip } from "../ui/Tooltip";
 interface SkillsProps {
   isDark: boolean;
   t: Translation;
-  skillsSectionRef: React.RefObject<HTMLDivElement | null>;
-  handleGlobalMouseMove: (e: React.MouseEvent | React.TouchEvent) => void;
-  isTechnicalScannerActive: boolean;
-  setIsTechnicalScannerActive: (active: boolean) => void;
-  globalMouseX: MotionValue<number>;
-  globalMouseY: MotionValue<number>;
-  isSkillsHovering: boolean;
-  setIsSkillsHovering: (hovering: boolean) => void;
-  lang: string;
+  data: PortfolioSkills;
+  sectionRef: RefObject<HTMLElement | null>;
+  near: boolean;
 }
 
-export function Skills({
-  isDark, t, lang,
-  skillsSectionRef, handleGlobalMouseMove,
-  isTechnicalScannerActive, setIsTechnicalScannerActive,
-  globalMouseX, globalMouseY,
-  isSkillsHovering, setIsSkillsHovering,
-}: SkillsProps) {
-  const [softSkillsDB, setSoftSkillsDB] = useState<SoftSkillDB[]>([]);
-  const [hardSkillsDB, setHardSkillsDB] = useState<HardSkillDB[]>([]);
-  const [techToolsDB, setTechToolsDB] = useState<Skill[]>([]);
-  const [loading, setLoading] = useState(true);
+export function Skills({ isDark, t, data, sectionRef: skillsSectionRef, near }: SkillsProps) {
+  const { softSkills, hardSkills, techTools, loading } = data;
+  const [isTechnicalScannerActive, setIsTechnicalScannerActive] = useState(false);
+  const mouseX = useMotionValue(0);
+  const mouseY = useMotionValue(0);
 
   useEffect(() => {
-    const fetchAllSkills = async () => {
-      try {
-        const [softRes, hardRes, techRes] = await Promise.all([
-          supabase
-            .from("soft_skills")
-            .select("*")
-            .order("order", { ascending: true }),
-          supabase
-            .from("hard_skills")
-            .select("*")
-            .order("order", { ascending: true }),
-          supabase
-            .from("skills")
-            .select("*")
-            .order("order", { ascending: true }),
-        ]);
-        if (softRes.data && softRes.data.length > 0)
-          setSoftSkillsDB(softRes.data);
-        if (hardRes.data && hardRes.data.length > 0)
-          setHardSkillsDB(hardRes.data);
-        if (techRes.data && techRes.data.length > 0)
-          setTechToolsDB(techRes.data);
-      } catch (err) {
-        console.error("Skills fetch error:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchAllSkills();
-  }, []);
-
-  // Gunakan data DB jika ada, fallback ke constants
-  const softSkills =
-    softSkillsDB.length > 0
-      ? softSkillsDB.map((s: any) => ({
-          ...s,
-          name: lang === "id" && s.name_id ? s.name_id : s.name,
-        }))
-      : t.softSkills;
-
-  const hardSkills =
-    hardSkillsDB.length > 0
-      ? hardSkillsDB.map((s: any) => ({
-          ...s,
-          name: lang === "id" && s.name_id ? s.name_id : s.name,
-        }))
-      : t.hardSkills;
-  const techTools =
-    techToolsDB.length > 0
-      ? techToolsDB.map((s: any) => ({
-          name: lang === "id" && s.name_id ? s.name_id : s.name,
-          logo: getSafeImageUrl(s.logo_url) || "",
-        }))
-      : t.technicalTools;
-
-  const ufoX = useTransform(
-    globalMouseX instanceof Object && "get" in globalMouseX
-      ? globalMouseX
-      : ({ get: () => globalMouseX, on: () => () => {} } as any),
-    (val: number) =>
-      val -
-      (skillsSectionRef.current?.getBoundingClientRect().left || 0) -
-      window.scrollX,
-  );
+    const area = skillsSectionRef.current;
+    if (!area || !isTechnicalScannerActive) return;
+    return listenToSectionPointer(area, (clientX, clientY) => {
+      const bounds = area.getBoundingClientRect();
+      mouseX.set(clientX - bounds.left);
+      mouseY.set(clientY - bounds.top);
+    });
+  }, [isTechnicalScannerActive, mouseX, mouseY, skillsSectionRef]);
 
   return (
     <section
-      id="skills"
+      id="skills-backup"
+      tabIndex={-1}
       ref={skillsSectionRef}
-      onMouseMove={handleGlobalMouseMove}
-      onTouchMove={handleGlobalMouseMove}
-      onMouseEnter={() => setIsSkillsHovering(true)}
-      onMouseLeave={() => setIsSkillsHovering(false)}
-      className="py-16 sm:py-24 transition-colors relative overflow-hidden bg-background"
+      aria-busy={loading}
+      className={cn(
+        "py-16 sm:py-24 transition-colors relative overflow-hidden bg-background",
+        // Reserve the stacked, two-column or three-column card area until the CMS responds.
+        loading && "min-h-[132rem] min-[420px]:min-h-[123rem] sm:min-h-[121rem] md:min-h-[99rem] lg:min-h-[71.7rem]",
+      )}
     >
       <AnimatePresence>
         {isTechnicalScannerActive && (
           <UFOScanner
             key="ufo-scanner"
             isDark={isDark}
-            mouseX={ufoX}
-            mouseY={globalMouseY}
-            isHovering={isSkillsHovering}
+            mouseX={mouseX}
+            mouseY={mouseY}
           />
         )}
       </AnimatePresence>
@@ -187,7 +120,7 @@ export function Skills({
 
         {loading ? (
           <div className="flex justify-center py-20">
-            <div className="w-10 h-10 border-4 border-primary/20 border-t-primary rounded-full animate-spin" />
+            {near && <div className="w-10 h-10 border-4 border-primary/20 border-t-primary rounded-full animate-spin" />}
           </div>
         ) : (
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 text-left items-stretch">
@@ -211,8 +144,8 @@ export function Skills({
               </div>
               <div className="flex-grow -mt-1">
                 <div className="grid grid-cols-2 gap-y-8 gap-x-5">
-                  {softSkills.map((skill: any, idx: number) => (
-                    <div key={idx} className={idx % 2 === 0 ? "-ml-2" : ""}>
+                  {softSkills.map((skill, idx) => (
+                    <div key={skill.id} className={idx % 2 === 0 ? "-ml-2" : ""}>
                       <SkillLogoBox skill={skill} isDark={isDark} type="soft" />
                     </div>
                   ))}
@@ -241,9 +174,9 @@ export function Skills({
               </div>
               <div className="w-full flex-grow">
                 <div className="flex flex-wrap justify-start items-start gap-2.5">
-                  {hardSkills.map((skill: any, idx: number) => (
+                  {hardSkills.map((skill) => (
                     <motion.span
-                      key={idx}
+                      key={skill.id}
                       whileHover={{ scale: 1.04 }}
                       className="px-3.5 py-2 rounded-xl text-xs font-semibold border border-border/80 bg-muted/35 text-foreground hover:text-primary hover:border-primary/40 hover:bg-primary/5 transition-colors cursor-default"
                     >
@@ -281,9 +214,15 @@ export function Skills({
                     type="button"
                     whileHover={{ scale: 1.08 }}
                     whileTap={{ scale: 0.92 }}
-                    onClick={() =>
-                      setIsTechnicalScannerActive(!isTechnicalScannerActive)
-                    }
+                    onClick={(event) => {
+                      const bounds = skillsSectionRef.current?.getBoundingClientRect();
+                      if (bounds && !isTechnicalScannerActive) {
+                        const button = event.currentTarget.getBoundingClientRect();
+                        mouseX.set(button.left + button.width / 2 - bounds.left);
+                        mouseY.set(button.top + button.height / 2 - bounds.top);
+                      }
+                      setIsTechnicalScannerActive(!isTechnicalScannerActive);
+                    }}
                     className={cn(
                       "size-9 rounded-xl flex items-center justify-center border transition-all shrink-0 cursor-pointer",
                       isTechnicalScannerActive
@@ -309,7 +248,7 @@ export function Skills({
                     tools={techTools}
                     isDark={isDark}
                     isScannerActive={isTechnicalScannerActive}
-                    globalMouseX={globalMouseX}
+                    mouseX={mouseX}
                   />
                 </div>
               </div>

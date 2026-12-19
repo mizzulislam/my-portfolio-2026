@@ -1,6 +1,6 @@
-import { lazy, Suspense, useState, useEffect } from "react";
+import { lazy, Suspense, useState, useEffect, useLayoutEffect } from "react";
 import React from "react";
-import { Link, useParams, useNavigate } from "react-router-dom";
+import { Link, useParams, useNavigate, useMatch } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import type { User } from "@supabase/supabase-js";
 import { cmsAdminRoleMessage, hasPortfolioAdminAccess } from "../lib/adminAccess";
@@ -16,6 +16,7 @@ const CertificateManager = lazy(() => import("./admin/managers/CertificateManage
 const ExperienceManager = lazy(() => import("./admin/managers/ExperienceManager"));
 const ProjectManager = lazy(() => import("./admin/managers/ProjectManager"));
 const ProjectDetailManager = lazy(() => import("./admin/managers/ProjectDetailManager"));
+const ProjectPrototypePage = lazy(() => import("../features/projects/ProjectPrototypePage"));
 const SkillManager = lazy(() => import("./admin/managers/SkillManager"));
 const AboutPhotoManager = lazy(() => import("./admin/managers/AboutPhotoManager"));
 const MessageManager = lazy(() => import("./admin/managers/messagemanager"));
@@ -47,6 +48,8 @@ export default function Admin() {
   });
   const [hasVisitedSettings, setHasVisitedSettings] = useState(false);
   const { id: editDetailId } = useParams<{ id: string }>();
+  const previewMatch = useMatch("/admin/projects/preview/:id");
+  const previewProjectId = previewMatch?.params?.id;
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -80,6 +83,12 @@ export default function Admin() {
       subscription.unsubscribe();
     };
   }, [accessAttempt]);
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.cmsMode = portfolioMode;
+    return () => { delete root.dataset.cmsMode; };
+  }, [portfolioMode]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -139,6 +148,30 @@ export default function Admin() {
 
   const loadingPanel = <div className="flex justify-center py-20" role="status" aria-label="Memuat halaman CMS"><Spinner /></div>;
 
+  if (previewProjectId) {
+    return (
+      <Suspense fallback={<div className="min-h-dvh flex items-center justify-center bg-black"><Spinner className="size-8 text-primary" /></div>}>
+        <ProjectPrototypePage
+          key={previewProjectId}
+          projectId={previewProjectId}
+          onOpenEditor={() => navigate(`/admin/projects/edit-detail/${previewProjectId}`)}
+        />
+      </Suspense>
+    );
+  }
+
+  if (editDetailId) {
+    return (
+      <Suspense fallback={<div className="min-h-dvh flex items-center justify-center bg-background"><Spinner className="size-8 text-primary" /></div>}>
+        <ProjectDetailManager
+          key={editDetailId}
+          projectId={editDetailId}
+          onBack={() => handleMenuChange("projects")}
+        />
+      </Suspense>
+    );
+  }
+
   return (
     <AdminLayout
       user={user}
@@ -167,12 +200,6 @@ export default function Admin() {
           className="max-w-7xl mx-auto pb-20"
         >
           <Suspense fallback={loadingPanel}>
-          {editDetailId ? (
-            <ProjectDetailManager
-              projectId={editDetailId}
-              onBack={() => handleMenuChange("projects")}
-            />
-          ) : (
             <>
               {activeMenu === "overview" && (
                 <OverviewManager
@@ -191,7 +218,6 @@ export default function Admin() {
               {activeMenu === "about" && <AboutPhotoManager />}
               {activeMenu === "system" && <SystemManager userEmail={user.email} />}
             </>
-          )}
           </Suspense>
         </motion.div>
         )}

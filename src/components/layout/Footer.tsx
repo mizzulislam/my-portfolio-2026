@@ -16,6 +16,7 @@ export function Footer({ isDark }: FooterProps) {
       {/* Editorial Coastal / Hillside Backdrop */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-44 sm:h-52 opacity-40 dark:opacity-20 overflow-hidden">
         <AssetImage
+          defer
           src="/assets/creative-ledger/contact/footer-landscape.webp"
           alt=""
           loading="lazy"

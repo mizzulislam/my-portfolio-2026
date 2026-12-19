@@ -1,3 +1,4 @@
+import { useSectionPreload } from "../../hooks/useSectionPreload";
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type Ref } from "react";
 import { ArrowDownRight } from "lucide-react";
 import { useLenis } from "lenis/react";
@@ -63,11 +64,14 @@ function AnimatedWorkApproachText({ text, time, start, className }: {
   className: string;
 }) {
   const textRef = useRef<HTMLSpanElement>(null);
+  const near = useSectionPreload(textRef);
+  const reduced = useReducedMotion();
   const [lines, setLines] = useState<string[]>([]);
   const lineStagger = Math.min(revealTiming.lineStagger,
     (revealTiming.projects - start - revealTiming.entranceDuration) / Math.max(1, lines.length - 1));
 
   useLayoutEffect(() => {
+    if (!near || reduced) return;
     const element = textRef.current;
     const node = element?.firstChild;
     if (!element || !node) return;
@@ -89,10 +93,14 @@ function AnimatedWorkApproachText({ text, time, start, className }: {
         lineTop = top;
       }
       nextLines.push(text.slice(lineStart));
-      setLines(nextLines);
+      setLines(previous =>
+        previous.length === nextLines.length && previous.every((line, i) => line === nextLines[i])
+          ? previous
+          : nextLines,
+      );
     };
 
-    measureLines();
+    // The first ResizeObserver delivery also measures the initial line breaks.
     const observer = new ResizeObserver(measureLines);
     observer.observe(element);
     document.fonts.addEventListener("loadingdone", measureLines);
@@ -100,7 +108,7 @@ function AnimatedWorkApproachText({ text, time, start, className }: {
       observer.disconnect();
       document.fonts.removeEventListener("loadingdone", measureLines);
     };
-  }, [text]);
+  }, [text, near, reduced]);
 
   return (
     <p className={`relative ${className}`}>
@@ -530,6 +538,7 @@ export function WorkApproachComposition({ lang, mode, isDark, content, animation
             className={`absolute inset-0 overflow-hidden motion-reduce:transform-none! ${isDark ? "bg-black" : "bg-neutral-100"}`}
           >
             <AssetImage
+              defer={!!animation}
               src={copy.photoUrl}
               srcSet={isDefaultPhoto ? `${photoPath}-approach-540.webp 540w, ${photoPath}.webp 892w` : undefined}
               sizes="100vw"

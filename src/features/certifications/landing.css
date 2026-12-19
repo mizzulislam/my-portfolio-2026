@@ -1,0 +1,179 @@
+.cert-landing {
+  --cert-ease: cubic-bezier(.2, .75, .25, 1);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  min-height: 100svh;
+  padding-block: 2.5rem calc(clamp(1.5rem, 4.6svh, 3.5rem) + var(--cert-header-offset, 0px));
+  overflow: clip;
+  isolation: isolate;
+  outline: none;
+}
+.cert-landing::before, .cert-landing::after {
+  content: "";
+  position: absolute;
+  inset-inline: 17px;
+  height: 1px;
+  background: var(--border);
+}
+.cert-landing::before { top: 0; }
+.cert-landing::after { bottom: 0; }
+.cert-heading h2 { max-width: 100%; overflow-wrap: anywhere; }
+.cert-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2.375rem;
+  padding-block: clamp(2rem, 6.4svh, 3.375rem);
+  pointer-events: none;
+}
+.cert-stage:focus-within { opacity: 1 !important; transform: none !important; }
+.cert-stage :is(a, button), .cert-status { pointer-events: auto; }
+.cert-landing :is(a, button):focus-visible { outline: 2px solid var(--ring); outline-offset: 5px; }
+.cert-invitation { text-align: center; width: 100%; }
+.cert-status { margin-top: 1rem; }
+.cert-summary {
+  max-width: 48rem;
+  margin: 0 auto clamp(.5rem, 1.35svh, 1.25rem);
+  font-size: clamp(.875rem, 1.12vw, 1.125rem);
+  line-height: 1.5;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.certificate-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .34em;
+  max-width: 100%;
+  min-width: 44px;
+  min-height: 44px;
+  font: 450 clamp(1.625rem, 5.8vw, 2.5rem)/1.1 var(--font-sans);
+  letter-spacing: -.045em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.certificate-cta svg { width: .86em; height: .86em; flex: none; color: var(--accent-foreground); }
+
+/* All sheets share one pivot near the bottom of the stack. */
+.cert-fan {
+  position: relative;
+  width: min(40vw, 30svh);
+  aspect-ratio: 1.15;
+  isolation: isolate;
+}
+.cert-fan .cert-leaf { position: absolute; }
+.cert-leaf {
+  inset: 10% 0 auto;
+  width: 100%;
+  aspect-ratio: 1.415;
+  border-radius: 2px;
+  transform-origin: 50% 90%;
+  cursor: zoom-in;
+  background: #fff;
+  box-shadow: 0 1px #fff, 0 2px #a7b3c5, 0 3px #edf2f7, 0 7px 12px #0004, 0 15px 40px #0006;
+}
+.cert-leaf img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.cert-leaf[data-position=front] { z-index: 1; transform: translateY(-1%) rotate(-2deg); }
+.cert-leaf[data-position=left] { transform: translate(-47%, 6%) rotate(-13deg); }
+.cert-leaf[data-position=right] { transform: translate(47%, 6%) rotate(13deg); }
+.cert-fan .cert-leaf:focus-visible { z-index: 2; }
+.cert-leaf[data-position=front]::after {
+  content: "";
+  position: absolute;
+  width: 16%;
+  aspect-ratio: 78 / 86;
+  top: -18%;
+  left: 18%;
+  background: url("./binder-clip.svg") center / contain no-repeat;
+  filter: drop-shadow(1px 2px 1.2px #0006);
+}
+.cert-fan[data-size="2"] .cert-leaf[data-position=front] { left: 20%; }
+.cert-fan[data-size="2"] .cert-leaf[data-position=left] { left: 20%; }
+
+.cert-index {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem 1.375rem;
+}
+.cert-index a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: .6em;
+  min-height: 48px;
+  padding-block: .75rem .25rem;
+  border-top: 1px solid var(--border);
+  font-size: clamp(.875rem, 3.8vw, 1.25rem);
+  font-weight: 450;
+  letter-spacing: -.022em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.cert-index a:only-child { grid-column: 1 / -1; }
+.cert-index small {
+  margin-left: auto;
+  color: var(--accent-foreground);
+  font: 500 max(.75rem, .72em)/1.2 Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+  flex: none;
+}
+.cert-index a::before {
+  content: "";
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 2px;
+  background: var(--accent-foreground);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.cert-index a:is(:hover, :focus-visible) { color: var(--accent-foreground); }
+.cert-index a:is(:hover, :focus-visible)::before { transform: scaleX(1); }
+.cert-trail {
+  position: absolute;
+  inset-block: 12% 18%;
+  width: 25%;
+  opacity: .68;
+  mask-image: linear-gradient(transparent, #000 25%, #000 80%, transparent);
+}
+.cert-trail-left { left: 0; }
+.cert-trail-right { right: 0; }
+.cert-trail img {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  opacity: 0;
+  width: clamp(5rem, 8.8vw, 9rem);
+  height: auto;
+  max-height: 7.5rem;
+  object-fit: contain;
+}
+
+@media (min-width: 640px) {
+  .cert-landing { padding-top: 3rem; }
+}
+@media (min-width: 761px) {
+  .cert-stage { gap: clamp(1.375rem, 4.8svh, 3.875rem); padding-block: clamp(1.75rem, 5svh, 4.875rem); }
+  .cert-fan { width: clamp(13.125rem, min(24vw, 42svh), 27.5rem); }
+  .certificate-cta { font-size: clamp(2.125rem, 4.35vw, 5rem); }
+  .cert-index { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2vw; }
+  .cert-index:has(a:nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cert-index:has(a:nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cert-index a { font-size: clamp(1.0625rem, 1.6vw, 1.875rem); padding-block: clamp(.625rem, 2svh, 1.5rem) 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cert-index a { transition: color .25s; }
+  .cert-index a::before, .certificate-cta svg { transition: transform .32s var(--cert-ease); }
+  .certificate-cta:is(:hover, :focus-visible) svg { transform: translate(10%, -10%); }
+  .cert-fan .cert-leaf { transition: transform .18s var(--cert-ease), box-shadow .3s; }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .cert-fan:is(:hover, :has(:focus-visible)) [data-position=left] { transform: translate(-56%, 3%) rotate(-17deg); }
+  .cert-fan:is(:hover, :has(:focus-visible)) [data-position=right] { transform: translate(56%, 3%) rotate(17deg); }
+  .cert-fan:is(:hover, :has(:focus-visible)) [data-position=front] { transform: translateY(-6%); }
+}

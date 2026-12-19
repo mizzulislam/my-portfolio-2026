@@ -1,3 +1,4 @@
+import { useCareerExperience } from "../../hooks/useCareerExperience";
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -21,6 +22,9 @@ import {
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { InteractiveGrid } from "../ui";
+import { landingImage } from "../../lib/landingMedia";
+import officeDark from "../../assets/lighting/office-dark.png";
+import officeLight from "../../assets/lighting/office-light.png";
 import { AssetImage } from "../ui/creative-ledger/AssetImage";
 import { Tooltip } from "../ui/Tooltip";
 import { cn } from "../../lib/utils";
@@ -55,10 +59,6 @@ interface WorkExperienceDeskShowcaseProps {
   lang?: "en" | "id";
   isActive?: boolean;
   autoStartGuide?: boolean;
-  workExperience: WorkItem[];
-  organizationExperience: WorkItem[];
-  isExperienceLoading: boolean;
-  experienceFailed: boolean;
   content: LandingContent;
   fullName: string;
   onPrevSection?: () => void;
@@ -70,21 +70,23 @@ export function WorkExperienceDeskShowcase({
   lang = "id",
   isActive = true,
   autoStartGuide = false,
-  workExperience,
-  organizationExperience,
-  isExperienceLoading,
-  experienceFailed,
   content,
   fullName,
   onPrevSection,
   onNextSection,
 }: WorkExperienceDeskShowcaseProps) {
+  const {
+    work: workExperience,
+    org: organizationExperience,
+    loading: isExperienceLoading,
+    failed: experienceFailed,
+  } = useCareerExperience(lang);
   const { assets, labels, stickers, notes } = content.work_desk;
   const txt = (key: keyof typeof labels) => labels[key]?.[lang] ?? "";
   const accessible = (key: keyof typeof labels) => txt(key) || DEFAULT_WORK_DESK.labels[key][lang];
   const artwork = stickers.filter((sticker) => sticker.image);
   const backdrop = isDark ? assets.backdropDark : assets.backdropLight;
-  const deskMask = `url(${JSON.stringify(assets.desk)})`;
+  const deskMask = `url(${JSON.stringify(landingImage(assets.desk))})`;
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isMobileDialog, setIsMobileDialog] = useState(false);
   const reduceMotion = useReducedMotion();
@@ -806,7 +808,10 @@ export function WorkExperienceDeskShowcase({
                   maskSize: "100% 100%",
                   WebkitMaskRepeat: "no-repeat",
                   maskRepeat: "no-repeat",
-                  background: isDark
+                  // A custom CMS desk can have a different aspect ratio and light angle.
+                  background: assets.desk === DEFAULT_WORK_DESK.assets.desk
+                    ? `url(${isDark ? officeDark : officeLight}) center / 100% 100% no-repeat`
+                    : isDark
                     ? "linear-gradient(245deg, rgba(147, 197, 253, 0.22) 0%, rgba(59, 130, 246, 0.1) 30%, rgba(15, 23, 42, 0.08) 60%, rgba(2, 6, 23, 0.38) 100%)"
                     : "linear-gradient(245deg, rgba(255, 248, 214, 0.3) 0%, rgba(254, 240, 138, 0.12) 32%, transparent 62%, rgba(120, 53, 15, 0.1) 100%)",
                   mixBlendMode: "soft-light",

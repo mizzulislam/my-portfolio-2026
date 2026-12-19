@@ -7,11 +7,13 @@ import { AssetImage } from "../ui/creative-ledger/AssetImage";
 import { SectionProps } from "../../types";
 import { cn } from "../../lib/utils";
 import { lockPageScroll } from "../../lib/pageScrollLock";
-import { useSiteSettings } from "../../hooks/useSiteSettings";
+import { useSectionActivity } from "../../hooks/useSectionActivity";
 import { DEFAULT_LANDING_CONTENT, Bilingual } from "../../types/siteSettings";
 
 interface HeroProps extends SectionProps {
+  hero: typeof DEFAULT_LANDING_CONTENT.hero;
   skipIntro?: boolean;
+  onIntroStart?: () => void;
   lang?: "en" | "id";
   mode?: "analyst" | "creator";
   setMode?: (mode: "analyst" | "creator") => void;
@@ -21,14 +23,14 @@ const pick = (value: Bilingual, fallback: Bilingual, lang: "en" | "id") =>
   value[lang]?.trim() || fallback[lang];
 
 export function Hero({
+  hero,
   isDark,
   lang = "id",
   mode = "analyst",
   setMode,
   skipIntro = false,
+  onIntroStart,
 }: HeroProps) {
-  const { landing_content } = useSiteSettings();
-  const hero = landing_content.hero;
   const d = DEFAULT_LANDING_CONTENT.hero;
   const introText = pick(hero.intro, d.intro, lang);
   const presentsText = pick(hero.presents, d.presents, lang);
@@ -70,6 +72,12 @@ export function Hero({
   const lastStepTimeRef = useRef<number>(0);
   const touchStartYRef = useRef<number | null>(null);
   const lenis = useLenis();
+  const heroArea = useRef<HTMLDivElement>(null);
+  const visible = useSectionActivity(heroArea);
+  const inIntro = step > 0 && step < maxStep && !skipIntro;
+  useEffect(() => {
+    if (inIntro) onIntroStart?.();
+  }, [inIntro, onIntroStart]);
 
   // Safety check in case browser restores scroll position asynchronously after mount
   useEffect(() => {
@@ -114,12 +122,12 @@ export function Hero({
 
   // Alternate Row 1 text every 3.5s once greeting has shrunk
   useEffect(() => {
-    if (step < shrinkStep) return;
+    if (!visible || step < shrinkStep) return;
     const timer = window.setInterval(() => {
       setKickerIndex((prev) => (prev === 0 ? 1 : 0));
     }, 3500);
     return () => window.clearInterval(timer);
-  }, [step, shrinkStep]);
+  }, [step, shrinkStep, visible]);
 
   // Lock page scroll completely while Hero sequence hasn't reached maxStep
   // Prevents trackpad sub-pixel inertia (0 < deltaY <= 2) from leaking to Lenis/native scroll
@@ -201,6 +209,10 @@ export function Hero({
   const showScrollBtn = step >= maxStep;
 
   return (
+    <>
+    {/* The sticky hero stays geometrically in view under the other sections.
+        Observe its original, non-sticky footprint instead. */}
+    <div ref={heroArea} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-screen min-h-[640px]" />
     <section
       id="hero"
       onClick={() => {
@@ -209,12 +221,13 @@ export function Hero({
       className="sticky top-0 z-0 h-screen min-h-[640px] flex flex-col justify-between items-center overflow-hidden bg-background pt-20 pb-12 px-4 sm:px-6 select-none"
     >
       {/* Interactive Cursor Grid */}
-      <InteractiveGrid isDark={isDark} />
+      {visible && <InteractiveGrid isDark={isDark} />}
 
       {/* Frozen Full-Bleed Backdrop (anchored bottom so any crop happens at the top) */}
       <div className="pointer-events-none absolute inset-0 z-[2] overflow-hidden">
         <AssetImage
           src={backdropUrl}
+          fetchPriority="high"
           alt=""
           className="w-full h-full object-cover object-bottom opacity-75 dark:opacity-55"
         />
@@ -401,8 +414,8 @@ export function Hero({
       <div className="relative z-10 h-11 flex items-center justify-center">
         {!showScrollBtn ? (
           <motion.span
-            animate={{ opacity: [0.4, 0.85, 0.4] }}
-            transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
+            animate={{ opacity: visible ? [0.4, 0.85, 0.4] : 0.4 }}
+            transition={{ duration: 1.8, repeat: visible ? Infinity : 0, ease: "easeInOut" }}
             className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground"
           >
             {scrollHint}
@@ -427,10 +440,10 @@ export function Hero({
               }
             }}
             initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: [0, -5, 0] }}
+            animate={{ opacity: 1, y: visible ? [0, -5, 0] : 0 }}
             transition={{
               opacity: { duration: 0.7 },
-              y: { duration: 2.2, repeat: Infinity, ease: "easeInOut" },
+              y: { duration: 2.2, repeat: visible ? Infinity : 0, ease: "easeInOut" },
             }}
             aria-label="Scroll to Section 2"
             className={cn(
@@ -442,5 +455,6 @@ export function Hero({
         )}
       </div>
     </section>
+    </>
   );
 }

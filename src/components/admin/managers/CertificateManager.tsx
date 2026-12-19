@@ -1,8 +1,10 @@
 import { AdminDraftActions, translateDraftFields } from "../AdminDraftActions";
 import { BilingualInput } from "../AdminBilingualInput";
 import { AdminDraftPreview, DraftContentCard } from "../AdminDraftPreview";
-import { useState, useEffect } from "react";
-import React from "react";
+import { CertificationIntroEditor } from "./CertificationIntroEditor";
+import { credentialUrl } from "../../../features/certifications/collection";
+import { useState } from "react";
+import { CATEGORY_ICON_OPTIONS, categoryIcon } from "../../../features/certifications/categoryIcons";
 import { motion, AnimatePresence } from "motion/react";
 import { CertificationItem } from "@/src/types/certification";
 import { translateToIndonesian } from "@/src/lib/translate";
@@ -33,17 +35,11 @@ import {
   Edit2,
   Check,
   X,
-  ExternalLink,
+  ArrowUp, ArrowDown,
+  GripVertical,
   Award,
   ChevronDown,
   Eye,
-  GripVertical,
-  Trophy,
-  Medal,
-  Users,
-  FileBadge,
-  Star,
-  Zap,
   Save,
 } from "lucide-react";
 import {
@@ -62,30 +58,8 @@ import { AdminListFilter, AdminListSearch, matchesListSearch } from "../AdminLis
 import AdminSortDropdown, { SortOption } from "../AdminSortDropdown";
 import { Tooltip } from "@/src/components/ui/Tooltip";
 
-// --- Category Icons Lookup (Premium Lucide Icons instead of emojis) ---
-export const CATEGORY_ICON_OPTIONS = [
-  { name: "Trophy", label: "Trophy", icon: Trophy },
-  { name: "Medal", label: "Medal", icon: Medal },
-  { name: "Award", label: "Award", icon: Award },
-  { name: "FileBadge", label: "File Badge", icon: FileBadge },
-  { name: "Users", label: "Community / Users", icon: Users },
-  { name: "Star", label: "Star / Excellence", icon: Star },
-  { name: "Zap", label: "Technical / Zap", icon: Zap },
-];
-
-export const CATEGORY_ICON_LOOKUP: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
-  Trophy,
-  Medal,
-  Award,
-  FileBadge,
-  Users,
-  Star,
-  Zap,
-};
-
-export function renderCategoryIcon(iconName: string, size = 16, className = "text-blue-400") {
-  const clean = (iconName || "").replace(/^[^\w]+/, "").trim();
-  const IconComp = CATEGORY_ICON_LOOKUP[clean] || Award;
+function renderCategoryIcon(iconName: string, size = 16, className = "text-blue-400") {
+  const IconComp = categoryIcon(iconName || "");
   return <IconComp size={size} className={className} />;
 }
 
@@ -208,7 +182,8 @@ function SortableCertCard({ item, onEdit, onDelete, isDraggable, categoryName, c
             <div
               {...attributes}
               {...listeners}
-              className="size-8 rounded-lg bg-muted/60 border border-border cursor-grab active:cursor-grabbing text-muted-foreground hover:text-primary hover:bg-primary/10 transition-all flex items-center justify-center"
+              aria-label={`Atur urutan ${item.title}`}
+              className="size-11 touch-none rounded-lg bg-muted/60 border border-border cursor-grab active:cursor-grabbing text-muted-foreground hover:text-primary hover:bg-primary/10 transition-all flex items-center justify-center"
             >
               <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
                 <circle cx="5" cy="4" r="1.5" />
@@ -225,7 +200,8 @@ function SortableCertCard({ item, onEdit, onDelete, isDraggable, categoryName, c
           <AdminBtn
             variant="ghost"
             size="icon"
-            onClick={() => window.open(item.link, "_blank")}
+            disabled={!credentialUrl(item.link)}
+            onClick={() => window.open(credentialUrl(item.link), "_blank", "noopener,noreferrer")}
             aria-label="View Detail"
           >
             <Eye size={16} />
@@ -245,6 +221,7 @@ function SortableCertCard({ item, onEdit, onDelete, isDraggable, categoryName, c
           <AdminBtn
             variant="danger"
             size="icon"
+            disabled={isDraggable}
             onClick={() => onDelete(item.id!)}
             aria-label="Delete"
           >
@@ -253,15 +230,6 @@ function SortableCertCard({ item, onEdit, onDelete, isDraggable, categoryName, c
         </Tooltip>
       </div>
 
-      {isDraggable && (
-        <div
-          {...attributes}
-          {...listeners}
-          className="absolute top-4 right-4 p-2 text-slate-600 hover:text-blue-400 cursor-grab"
-        >
-          <GripVertical size={18} />
-        </div>
-      )}
     </div>
   );
 }
@@ -276,7 +244,7 @@ export default function CertificateManager() {
 
   const EMPTY_CAT = { name: "", name_id: "", icon: "", description: "", description_id: "" };
 
-  const { items, setItems, categories, fetchAllData, isLoading } = useCertifications();
+  const { items, categories: dbCategories, fetchAllData, isLoading, supportsExpiry, loadError } = useCertifications();
   const [form, setForm] = useState<CertificationItem>(EMPTY_FORM);
   const [editId, setEditId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -287,11 +255,11 @@ export default function CertificateManager() {
     title: string;
     message: string;
     onConfirm: () => void;
+    savingOrder?: boolean;
   } | null>(null);
-  const [dragSuccess, setDragSuccess] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterCategory, setFilterCategory] = useState<string>("all");
-  const [dbCategories, setDbCategories] = useState<{ id: string; name: string; name_id?: string; icon: string; description: string; description_id?: string }[]>([]);
+  const [savingOrder, setSavingOrder] = useState(false);
   const [imageResetKey, setImageResetKey] = useState(0);
   const [catForm, setCatForm] = useState(EMPTY_CAT);
   const [catEditId, setCatEditId] = useState<string | null>(null);
@@ -311,20 +279,23 @@ export default function CertificateManager() {
     }),
   );
 
-  useEffect(() => {
-    fetchCategories();
-  }, []);
-
-  const fetchCategories = async () => {
+  const moveCategory = async (index: number, offset: number) => {
+    if (savingOrder || !dbCategories[index + offset]) return;
+    setSavingOrder(true);
     try {
-      const data = await certificationsApi.getCategories();
-      if (data) setDbCategories(data);
-    } catch (err) {
-      toast.error("Gagal memuat kategori");
+      const next = arrayMove(dbCategories, index, index + offset);
+      const result = await Promise.allSettled(next.map((cat, n) =>
+        cat.order === n + 1 ? undefined : certificationsApi.updateCategory(cat.id, { order: n + 1 })));
+      if (result.some(r => r.status === "rejected")) toast.error("Sebagian urutan kategori gagal disimpan. Periksa kembali.");
+      else toast.success("Urutan kategori diperbarui.");
+    } finally {
+      await fetchAllData();
+      setSavingOrder(false);
     }
   };
 
   const handleSaveCategory = async () => {
+    if (isReordering || isLoading || loadError || savingOrder) return;
     if (!catForm.name.trim()) return toast.error("Nama kategori wajib diisi!");
     setIsAddingCat(true);
     try {
@@ -343,7 +314,7 @@ export default function CertificateManager() {
       } else {
         await certificationsApi.createCategory({
           ...payload,
-          order: dbCategories.length + 1,
+          order: Math.max(0, ...dbCategories.map(c => c.order || 0)) + 1,
         });
       }
 
@@ -374,17 +345,27 @@ export default function CertificateManager() {
       icon: cat.icon,
       description: cat.description || "",
     }); // ← ambil description dari DB
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    document.querySelector<HTMLInputElement>('[id^="certificate-category-name-"]')?.scrollIntoView({ block: "center" });
   };
 
   const handleDeleteCategory = (id: string) => {
+    if (loadError) return;
+    const count = items.filter(item => item.category_id === id).length;
+    if (count) {
+      setFilterCategory(id);
+      setSearchQuery("");
+      toast.error(`Pindahkan ${count} sertifikat ke kategori lain sebelum menghapus kategori ini.`);
+      return;
+    }
     setConfirmModal({
       isOpen: true,
       title: "Hapus Kategori Sertifikat?",
-      message: "Hapus kategori ini? Semua sertifikat di dalamnya akan ikut terhapus!",
+      message: "Hapus kategori kosong ini?",
       onConfirm: async () => {
         try {
           await certificationsApi.deleteCategory(id);
+          if (catEditId === id) { setCatEditId(null); setCatForm(EMPTY_CAT); }
+          if (form.category_id === id) setForm({ ...form, category_id: "" });
           toast.success("Kategori berhasil dihapus");
           fetchAllData();
         } catch (err) {
@@ -396,25 +377,42 @@ export default function CertificateManager() {
   };
 
   const handleSave = async () => {
+    if (isReordering || isLoading || loadError || savingOrder) return;
     if (!form.title.trim() || !form.category_id) {
       toast.error("Judul dan kategori wajib diisi!");
       return;
     }
 
+    if (form.link?.trim() && !credentialUrl(form.link)) {
+      toast.error("Gunakan alamat kredensial HTTPS yang lengkap.");
+      return;
+    }
+    if ((form.issue_month && !form.issue_year) || (form.expiry_month && !form.expiry_year)) {
+      toast.error("Lengkapi tahun untuk bulan yang dipilih.");
+      return;
+    }
+    if (form.expiry_year && toSortValue(form.expiry_year, form.expiry_month || "Dec") < toSortValue(form.issue_year, form.issue_month)) {
+      toast.error("Masa berlaku tidak boleh berakhir sebelum tanggal terbit.");
+      return;
+    }
     setIsSubmitting(true);
     try {
       const title_id = form.title_id.trim()
         ? form.title_id
         : await translateToIndonesian(form.title);
 
-      const dataToSave = { ...form, title_id };
+      const { expiry_month, expiry_year, ...draft } = form;
+      const dataToSave = {
+        ...draft, title_id, link: credentialUrl(form.link),
+        ...(supportsExpiry ? { expiry_month, expiry_year } : {}),
+      };
 
       if (editId) {
-        await certificationsApi.update(editId, dataToSave);
+        const { id: _id, order: _order, ...fields } = dataToSave;
+        await certificationsApi.update(editId, fields);
         toast.success("Sertifikat berhasil diperbarui");
       } else {
-        const maxOrder =
-          items.length > 0 ? Math.max(...items.map((i) => i.order)) + 1 : 1;
+        const maxOrder = Math.max(0, ...items.map(item => item.order ?? 0)) + 1;
         await certificationsApi.create({ ...dataToSave, order: maxOrder });
         toast.success("Sertifikat berhasil ditambahkan");
       }
@@ -435,13 +433,15 @@ export default function CertificateManager() {
   };
 
   const handleEdit = (item: CertificationItem) => {
-    setForm(item);
+    setForm({ ...item, title_id: item.title_id ?? "", issuer: item.issuer ?? "", credential_id: item.credential_id ?? "",
+      image_url: item.image_url ?? "", link: item.link === "#" ? "" : item.link ?? "" });
     setEditId(item.id!);
     setImageResetKey((prev) => prev + 1);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    document.querySelector<HTMLInputElement>('[id^="certificate-title-"]')?.scrollIntoView({ block: "center" });
   };
 
   const handleDelete = (id: string) => {
+    if (loadError || isLoading || savingOrder) return;
     setConfirmModal({
       isOpen: true,
       title: "Hapus Sertifikat secara Permanen?",
@@ -449,6 +449,7 @@ export default function CertificateManager() {
       onConfirm: async () => {
         try {
           await certificationsApi.deleteCertification(id);
+          if (editId === id) resetForm();
           toast.success("Sertifikat berhasil dihapus");
           fetchAllData();
         } catch (err) {
@@ -467,54 +468,42 @@ export default function CertificateManager() {
     const sourceList = filteredItems;
     const oldIndex = sourceList.findIndex((i) => i.id === active.id);
     const newIndex = sourceList.findIndex((i) => i.id === over.id);
+    if (oldIndex < 0 || newIndex < 0 || savingOrder) return;
     const reordered = arrayMove(sourceList, oldIndex, newIndex);
-
-    setPendingOrder(reordered);
-
-    // Update tampilan lokal dengan urutan baru
-    setItems((prev) => {
-      const otherItems = prev.filter(
-        (i) => !reordered.some((r) => r.id === i.id),
-      );
-      return [...otherItems, ...reordered].sort((a, b) => {
-        const aIdx = reordered.findIndex((r) => r.id === a.id);
-        const bIdx = reordered.findIndex((r) => r.id === b.id);
-        if (aIdx !== -1 && bIdx !== -1) return aIdx - bIdx;
-        return 0;
-      });
-    });
-  };
-
-  const handleConfirmOrder = async () => {
-    try {
-      // Kita update satu per satu urutannya
-      await Promise.all(
-        pendingOrder.map((item, index) =>
-          certificationsApi.updateOrder(item.id!, index + 1)
-        ),
-      );
-      setPendingOrder([]);
-      setConfirmModal(null);
-      setIsReordering(false);
-      setDragSuccess(true);
-      fetchAllData();
-      toast.success("Urutan berhasil disimpan");
-      setTimeout(() => setDragSuccess(false), 3000);
-    } catch (err) {
-      toast.error("Gagal menyimpan urutan baru");
-    }
+    // Keep the global slots of other categories intact during a filtered drag.
+    const scope = new Set(sourceList.map(item => item.id));
+    let next = 0;
+    setPendingOrder(pendingOrder.map(item => scope.has(item.id) ? reordered[next++] : item));
   };
 
   const handleDiscardOrder = () => {
-    fetchAllData();
     setPendingOrder([]);
     setIsReordering(false);
+  };
+
+  const handleConfirmOrder = async () => {
+    if (savingOrder) return;
+    setSavingOrder(true);
+    setConfirmModal(null);
+    try {
+      const result = await Promise.allSettled(pendingOrder.map((item, index) =>
+        item.order === index + 1 ? undefined : certificationsApi.updateOrder(item.id!, index + 1)));
+      if (result.some(r => r.status === "rejected")) {
+        toast.error("Sebagian urutan gagal disimpan. Periksa kembali daftar terbaru.");
+      } else {
+        toast.success("Urutan berhasil disimpan");
+      }
+    } finally {
+      await fetchAllData();
+      handleDiscardOrder();
+      setSavingOrder(false);
+    }
   };
 
   const query = searchQuery.trim().toLocaleLowerCase();
   const filterOptions = [{ value: "all", label: "Semua kategori" }, ...dbCategories.map((category) => ({ value: category.id, label: category.name }))];
   const activeCategory = filterOptions.some((option) => option.value === filterCategory) ? filterCategory : "all";
-  const filteredItems = items.filter((item) =>
+  const filteredItems = (isReordering ? pendingOrder : items).filter((item) =>
     (activeCategory === "all" || item.category_id === activeCategory) &&
     (isReordering || !query || matchesListSearch(query, item.title, item.title_id, item.issuer, item.credential_id)),
   );
@@ -582,9 +571,16 @@ export default function CertificateManager() {
       {/* ── Page Header ── */}
       <AdminPageHeader
         title="Certificates & Licenses"
-        subtitle="Kelola kategori sertifikasi, dokumen verifikasi, kredensial lisensi, dan sertifikat kompetensi."
+        subtitle="Kelola Section 8, kategori dan dokumen dalam arsip sertifikat."
         icon={Award}
       />
+
+      <CertificationIntroEditor certificates={items} categories={dbCategories} disabled={isLoading || loadError} />
+
+      {loadError && <div role="alert" className="flex flex-wrap items-center gap-3">
+        Data sertifikasi gagal dimuat. Muat ulang daftar sebelum menyimpan perubahan.
+        <AdminBtn onClick={fetchAllData} disabled={isLoading}>Coba lagi</AdminBtn>
+      </div>}
 
       {/* ── Kelola Kategori ── */}
       <AdminCard
@@ -596,10 +592,10 @@ export default function CertificateManager() {
         actions={<AdminDraftActions
             onTranslate={translateDraftFields(catForm, setCatForm, [["name_id", "name"], ["description_id", "description"]])}
             onReset={() => { setCatForm(EMPTY_CAT); setCatEditId(null); }}
-            disabled={isAddingCat}
+            disabled={isAddingCat || isReordering || savingOrder || isLoading || loadError}
           />}
         footer={<>
-          <AdminBtn onClick={handleSaveCategory} disabled={isAddingCat}><Save size={16} /> Simpan Kategori</AdminBtn>
+          <AdminBtn onClick={handleSaveCategory} disabled={isAddingCat || isReordering || savingOrder || isLoading || loadError}><Save size={16} /> Simpan Kategori</AdminBtn>
         </>}
       >
         <div className="grid gap-4 sm:grid-cols-2">
@@ -689,13 +685,13 @@ export default function CertificateManager() {
           {dbCategories.map((cat, i) => (
             <div
               key={cat.id}
-              className={`flex items-center justify-between p-4 rounded-2xl border transition-all ${
+              className={`flex flex-wrap gap-3 items-center justify-between p-4 rounded-2xl border transition-all ${
                 catEditId === cat.id
                   ? "bg-primary/10 border-primary/35"
                   : "bg-muted/30 border-border hover:border-primary/30"
               }`}
             >
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 min-w-0 wrap-anywhere">
                 <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
                   {renderCategoryIcon(cat.icon, 18)}
                 </div>
@@ -710,6 +706,13 @@ export default function CertificateManager() {
                 </div>
               </div>
               <div className="flex gap-2 shrink-0">
+                {[-1, 1].map(offset => <button key={offset} type="button"
+                  className="grid size-9 place-items-center rounded-lg hover:bg-muted disabled:opacity-40"
+                  disabled={!dbCategories[i + offset] || savingOrder || isLoading || loadError || isReordering}
+                  aria-label={(offset < 0 ? "Naikkan " : "Turunkan ") + cat.name}
+                  onClick={() => moveCategory(i, offset)}>
+                  {offset < 0 ? <ArrowUp size={16} /> : <ArrowDown size={16} />}
+                </button>)}
                 <Tooltip label="Edit category" side="top">
                   <button
                     onClick={() => handleEditCategory(cat)}
@@ -721,6 +724,7 @@ export default function CertificateManager() {
                 </Tooltip>
                 <Tooltip label="Delete category" side="top">
                   <button
+                    disabled={isReordering || isLoading || loadError || savingOrder}
                     onClick={() => handleDeleteCategory(cat.id)}
                     className="cursor-pointer rounded-lg p-2 text-destructive hover:bg-destructive/10"
                     aria-label="Delete category"
@@ -744,7 +748,7 @@ export default function CertificateManager() {
             controls={
               <ImageUpload
                 value={form.image_url}
-                onChange={(url) => setForm({ ...form, image_url: url })}
+                onChange={(url) => setForm(current => ({ ...current, image_url: url }))}
                 label="Unggah Gambar Sertifikat"
                 resetKey={imageResetKey}
                 previewClassName="h-[3.875rem]"
@@ -759,10 +763,10 @@ export default function CertificateManager() {
         actions={<AdminDraftActions
             onTranslate={translateDraftFields(form, setForm, [["title_id", "title"]])}
             onReset={resetForm}
-            disabled={isSubmitting}
+            disabled={isSubmitting || isReordering || isLoading || savingOrder}
           />}
         footer={<>
-          <AdminBtn onClick={handleSave} disabled={isSubmitting}><Save size={16} /> Simpan Sertifikat</AdminBtn>
+          <AdminBtn onClick={handleSave} disabled={isSubmitting || isReordering || savingOrder || isLoading || loadError}><Save size={16} /> Simpan Sertifikat</AdminBtn>
         </>}
       >
         <div className="space-y-6">
@@ -933,7 +937,7 @@ export default function CertificateManager() {
             </div>
 
             {/* EXPIRATION DATE */}
-            <div>
+            {supportsExpiry ? <div>
               <AdminFieldLabel>
                 Expiration Date{" "}
                 <span className="text-muted-foreground font-normal text-[11px]">
@@ -1047,7 +1051,9 @@ export default function CertificateManager() {
                   </AnimatePresence>
                 </div>
               </div>
-            </div>
+            </div> : <p className="text-xs text-muted-foreground">
+              Kolom masa berlaku belum tersedia di database ini.
+            </p>}
           </div>
 
           {/* ── Baris 5: Credential ID & Credential URL ── */}
@@ -1065,10 +1071,16 @@ export default function CertificateManager() {
             <div>
               <AdminFieldLabel>Credential URL</AdminFieldLabel>
               <AdminInput
+                type="url"
+                aria-label="Alamat kredensial HTTPS"
+                aria-invalid={!!form.link?.trim() && !credentialUrl(form.link)}
                 placeholder="https://www.credly.com/badges/..."
                 value={form.link}
                 onChange={(e) => setForm({ ...form, link: e.target.value })}
               />
+              {form.link?.trim() && !credentialUrl(form.link) && (
+                <p role="status" className="mt-2 text-xs text-destructive">Gunakan tautan HTTPS lengkap atau kosongkan kolom ini.</p>
+              )}
             </div>
           </div>
 
@@ -1079,6 +1091,11 @@ export default function CertificateManager() {
 
       </AdminCard>
 
+      {items.some(item => !dbCategories.some(c => c.id === item.category_id)) && (
+        <p role="alert" className="text-sm text-destructive">
+          Ada sertifikat tanpa kategori yang sesuai. Pilih kategori pada formulir edit agar sertifikat muncul di arsip.
+        </p>
+      )}
       {/* ── Filter & Reorder Controls ── */}
       <div className="relative z-40 flex flex-col items-start gap-3 bg-card px-5 py-3 rounded-2xl border border-border/80 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-4">
@@ -1106,24 +1123,25 @@ export default function CertificateManager() {
           {isReordering ? (
             <div className="flex gap-2">
               <AdminBtn
+                disabled={savingOrder}
                 onClick={() =>
                   setConfirmModal({
                     isOpen: true,
                     title: "Simpan Urutan Baru?",
+                    savingOrder: true,
                     message: "Urutan sertifikat akan diperbarui dan langsung terlihat di halaman portfolio.",
                     onConfirm: handleConfirmOrder,
                   })
                 }
                 size="normal"
               >
-                <Check size={16} /> Save
+                <Check size={16} /> Simpan urutan
               </AdminBtn>
               <AdminBtn
                 variant="secondary"
-                onClick={() => {
-                  fetchAllData();
-                  setIsReordering(false);
-                }}
+                aria-label="Batalkan pengurutan"
+                disabled={savingOrder}
+                onClick={handleDiscardOrder}
                 size="normal"
               >
                 <X size={16} />
@@ -1132,7 +1150,8 @@ export default function CertificateManager() {
           ) : (
             <button
               type="button"
-              onClick={() => setIsReordering(true)}
+              disabled={isLoading || loadError || savingOrder || isSubmitting || isAddingCat || filteredItems.length < 2}
+              onClick={() => { setPendingOrder(items); setIsReordering(true); }}
               aria-label="Atur urutan sertifikat"
               className="p-2.5 rounded-xl bg-muted/50 border border-border text-muted-foreground hover:text-foreground transition-all cursor-pointer"
             >
@@ -1197,15 +1216,11 @@ export default function CertificateManager() {
         title={confirmModal?.title || ""}
         message={confirmModal?.message || ""}
         onConfirm={confirmModal?.onConfirm || (() => {})}
+        confirmText={confirmModal?.savingOrder ? "Simpan urutan" : undefined}
+        variant={confirmModal?.savingOrder ? "primary" : "danger"}
         onCancel={() => setConfirmModal(null)}
       />
 
-      {/* ── Notifikasi Sukses ── */}
-      {dragSuccess && (
-        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[999] bg-green-500/20 border border-green-500/40 text-green-400 px-8 py-4 rounded-2xl font-bold text-sm backdrop-blur-xl shadow-2xl flex items-center gap-3">
-          <Check size={18} /> Order saved successfully!
-        </div>
-      )}
     </div>
   );
 }

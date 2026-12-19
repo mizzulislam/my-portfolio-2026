@@ -4,7 +4,7 @@
  */
 
 import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Outlet } from "react-router-dom";
 import { MotionConfig } from 'motion/react';
 import { ProjectPage } from "./features/projects/ProjectPage";
 import { translations } from './constants';
@@ -12,6 +12,14 @@ import { Toaster } from "./components/ui/sonner";
 import { OverlayScrollbar } from "./components/layout/OverlayScrollbar";
 import type { PortfolioMode } from "./types/portfolioMode";
 
+import { usePortfolioCertifications } from "./hooks/usePortfolioCertifications";
+import { CertificateBoundary } from "./features/certifications/CertificateBoundary";
+
+function PublicPortfolio({ lang }: { lang: "id" | "en" }) {
+  return <Outlet context={usePortfolioCertifications(translations[lang], lang)} />;
+}
+
+const CertificateArchivePage = lazy(() => import("./features/certifications/CertificateArchivePage"));
 const HomePage = lazy(() => import("./app/HomePage"));
 const Login = lazy(() => import("./components/Login"));
 const Admin = lazy(() => import("./components/Admin"));
@@ -60,6 +68,7 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/admin" element={<Admin />} />
       <Route path="/admin/projects/edit-detail/:id" element={<Admin />} />
+      <Route path="/admin/projects/preview/:id" element={<Admin />} />
       <Route
         path="/project/:id"
         element={
@@ -88,6 +97,13 @@ export default function App() {
           />
         }
       />
+      <Route element={<PublicPortfolio lang={lang} />}>
+      <Route path="/certifications/:id?" element={
+        <CertificateBoundary lang={lang} returnHome={identityMode === "creator" ? "/?mode=seni#certifications" : "/#certifications"}>
+          <CertificateArchivePage lang={lang} setLang={setLang} isDark={isDark} setIsDark={setIsDark}
+            isMusicPlaying={isMusicPlaying} toggleMusic={toggleMusic} contactLabel={t.contactBtn} mode={identityMode} />
+        </CertificateBoundary>
+      } />
       <Route
         path="/"
         element={
@@ -106,6 +122,7 @@ export default function App() {
           />
         }
       />
+      </Route>
       </Routes>
       </Suspense>
     </MotionConfig>

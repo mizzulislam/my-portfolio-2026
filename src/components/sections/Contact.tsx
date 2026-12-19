@@ -170,7 +170,7 @@ export function Contact({ isDark, t, lang }: ContactProps) {
   };
 
   return (
-    <section id="contact" className="py-20 px-4 sm:px-6 transition-colors bg-background">
+    <section id="contact" tabIndex={-1} className="py-20 px-4 sm:px-6 transition-colors bg-background">
       <SectionHeader
         title={t.contactHeader}
         subTitle={t.contactSub}
@@ -226,6 +226,7 @@ export function Contact({ isDark, t, lang }: ContactProps) {
             <div className="hidden md:flex items-center gap-4 pt-4 border-t border-dashed border-border">
               <div className="w-20 h-24 rounded-xl border border-border bg-muted/30 p-1.5 flex items-center justify-center rotate-[-3deg] shadow-2xs shrink-0 overflow-hidden">
                 <AssetImage
+                  defer
                   src="/assets/creative-ledger/contact/postage-stamp.webp"
                   alt="Yogyakarta 2026 Stamp"
                   loading="lazy"

@@ -5,7 +5,6 @@ export * from "./EducationCard";
 export * from "./SkillLogoBox";
 export * from "./UFOScanner";
 export * from "./TechnicalCarousel";
-export * from "./CertCategoryCarousel";
 export * from "./CertZoomCarousel";
 export * from "./AnimatedCounter";
 export * from "./TextReveal";

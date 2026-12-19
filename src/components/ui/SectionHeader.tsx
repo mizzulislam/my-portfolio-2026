@@ -61,7 +61,6 @@ import {
   SoftSkill,
   HardSkill,
   CertCategory,
-  CertDescriptions,
   CertItem,
 } from "../../types";
 

@@ -57,20 +57,25 @@ export const siteSettingsApi = {
     return siteSettingsApi.getCached();
   },
 
-  update: async (settings: Partial<SiteSettings>, auditDetails?: string): Promise<SiteSettings> => {
+  update: async (
+    settings: Partial<SiteSettings>,
+    auditDetails?: string,
+    landingKey?: keyof SiteSettings["landing_content"],
+  ): Promise<SiteSettings> => {
     const updated: SiteSettings = {
       ...normalizeSiteSettings({ ...DEFAULT_SITE_SETTINGS, ...settings }),
       updated_at: new Date().toISOString(),
     };
     const { id: _ignoredId, ...payload } = updated;
 
-    const { data: existing, error: fetchError } = await supabase
-      .from("site_settings")
-      .select("id, updated_at")
-      .limit(1)
-      .maybeSingle();
+    const source = supabase.from("site_settings");
+    const check = landingKey
+      ? source.select("id, updated_at, landing_content")
+      : source.select("id, updated_at");
+    const { data: existing, error: fetchError } = await check.limit(1).maybeSingle();
 
     if (fetchError) {
+      if (isMissingColumnError(fetchError)) throw new Error(MIGRATION_HINT);
       throw new Error("Gagal memeriksa konfigurasi situs di database.");
     }
 
@@ -78,8 +83,22 @@ export const siteSettingsApi = {
       throw new Error("Pengaturan sudah berubah sejak dibuka. Salin draft yang ingin dipertahankan, lalu muat ulang CMS.");
     }
 
+    // Preserve the raw JSON for other sections, including fields this editor doesn't know about.
+    const storedLanding = existing && "landing_content" in existing ? existing.landing_content : undefined;
+    if (landingKey && existing && (!storedLanding || typeof storedLanding !== "object" || Array.isArray(storedLanding))) {
+      throw new Error("Konten beranda tidak valid. Periksa pengaturan situs sebelum menyimpan.");
+    }
+    const changes = landingKey && existing
+      ? {
+          updated_at: updated.updated_at,
+          landing_content: {
+            ...(typeof storedLanding === "object" ? storedLanding : {}),
+            [landingKey]: updated.landing_content[landingKey],
+          },
+        }
+      : payload;
     const table = supabase.from("site_settings");
-    let mutation = existing?.id ? table.update(payload).eq("id", existing.id) : table.insert(payload);
+    let mutation = existing?.id ? table.update(changes).eq("id", existing.id) : table.insert(payload);
     if (existing) {
       mutation = existing.updated_at
         ? mutation.eq("updated_at", existing.updated_at)

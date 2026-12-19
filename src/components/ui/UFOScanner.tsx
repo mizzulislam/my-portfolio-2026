@@ -1,16 +1,13 @@
-import React, { useState, useRef, useEffect } from "react";
 import { motion, MotionValue } from "motion/react";
 
 export function UFOScanner({
   isDark,
   mouseX,
   mouseY,
-  isHovering,
 }: {
   isDark: boolean;
   mouseX: MotionValue<number>;
   mouseY: MotionValue<number>;
-  isHovering: boolean;
 }) {
   return (
     <motion.div
@@ -30,7 +27,7 @@ export function UFOScanner({
         translateX: "-50%",
         translateY: "-50%",
       }}
-      className="absolute z-[100] pointer-events-none w-14 h-3.5"
+      className="absolute top-0 left-0 z-[100] pointer-events-none w-14 h-3.5"
     >
       <div className="relative">
         {/* Very Slim UFO Body */}

@@ -1,16 +1,21 @@
+import { useSectionPreload } from "../../hooks/useSectionPreload";
+import { useSectionActivity } from "../../hooks/useSectionActivity";
+import mobileVideo from "../../assets/landing/hero/mode-mobile.webm";
+import videoPoster from "../../assets/landing/hero/mode-poster.webp";
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { motion } from "motion/react";
-import { ArrowRight, Linkedin, Instagram, Youtube, Github, FileText } from "lucide-react";
+import { ArrowDownRight, Linkedin, Instagram, Youtube, Github, FileText } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useLenis } from "lenis/react";
-import { useSiteSettings } from "../../hooks/useSiteSettings";
-import { DEFAULT_LANDING_CONTENT, Bilingual } from "../../types/siteSettings";
+import { DEFAULT_LANDING_CONTENT, Bilingual, type SiteSettings } from "../../types/siteSettings";
 import { cn } from "../../lib/utils";
 import { lockPageScroll } from "../../lib/pageScrollLock";
 import { Tooltip } from "../ui/Tooltip";
 
 interface ModeVideoShowcaseProps {
+  settings: SiteSettings;
   skipIntro?: boolean;
+  prepareEarly?: boolean;
   isDark?: boolean;
   lang?: "en" | "id";
 }
@@ -32,9 +37,11 @@ const MAX_STEP = 6;
 const CTA_DRAG_THRESHOLD = 0.72;
 
 export function ModeVideoShowcase({
+  settings,
   isDark = true,
   lang = "id",
   skipIntro = false,
+  prepareEarly = false,
 }: ModeVideoShowcaseProps) {
   const navigate = useNavigate();
   const [step, setStep] = useState<number>(() => {
@@ -53,10 +60,8 @@ export function ModeVideoShowcase({
   });
 
   const [isFrozen, setIsFrozen] = useState(false);
-  const [shouldLoadVideo, setShouldLoadVideo] = useState(false);
   const [ctaDragWidth, setCtaDragWidth] = useState<number | null>(null);
   const [isCtaDragging, setIsCtaDragging] = useState(false);
-  const settings = useSiteSettings();
   const showcase = settings.landing_content.showcase;
   const d = DEFAULT_LANDING_CONTENT.showcase;
   const sectionRef = useRef<HTMLElement>(null);
@@ -71,21 +76,22 @@ export function ModeVideoShowcase({
   const ctaGestureMovedRef = useRef(false);
   const lenis = useLenis();
 
-  useEffect(() => {
-    const section = sectionRef.current;
-    if (!section || typeof IntersectionObserver === "undefined") {
-      setShouldLoadVideo(true);
-      return;
-    }
+  const shouldLoadVideo = useSectionPreload(sectionRef, 1);
+  const visible = useSectionActivity(sectionRef);
+  const player = useRef<HTMLVideoElement>(null);
+  // Pick once per visit to avoid restarting the video on rotation or resize.
+  const [compact] = useState(() => window.matchMedia("(max-width: 1023px)").matches);
+  const [retryOriginal, setRetryOriginal] = useState(false);
+  const videoUrl = showcase.video_url?.trim() || d.video_url;
+  const bundled = videoUrl === d.video_url;
+  const source = bundled && compact && !retryOriginal ? mobileVideo : videoUrl;
 
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      setShouldLoadVideo(true);
-      observer.disconnect();
-    }, { rootMargin: "240px 0px" });
-    observer.observe(section);
-    return () => observer.disconnect();
-  }, []);
+  useEffect(() => {
+    const video = player.current;
+    if (!video || !shouldLoadVideo) return;
+    if (visible) void video.play().catch(() => { /* Keep the poster when autoplay is blocked. */ });
+    else video.pause();
+  }, [visible, source, shouldLoadVideo]);
 
   const advanceStep = useCallback(
     (delta = 999) => {
@@ -247,7 +253,6 @@ export function ModeVideoShowcase({
   const ctaLinkProps = ctaIsExternal
     ? { href: ctaHref, target: "_blank", rel: "noreferrer" }
     : { to: ctaHref };
-  const videoUrl = showcase.video_url?.trim() || d.video_url;
   const cvLabel = pick(showcase.cv_label, d.cv_label, lang);
   const socials = [
     { href: settings.resume_url, label: cvLabel, icon: FileText },
@@ -435,13 +440,14 @@ export function ModeVideoShowcase({
     >
       {/* Full-Screen Video */}
       <video
-        key={videoUrl}
-        src={shouldLoadVideo ? videoUrl : undefined}
-        autoPlay
+        ref={player}
+        src={shouldLoadVideo ? source : undefined}
+        poster={shouldLoadVideo && bundled ? videoPoster : undefined}
+        onError={() => { if (source === mobileVideo) setRetryOriginal(true); }}
         loop
         muted
         playsInline
-        preload="auto"
+        preload={prepareEarly && bundled ? "auto" : "metadata"}
         className="w-full h-full object-cover object-center"
       />
 
@@ -605,7 +611,7 @@ export function ModeVideoShowcase({
                 <span className="relative z-10">
                   {ctaLabel}
                 </span>
-                <ArrowRight className="relative z-10 size-4 not-italic transition-transform duration-300 group-hover:translate-x-0.5" />
+                <ArrowDownRight aria-hidden="true" className="relative z-10 size-4 not-italic motion-safe:transition-transform motion-safe:duration-160 motion-safe:group-hover:translate-x-[3px] motion-safe:group-hover:translate-y-[3px]" />
               </CtaComp>
             </motion.div>
           </div>

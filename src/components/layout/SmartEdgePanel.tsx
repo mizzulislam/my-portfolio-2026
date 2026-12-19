@@ -29,16 +29,7 @@ export function SmartEdgePanel({
   className = "",
 }: SmartEdgePanelProps) {
   const [edgeOpen, setEdgeOpen] = useState(false);
-  const [isMobile, setIsMobile] = useState(false);
   const edgeRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const media = window.matchMedia("(max-width: 639px)");
-    const syncViewport = () => setIsMobile(media.matches);
-    syncViewport();
-    media.addEventListener("change", syncViewport);
-    return () => media.removeEventListener("change", syncViewport);
-  }, []);
 
   useEffect(() => {
     if (!edgeOpen) return;
@@ -48,7 +39,10 @@ export function SmartEdgePanel({
       }
     };
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setEdgeOpen(false);
+      if (e.key === "Escape") {
+        if (edgeRef.current?.contains(document.activeElement)) edgeRef.current.querySelector<HTMLButtonElement>("[aria-expanded]")?.focus();
+        setEdgeOpen(false);
+      }
     };
     document.addEventListener("pointerdown", handleOutside);
     document.addEventListener("keydown", handleKey);
@@ -61,12 +55,13 @@ export function SmartEdgePanel({
   return (
     <div
       ref={edgeRef}
-      onMouseEnter={() => setEdgeOpen(true)}
-      onMouseLeave={() => setEdgeOpen(false)}
+      onPointerEnter={event => { if (event.pointerType === "mouse") setEdgeOpen(true); }}
+      onPointerLeave={event => { if (event.pointerType === "mouse") setEdgeOpen(false); }}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setEdgeOpen(false); }}
       className={`fixed left-0 top-1/2 -translate-y-1/2 z-[999] flex items-center ${className}`}
     >
       <div
-        className={`flex items-center rounded-r-xl border border-l-0 shadow-xl backdrop-blur-md transition-colors duration-300 overflow-hidden ${
+        className={`flex items-center rounded-r-xl border border-l-0 shadow-xl backdrop-blur-md transition-colors duration-300 ${
           isDark
             ? "bg-white text-slate-900 border-slate-200/90"
             : "bg-primary text-white border-primary/80"
@@ -74,9 +69,10 @@ export function SmartEdgePanel({
       >
         {/* Smooth Spring-Animated 4 Controls */}
         <motion.div
+          inert={!edgeOpen}
           initial={false}
           animate={{
-            width: edgeOpen ? (isMobile ? 44 : 52) : 0,
+            width: edgeOpen ? 52 : 0,
             opacity: edgeOpen ? 1 : 0,
           }}
           transition={{
@@ -88,8 +84,8 @@ export function SmartEdgePanel({
           className="overflow-hidden shrink-0"
         >
           <div
-            style={{ width: isMobile ? 44 : 52 }}
-            className="flex flex-col items-center gap-1 py-2 pl-1 pr-0.5 sm:gap-1.5 sm:py-2.5 sm:pl-2"
+            style={{ width: 52 }}
+            className="flex flex-col items-center gap-1 py-2 px-1 sm:gap-1.5 sm:py-2.5"
           >
             {/* 1. Toggle Theme */}
             <Tooltip
@@ -108,8 +104,8 @@ export function SmartEdgePanel({
             <button
               type="button"
               onClick={() => setIsDark(!isDark)}
-              aria-label="Toggle theme"
-              className={`size-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer sm:size-9 sm:rounded-xl ${
+              aria-label={lang === "id" ? "Ganti tema" : "Toggle theme"}
+              className={`size-11 rounded-lg flex items-center justify-center transition-colors cursor-pointer sm:rounded-xl ${
                 isDark
                   ? "hover:bg-slate-100 text-amber-500"
                   : "hover:bg-white/15 text-white"
@@ -124,8 +120,8 @@ export function SmartEdgePanel({
             <button
               type="button"
               onClick={() => setLang(lang === "en" ? "id" : "en")}
-              aria-label="Change language"
-              className={`size-8 rounded-lg flex items-center justify-center text-[11px] font-extrabold uppercase tracking-wider transition-colors cursor-pointer sm:size-9 sm:rounded-xl sm:text-xs ${
+              aria-label={lang === "id" ? "Ganti bahasa" : "Change language"}
+              className={`size-11 rounded-lg flex items-center justify-center text-[11px] font-extrabold uppercase tracking-wider transition-colors cursor-pointer sm:rounded-xl sm:text-xs ${
                 isDark
                   ? "hover:bg-slate-100 text-slate-600"
                   : "hover:bg-white/15 text-white"
@@ -140,8 +136,8 @@ export function SmartEdgePanel({
             <button
               type="button"
               onClick={toggleMusic}
-              aria-label="Toggle music player"
-              className={`size-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer sm:size-9 sm:rounded-xl ${
+              aria-label={lang === "id" ? "Putar atau jeda musik" : "Toggle music player"}
+              className={`size-11 rounded-lg flex items-center justify-center transition-colors cursor-pointer sm:rounded-xl ${
                 isDark
                   ? "hover:bg-slate-100 text-slate-600"
                   : "hover:bg-white/15 text-white"
@@ -169,7 +165,7 @@ export function SmartEdgePanel({
                 }
               }}
               aria-label={contactLabel}
-              className={`size-8 rounded-lg flex items-center justify-center shadow-sm transition-all active:scale-95 sm:size-9 sm:rounded-xl ${
+              className={`size-11 rounded-lg flex items-center justify-center shadow-sm transition-all active:scale-95 sm:rounded-xl ${
                 isDark
                   ? "bg-primary hover:bg-primary/90 text-white"
                   : "bg-white hover:bg-white/90 text-primary"
@@ -185,9 +181,16 @@ export function SmartEdgePanel({
         <button
           type="button"
           onClick={() => setEdgeOpen((prev) => !prev)}
-          aria-label="Toggle quick controls"
+          onKeyDown={event => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              setEdgeOpen(true);
+              requestAnimationFrame(() => edgeRef.current?.querySelector("button")?.focus());
+            }
+          }}
+          aria-label={lang === "id" ? "Kontrol cepat" : "Toggle quick controls"}
           aria-expanded={edgeOpen}
-          className="w-4 min-w-4 min-h-11 py-3 flex flex-col items-center justify-center gap-1 cursor-pointer select-none shrink-0 sm:min-h-0 sm:py-4"
+          className="relative pointer-coarse:before:absolute pointer-coarse:before:left-0 pointer-coarse:before:h-full pointer-coarse:before:w-11 w-4 min-w-4 min-h-11 py-3 flex flex-col items-center justify-center gap-1 cursor-pointer select-none shrink-0 sm:min-h-0 sm:py-4"
         >
           <span
             className={`w-0.5 h-3.5 rounded-full transition-colors ${

@@ -1,5 +1,6 @@
-import React, { useState, useRef, useEffect } from "react";
-import { motion, MotionValue } from "motion/react";
+import { memo } from "react";
+import { SectionImage } from "./creative-ledger/AssetImage";
+import { motion } from "motion/react";
 import {
   CheckCircle2,
   ShieldCheck,
@@ -28,40 +29,12 @@ interface SkillLogoBoxProps {
   skill: TechnicalTool | SoftSkill | HardSkill;
   isDark: boolean;
   type: "tech" | "soft" | "hard";
-  beamX?: MotionValue<number> | null
-  parentRef?: React.RefObject<HTMLDivElement | null> | null;
+  isRevealed?: boolean;
 }
 
-export function SkillLogoBox({
-  skill, isDark, type, beamX = null, parentRef = null,
+export const SkillLogoBox = memo(function SkillLogoBox({
+  skill, isDark, type, isRevealed = false,
 }: SkillLogoBoxProps) {
-  const boxRef = useRef<HTMLDivElement>(null);
-  const [isRevealed, setIsRevealed] = useState(false);
-
-  useEffect(() => {
-    // Hanya berlaku untuk type tech dengan beamX aktif
-    if (type !== "tech" || beamX === null) {
-      setIsRevealed(false);
-      return;
-    }
-
-    const checkReveal = (val: number) => {
-      if (!boxRef.current) return;
-      const rect = boxRef.current.getBoundingClientRect();
-      const boxCenterX = (rect.left + rect.right) / 2;
-      const distance = Math.abs(boxCenterX - val);
-      setIsRevealed(distance < 60);
-    };
-
-    // Subscribe ke perubahan MotionValue
-    const unsubscribe = beamX.on("change", checkReveal);
-
-    // Cek posisi saat ini juga
-    checkReveal(beamX.get());
-
-    return () => unsubscribe();
-  }, [beamX, type]);
-
   const getStyle = (
     name: string | TechnicalTool | SoftSkill | HardSkill,
     skillType: string,
@@ -130,7 +103,6 @@ export function SkillLogoBox({
     const tool = skill; // in this case skill is the object {name, logo}
     return (
       <div
-        ref={boxRef}
         className="flex flex-col items-center group relative cursor-default perspective-1000"
       >
         <motion.div
@@ -161,7 +133,7 @@ export function SkillLogoBox({
             }`}
           >
             {(tool as TechnicalTool).logo ? (
-              <img
+              <SectionImage
                 src={(tool as TechnicalTool).logo}
                 alt={(tool as TechnicalTool).name}
                 className="w-full h-full object-contain"
@@ -227,4 +199,4 @@ export function SkillLogoBox({
       </span>
     </motion.div>
   );
-}
+});

@@ -1,8 +1,10 @@
-import React, { useState, useEffect, useRef } from "react";
-import { AnimatePresence, motion, useMotionValue } from "motion/react";
+import { lazy, Suspense, useCallback, useState, useEffect, useRef } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { useLocation } from "react-router-dom";
 import { ReactLenis } from "lenis/react";
-import { useCareerExperience } from "../hooks/useCareerExperience";
+import { preloadSection, sectionPreloadEnabled, useIdlePreload, useSectionPreload } from "../hooks/useSectionPreload";
 import { useSiteSettings } from "../hooks/useSiteSettings";
+import { usePortfolioSkills } from "../hooks/usePortfolioSkills";
 import type { Translation } from "../types";
 
 // Layout Components
@@ -13,23 +15,87 @@ import { Footer } from '../components/layout/Footer';
 // Section Components
 import { Hero } from '../components/sections/Hero';
 import { ModeVideoShowcase } from '../components/sections/ModeVideoShowcase';
-import { EducationDeskShowcase } from '../components/sections/EducationDeskShowcase';
-import { WorkExperienceDeskShowcase } from '../components/sections/WorkExperienceDeskShowcase';
 import { WorkApproachSection } from '../components/sections/WorkApproachSection';
 import { PixelTransition } from '../components/ui/PixelTransition';
-import { ProjectsShowcaseSection } from '../components/sections/ProjectsShowcaseSection';
 import { ProjectArchiveSection } from '../features/projects/ProjectArchiveSection';
-import { usePortfolioProjects } from '../features/projects/usePortfolioProjects';
 import { IdentityShowcase } from '../components/sections/IdentityShowcase';
 import { HobbyMap } from '../components/ui/creative-ledger/HobbyMap';
-import { KineticMarquee } from '../components/ui/creative-ledger/KineticMarquee';
-import { Skills } from '../components/sections/Skills';
-import { Certifications } from '../components/sections/Certifications';
+import { SkillsOverview } from '../components/sections/SkillsOverview';
+import { CertificationSection } from "../features/certifications/CertificationSection";
+import { useCertificateCollection } from "../hooks/usePortfolioCertifications";
 import { Contact } from '../components/sections/Contact';
+
+// The desk anchors stay available while each interactive scene loads.
+const EducationDeskShowcase = lazy(() => import("../components/sections/EducationDeskShowcase")
+  .then(module => ({ default: module.EducationDeskShowcase })));
+const WorkExperienceDeskShowcase = lazy(() => import("../components/sections/WorkExperienceDeskShowcase")
+  .then(module => ({ default: module.WorkExperienceDeskShowcase })));
+
+function DeskMounted({ onReady }: { onReady: () => void }) {
+  useEffect(onReady, [onReady]);
+  return null;
+}
+
+function DeskScene({ ready, id, children, onReady }: {
+  ready: boolean; id: string; children: React.ReactNode; onReady: () => void;
+}) {
+  const placeholder = <section id={id} className="min-h-screen" />;
+  if (!ready) return placeholder;
+  return <Suspense fallback={placeholder}>{children}<DeskMounted onReady={onReady} /></Suspense>;
+}
 
 const workSectionId = "experience-showcase";
 const educationSectionId = "education-showcase";
+const contentSections = ["skills", "certifications", "contact"];
+// Keep links saved before the 35mm section was retired working.
+const linkedSection = () => window.location.hash === "#certifications-backup"
+  ? "certifications" : window.location.hash.slice(1);
+const isContentSection = (id: string) => contentSections.includes(id);
 const navEnKeys = ['mode-showcase', educationSectionId, workSectionId, 'my-projects', 'skills', 'certifications'];
+
+function focusContentSection(target: HTMLElement, returnToArchiveLink: boolean) {
+  const navbar = document.querySelector<HTMLElement>("nav.fixed");
+  let offset = 0;
+  const align = () => {
+    const top = target.getBoundingClientRect().top;
+    // A downward correction hides the smart header. Moving up reveals it again.
+    if (top > offset + 1) offset = 0;
+    if (top < -1) offset = navbar?.offsetHeight ?? 0;
+    // Keep the bottom category links in view when the header reappears on return.
+    if (target.id === "certifications") target.style.setProperty("--cert-header-offset", offset + "px");
+    if (Math.abs(top - offset) > 1) window.scrollBy({ top: top - offset, behavior: "instant" });
+  };
+  align();
+  const focus = target.id === "certifications" && returnToArchiveLink
+    ? target.querySelector<HTMLElement>(".certificate-cta") ?? target : target;
+  focus.focus({ preventScroll: true });
+
+  // The project archive and the new list can still change height above a direct link.
+  // Stop correcting the position as soon as the visitor takes over.
+  const events = new AbortController();
+  const observer = new ResizeObserver(align);
+  const stop = () => {
+    observer.disconnect();
+    events.abort();
+  };
+  const above = ["my-projects", ...contentSections.slice(0, contentSections.indexOf(target.id))];
+  if (target.id === "contact") above.push("identity", "hobby-map");
+  for (const id of above) {
+    const section = document.getElementById(id);
+    if (section) observer.observe(section);
+  }
+  for (const event of ["wheel", "pointerdown", "touchstart", "keydown", "click", "hashchange"]) {
+    window.addEventListener(event, stop, { passive: true, signal: events.signal });
+  }
+  // Back can restore the anchor before the navbar finishes sliding into view.
+  navbar?.addEventListener("transitionend", event => {
+    if (event.target !== navbar || document.activeElement !== focus) return;
+    offset = Math.max(0, navbar.getBoundingClientRect().bottom);
+    align();
+  }, { signal: events.signal });
+  focus.addEventListener("blur", stop, { signal: events.signal });
+  return stop;
+}
 
 interface HomePageProps {
   t: Translation;
@@ -49,33 +115,61 @@ export default function HomePage({
   t, lang, setLang, isDark, setIsDark, isMusicPlaying, toggleMusic,
   identityMode, setIdentityMode, section3Slide, setSection3Slide,
 }: HomePageProps) {
+  const { state } = useLocation();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [isTechnicalScannerActive, setIsTechnicalScannerActive] = useState(false);
-  const globalMouseX = useMotionValue(0);
-  const globalMouseY = useMotionValue(0);
-  const [isSkillsHovering, setIsSkillsHovering] = useState(false);
-  const skillsSectionRef = useRef<HTMLDivElement>(null);
   const [deskNavigation, setDeskNavigation] = useState<{ id: string; direct: boolean } | null>(() => {
-    const id = window.location.hash.slice(1);
-    return id === "my-projects" || id === "project-carousel" ? { id, direct: true } : null;
+    const id = linkedSection();
+    if (isContentSection(id)) return { id, direct: true };
+    return id === "my-projects" || id === "project-carousel" ? { id: "my-projects", direct: true } : null;
   });
-  const portfolio = usePortfolioProjects(t, lang);
-  const careerExperience = useCareerExperience(lang);
-  const { full_name, landing_content } = useSiteSettings();
+  const desksRef = useRef<HTMLDivElement>(null);
+  const [introStarted, setIntroStarted] = useState(false);
+  const [deskMounted, setDeskMounted] = useState(false);
+  const onIntroStart = useCallback(() => setIntroStarted(true), []);
+  const onDeskReady = useCallback(() => setDeskMounted(true), []);
+  const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+  const prepareEarly = sectionPreloadEnabled && introStarted && !saveData && !deskNavigation;
+  const desksNear = useSectionPreload(desksRef, 1);
+  const earlyDesk = useIdlePreload(prepareEarly && !desksNear, 300);
+  const requestedDesk = deskNavigation?.id === workSectionId || deskNavigation?.id === educationSectionId;
+  const showActive = earlyDesk || desksNear || requestedDesk || deskMounted;
+  // Mount the other slide only after the active lazy module has committed.
+  // Keep both in place on approach, including during the horizontal animation.
+  const otherReady = useIdlePreload(deskMounted && (!saveData || desksNear), 600);
+  const desksInView = useSectionPreload(desksRef, 0);
+  const showBoth = otherReady || desksInView;
+  const settings = useSiteSettings();
+  const skills = usePortfolioSkills(t, lang);
+  const certRef = useRef<HTMLElement>(null);
+  const certNear = useSectionPreload(certRef, 1.5);
+  const certificates = useCertificateCollection(certNear);
+  const modeQuery = identityMode === "creator" ? "?mode=seni" : "";
+  const { full_name, landing_content } = settings;
 
   const navigateToDesk = (id: string) => {
+    if (isContentSection(id)) window.dispatchEvent(new Event("portfolio:navigate"));
+    preloadSection(id);
     if (id === workSectionId || id === educationSectionId) {
       setSection3Slide(id === workSectionId ? "work" : "education");
-    } else if (id !== "my-projects") return false;
+    } else if (id !== "my-projects" && !isContentSection(id)) return false;
     setDeskNavigation({ id, direct: false });
     return true;
   };
 
   useEffect(() => {
     const openLinkedDesk = () => {
-      const hash = window.location.hash.slice(1);
+      const hash = linkedSection();
+      if (hash === "project-carousel") {
+        setDeskNavigation({ id: "my-projects", direct: true });
+        return;
+      }
       const id = hash === "experience" ? workSectionId : hash;
+      if (isContentSection(id)) {
+        preloadSection(id);
+        setDeskNavigation({ id, direct: true });
+        return;
+      }
       if (id !== workSectionId && id !== educationSectionId) return;
 
       setSection3Slide(id === workSectionId ? "work" : "education");
@@ -90,14 +184,25 @@ export default function HomePage({
   useEffect(() => {
     if (!deskNavigation) return;
     const { id, direct } = deskNavigation;
+    let stopAligning: (() => void) | undefined;
     const frame = requestAnimationFrame(() => {
       const target = document.getElementById(id);
       if (!target) return;
       const instant = direct || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      window.history.replaceState(window.history.state, "", `#${id}`);
+      const params = new URLSearchParams(window.location.search);
+      if (identityMode === "creator") params.set("mode", "seni");
+      else params.delete("mode");
+      window.history.replaceState(window.history.state, "", (params.size ? "?" + params : "") + "#" + id);
+      if (isContentSection(id)) {
+        stopAligning = focusContentSection(target, direct && state?.focusCertificateLink);
+        return;
+      }
       window.scrollTo({ top: window.scrollY + target.getBoundingClientRect().top, behavior: instant ? "instant" : "smooth" });
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      stopAligning?.();
+    };
   }, [deskNavigation]);
 
   useEffect(() => {
@@ -106,13 +211,6 @@ export default function HomePage({
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const handleGlobalMouseMove = (e: React.MouseEvent | React.TouchEvent) => {
-    const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
-    const clientY = "touches" in e ? e.touches[0].clientY : e.clientY;
-    globalMouseX.set(clientX);
-    globalMouseY.set(clientY);
-  };
-
   return (
     <ReactLenis root>
       <div
@@ -120,6 +218,7 @@ export default function HomePage({
       >
 
       <Sidebar
+        settings={settings}
         isMenuOpen={isMenuOpen}
         setIsMenuOpen={setIsMenuOpen}
         isDark={isDark}
@@ -149,17 +248,19 @@ export default function HomePage({
 
       <main>
         <Hero
+          hero={landing_content.hero}
           isDark={isDark}
           t={t}
           lang={lang}
           mode={identityMode}
           setMode={setIdentityMode}
+          onIntroStart={onIntroStart}
           skipIntro={deskNavigation !== null}
         />
-        <ModeVideoShowcase isDark={isDark} lang={lang} skipIntro={deskNavigation !== null} />
+        <ModeVideoShowcase settings={settings} isDark={isDark} lang={lang} skipIntro={deskNavigation !== null} prepareEarly={prepareEarly} />
         <div className="relative z-20 bg-background">
           {/* Section 3: Horizontal Carousel between Education & Work/Organization */}
-          <div className="relative w-full overflow-hidden">
+          <div ref={desksRef} className="relative w-full overflow-hidden">
             <motion.div
               initial={false}
               animate={{ x: section3Slide === "education" ? "0%" : "-50%" }}
@@ -176,14 +277,17 @@ export default function HomePage({
                     : "w-1/2 shrink-0 pointer-events-none"
                 }
               >
-                <EducationDeskShowcase
-                  isDark={isDark}
-                  lang={lang}
-                  isActive={section3Slide === "education"}
-                  autoStartGuide={!isMenuOpen}
-                  onPrevSection={() => setSection3Slide("work")}
-                  onNextSection={() => setSection3Slide("work")}
-                />
+                <DeskScene id={educationSectionId} onReady={onDeskReady} ready={showBoth || (showActive && section3Slide === "education")}>
+                  <EducationDeskShowcase
+                    content={landing_content}
+                    isDark={isDark}
+                    lang={lang}
+                    isActive={section3Slide === "education"}
+                    autoStartGuide={!isMenuOpen}
+                    onPrevSection={() => setSection3Slide("work")}
+                    onNextSection={() => setSection3Slide("work")}
+                  />
+                </DeskScene>
               </div>
               <div
                 className={
@@ -192,20 +296,18 @@ export default function HomePage({
                     : "w-1/2 shrink-0 pointer-events-none"
                 }
               >
-                <WorkExperienceDeskShowcase
-                  isDark={isDark}
-                  lang={lang}
-                  workExperience={careerExperience.work}
-                  organizationExperience={careerExperience.org}
-                  isExperienceLoading={careerExperience.loading}
-                  experienceFailed={careerExperience.failed}
-                  content={landing_content}
-                  fullName={full_name}
-                  isActive={section3Slide === "work"}
-                  autoStartGuide={!isMenuOpen}
-                  onPrevSection={() => setSection3Slide("education")}
-                  onNextSection={() => setSection3Slide("education")}
-                />
+                <DeskScene id={workSectionId} onReady={onDeskReady} ready={showBoth || (showActive && section3Slide === "work")}>
+                  <WorkExperienceDeskShowcase
+                    isDark={isDark}
+                    lang={lang}
+                    content={landing_content}
+                    fullName={full_name}
+                    isActive={section3Slide === "work"}
+                    autoStartGuide={!isMenuOpen}
+                    onPrevSection={() => setSection3Slide("education")}
+                    onNextSection={() => setSection3Slide("education")}
+                  />
+                </DeskScene>
               </div>
             </motion.div>
           </div>
@@ -213,7 +315,7 @@ export default function HomePage({
             <WorkApproachSection isDark={isDark} lang={lang} mode={identityMode} content={landing_content.work_approach} />
             <PixelTransition isDark={isDark} />
             <ProjectArchiveSection
-              {...portfolio}
+              t={t}
               isDark={isDark}
               setIsDark={setIsDark}
               lang={lang}
@@ -222,8 +324,11 @@ export default function HomePage({
               toggleMusic={toggleMusic}
               contactLabel={t.contactBtn}
             />
-            <ProjectsShowcaseSection {...portfolio} isDark={isDark} lang={lang} />
           </div>
+        {/* Section 7 follows the project archive in both modes. */}
+        <SkillsOverview t={t} lang={lang} data={skills.data} content={landing_content.skills_overview} sectionRef={skills.overviewRef} />
+        <CertificationSection lang={lang} sectionRef={certRef} data={certificates}
+          content={landing_content.certifications_overview} modeQuery={modeQuery} />
         {identityMode === "creator" && (
           <>
             <IdentityShowcase isDark={isDark} t={t} lang={lang} mode={identityMode} />
@@ -232,31 +337,6 @@ export default function HomePage({
             </section>
           </>
         )}
-        <KineticMarquee
-          items={[
-            "Sharia Accounting",
-            "Tax Compliance",
-            "Financial Analysis",
-            "Visual Storytelling",
-            "Photography",
-            "Songwriting & Guitar",
-            "Graphic Design",
-          ]}
-        />
-        <Skills
-          lang={lang}
-          isDark={isDark}
-          t={t}
-          skillsSectionRef={skillsSectionRef}
-          handleGlobalMouseMove={handleGlobalMouseMove}
-          isTechnicalScannerActive={isTechnicalScannerActive}
-          setIsTechnicalScannerActive={setIsTechnicalScannerActive}
-          globalMouseX={globalMouseX}
-          globalMouseY={globalMouseY}
-          isSkillsHovering={isSkillsHovering}
-          setIsSkillsHovering={setIsSkillsHovering}
-        />
-        <Certifications isDark={isDark} t={t} lang={lang} />
         <Contact isDark={isDark} t={t} lang={lang} />
         </div>
       </main>

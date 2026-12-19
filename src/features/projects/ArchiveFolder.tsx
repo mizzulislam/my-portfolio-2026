@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowUpRight, Copy, LayoutGrid, RotateCcw } from "lucide-react";
@@ -9,10 +9,15 @@ import { OverlayScrollbar } from "../../components/layout/OverlayScrollbar";
 import { SmartEdgePanel } from "../../components/layout/SmartEdgePanel";
 import type { NormalizedProject } from "./usePortfolioProjects";
 import { ProjectGallery } from "./ProjectGallery";
-import { isProjectVideo } from "./projectContent";
-import { archiveArt, clipArt, sealArt } from "./archiveArt";
+import { BlockRenderer } from "./ProjectBlocks";
+import type { SummaryPage } from "./paginateSummaryBlocks";
+import { SummaryIntro, useFolderPagination } from "./FolderPagination";
+import { archiveArt, sealArt } from "./archiveArt";
+
+export { FolderPreparation, clearFolderLayouts } from "./FolderPagination";
 
 export type Paper = "summary" | "notes" | "cover";
+type SheetId = "notes" | "cover" | `summary-${number}`;
 
 type Props = {
   projects: NormalizedProject[];
@@ -35,13 +40,16 @@ type Props = {
   onRestore: () => void;
 };
 
-function Sheet({ kind, desk, order, raise, reset, onDirty, label, children }: {
-  kind: Paper;
+function Sheet({ id: sheetId, paperKind, desk, order, raise, reset, onDragDirty, stackDepth = 0, locked = false, label, children }: {
+  id: SheetId;
+  paperKind: Paper;
   desk: RefObject<HTMLDivElement | null>;
-  order: Paper[];
-  raise: (paper: Paper) => void;
+  order: SheetId[];
+  raise: (sheetId: SheetId) => void;
   reset: number;
-  onDirty: () => void;
+  onDragDirty: () => void;
+  stackDepth?: number;
+  locked?: boolean;
   label: string;
   children: ReactNode;
 }) {
@@ -49,7 +57,9 @@ function Sheet({ kind, desk, order, raise, reset, onDirty, label, children }: {
   const x = useMotionValue(0);
   const y = useMotionValue(0);
   const reduced = useReducedMotion();
-  const isTop = order.at(-1) === kind;
+  const idx = order.indexOf(sheetId);
+  const isTop = order.at(-1) === sheetId;
+  const fanPx = paperKind === "summary" ? Math.min(2, stackDepth) * 3 : 0;
 
   useEffect(() => {
     if (reset === 0) return;
@@ -83,37 +93,48 @@ function Sheet({ kind, desk, order, raise, reset, onDirty, label, children }: {
 
   return (
     <motion.div
-      data-paper={kind}
+      data-paper={paperKind}
       data-top={isTop}
+      data-locked={locked}
       className="file-sheet"
       role="group"
       tabIndex={0}
       aria-label={label}
-      layout
+      layout="position"
+      layoutDependency={locked}
       transition={{ layout: reduced ? { duration: 0 } : MOTION_SPRINGS.smooth }}
-      style={{ x, y, zIndex: order.indexOf(kind) + 1 }}
-      drag
+      style={{
+        x,
+        y,
+        zIndex: locked ? (paperKind === "notes" ? 4 : 6) : (idx >= 0 ? idx + 1 : 1) * 2,
+        ...(fanPx > 0 ? { marginLeft: fanPx, marginTop: fanPx } : {}),
+      }}
+      drag={!locked}
       dragControls={controls}
       dragListener={false}
       dragConstraints={desk}
       dragElastic={0}
       dragMomentum={false}
       whileDrag={reduced ? undefined : { scale: 1.015 }}
-      onFocusCapture={() => raise(kind)}
+      onFocusCapture={(event) => {
+        if (event.target === event.currentTarget && !locked) raise(sheetId);
+      }}
       onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          raise(kind);
+        if (!locked && event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+          raise(sheetId);
         }
       }}
       onDragEnd={(_, info) => {
-        if (Math.abs(info.offset.x) > 3 || Math.abs(info.offset.y) > 3) {
-          onDirty();
+        if (!locked && (Math.abs(info.offset.x) > 3 || Math.abs(info.offset.y) > 3)) {
+          onDragDirty();
         }
       }}
       onPointerDown={(event) => {
-        raise(kind);
+        if (locked) return;
         const target = event.target as HTMLElement;
-        if (event.button !== 0 || target.closest("a, button, video")) return;
+        if (target.closest("a, button, video, summary, details")) return;
+        raise(sheetId);
+        if (event.button !== 0) return;
         // Desktop mouse drag stays enabled while touch/narrow viewports keep vertical scrolling smooth.
         if (event.pointerType === "mouse" && window.innerWidth > 860) {
           controls.start(event);
@@ -125,65 +146,403 @@ function Sheet({ kind, desk, order, raise, reset, onDirty, label, children }: {
   );
 }
 
-const stacked: Paper[] = ["summary", "notes", "cover"];
+type SpreadFlipState = {
+  id: number;
+  dir: "forward" | "backward";
+  leafStep: number;
+  fromStep: number;
+  toStep: number;
+};
 
-function FolderDesk({ project, assetNumber, lang, paper, reset, onDirty }: Pick<Props, "lang" | "paper" | "assetNumber"> & {
+function SummaryPageBody({
+  page,
+  totalPages,
+  project,
+  assetNumber,
+  lang,
+}: {
+  page: SummaryPage;
+  totalPages: number;
   project: NormalizedProject;
-  reset: number;
-  onDirty: () => void;
+  assetNumber: string;
+  lang: "id" | "en";
 }) {
-  const desk = useRef<HTMLDivElement>(null);
   const id = lang === "id";
-  const [order, setOrder] = useState<Paper[]>(() =>
-    paper === "notes" ? ["summary", "cover", "notes"] : stacked,
-  );
-  const images = [...new Set(project.gallery.filter((url) => !isProjectVideo(url)))];
-  if (!images.length && project.image && !isProjectVideo(project.image)) images.push(project.image);
-  const raise = (kind: Paper) => setOrder((current) => current.at(-1) === kind ? current : [...current.filter((p) => p !== kind), kind]);
-  const lastReset = useRef(reset);
-  useEffect(() => {
-    if (lastReset.current !== reset) setOrder(stacked);
-    lastReset.current = reset;
-  }, [reset]);
-  const sheet = { desk, order, raise, reset, onDirty };
-  const notesTitle = project.details.length ? id ? "Hasil utama" : "Key outcomes" : id ? "Identitas proyek" : "Project record";
+  const pageCode = page.pageNumber === 1 ? `${assetNumber} / A` : `${assetNumber} / A·${page.pageNumber}`;
 
   return (
-    <div ref={desk} className="file-desk">
-      <Sheet {...sheet} kind="summary" label={id ? "Ringkasan proyek" : "Project summary"}>
-        <span className="file-code">{assetNumber} / A</span>
-        <h3>{id ? "Ringkasan" : "Overview"}</h3>
-        <div className="file-category">{project.category}</div>
-        <p>{project.desc || project.title}</p>
-        {project.link && project.link !== "#" && (
-          <a className="file-link" target="_blank" rel="noopener noreferrer" href={project.link}>
-            {project.link.includes("github.com/") ? "GitHub" : id ? "Kunjungi proyek" : "Visit project"}<ArrowUpRight size={16} />
-          </a>
-        )}
+    <div className="file-summary-inner" data-cont={!page.showIntro}>
+      <span className="file-code">{pageCode}</span>
+      {page.showIntro && <SummaryIntro project={project} lang={lang} />}
+
+      {page.blocks.length > 0 && (
+        <div className="file-canvas-blocks @container">
+          {page.blocks.map((block) => (
+            <BlockRenderer key={block.id} block={block} lang={lang} inDialog />
+          ))}
+        </div>
+      )}
+
+      <footer className="file-sheet-footer">
+        <span className="file-page-num" aria-label={id ? `Halaman ${page.pageNumber} dari ${totalPages}` : `Page ${page.pageNumber} of ${totalPages}`}>
+          {page.pageNumber}
+        </span>
+      </footer>
+    </div>
+  );
+}
+
+function EdgeTurnZone({ dir, lang, disabled = false, onTrigger }: { dir: "next" | "prev"; lang: "id" | "en"; disabled?: boolean; onTrigger: () => void }) {
+  const id = lang === "id";
+  const label = dir === "next"
+    ? (id ? "Halaman berikutnya" : "Next page")
+    : (id ? "Balik halaman sebelumnya" : "Turn to previous page");
+
+  return (
+    <Tooltip
+      label={label}
+      side={dir === "next" ? "left" : "right"}
+      deskTrigger
+      triggerClassName={`file-edge-wrap file-edge-wrap-${dir}`}
+    >
+      <button
+        type="button"
+        className="file-edge-turn"
+        data-dir={dir}
+        disabled={disabled}
+        onClick={(e) => {
+          e.stopPropagation();
+          onTrigger();
+        }}
+        aria-label={label}
+      />
+    </Tooltip>
+  );
+}
+
+function buildDefaultOrder(pageCount: number, initialPaper: Paper): SheetId[] {
+  const whiteStack: SheetId[] = [];
+  for (let i = pageCount - 1; i >= 0; i--) {
+    whiteStack.push(`summary-${i}`);
+  }
+  return initialPaper === "notes"
+    ? [...whiteStack, "cover", "notes"]
+    : [...whiteStack, "notes", "cover"];
+}
+
+function FolderDesk({ project, assetNumber, lang, paper, spread, dragReset, pageReset, onDragDirty, onPageDirty }: Pick<Props, "lang" | "paper" | "assetNumber"> & {
+  project: NormalizedProject;
+  spread: boolean;
+  dragReset: number;
+  pageReset: number;
+  onDragDirty: () => void;
+  onPageDirty: (hasTurned: boolean) => void;
+}) {
+  const desk = useRef<HTMLDivElement>(null);
+  const rightSpreadRef = useRef<HTMLDivElement>(null);
+  const leftSpreadRef = useRef<HTMLDivElement>(null);
+  const dragDirtyRef = useRef(false);
+
+  const id = lang === "id";
+  const reduced = useReducedMotion();
+  const [isCompactViewport, setIsCompactViewport] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(max-width: 680px)").matches : false,
+  );
+  const { pages, measurement, ready } = useFolderPagination({
+    project, assetNumber, lang, desk, spread, isCompactViewport,
+  });
+  const [visibleSheets, setVisibleSheets] = useState(3);
+  const maxStep = Math.floor(pages.length / 2);
+
+  const [order, setOrder] = useState<SheetId[]>(() => buildDefaultOrder(pages.length, paper));
+  const [spreadStep, setSpreadStep] = useState(0);
+  const [mobilePage, setMobilePage] = useState(0);
+  const [flip, setFlip] = useState<SpreadFlipState | null>(null);
+  const flipSeq = useRef(0);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mql = window.matchMedia("(max-width: 680px)");
+    const update = () => setIsCompactViewport(mql.matches);
+    update();
+    mql.addEventListener("change", update);
+    return () => mql.removeEventListener("change", update);
+  }, []);
+
+  const handleDragDirty = useCallback(() => {
+    dragDirtyRef.current = true;
+    onDragDirty();
+  }, [onDragDirty]);
+
+  const images = [...new Set([project.image, ...project.gallery].filter(Boolean))];
+  const raise = (sheetId: SheetId) => {
+    // Keep the visible fan and the next sheet mounted as each page is lifted.
+    if (sheetId.startsWith("summary-")) {
+      const index = Number(sheetId.slice("summary-".length));
+      setVisibleSheets((count) => Math.max(count, index + 4));
+    }
+    setOrder((current) => (current.at(-1) === sheetId ? current : [...current.filter((p) => p !== sheetId), sheetId]));
+  };
+
+  const lastDragReset = useRef(dragReset);
+  useEffect(() => {
+    if (lastDragReset.current !== dragReset) {
+      dragDirtyRef.current = false;
+      setVisibleSheets(3);
+      setOrder(buildDefaultOrder(pages.length, paper));
+    }
+    lastDragReset.current = dragReset;
+  }, [dragReset, pages.length, paper]);
+
+  useEffect(() => {
+    if (!dragDirtyRef.current) {
+      const next = buildDefaultOrder(pages.length, paper);
+      setOrder(current => current.length === next.length && next.every((item, i) => item === current[i])
+        ? current : next);
+    }
+    setSpreadStep((step) => Math.min(step, Math.floor(pages.length / 2)));
+    setMobilePage((pageIdx) => Math.min(pageIdx, Math.max(0, pages.length - 1)));
+  }, [pages.length, paper]);
+
+  const lastPageReset = useRef(pageReset);
+  useEffect(() => {
+    if (lastPageReset.current !== pageReset) {
+      setSpreadStep(0);
+      setMobilePage(0);
+      setFlip(null);
+      onPageDirty(false);
+    }
+    lastPageReset.current = pageReset;
+  }, [pageReset, onPageDirty]);
+
+  // Reset scroll offset on every spread or mode switch so newly revealed pages always render from the top edge.
+  useEffect(() => {
+    if (rightSpreadRef.current) rightSpreadRef.current.scrollTop = 0;
+    if (leftSpreadRef.current) leftSpreadRef.current.scrollTop = 0;
+  }, [spreadStep, mobilePage, spread]);
+
+  const startSpreadFlip = (nextStep: number) => {
+    if (!spread || nextStep < 0 || nextStep > maxStep || nextStep === spreadStep) return;
+    onPageDirty(nextStep > 0);
+    if (reduced || isCompactViewport) {
+      setSpreadStep(nextStep);
+      setFlip(null);
+      return;
+    }
+    const dir = nextStep > spreadStep ? "forward" : "backward";
+    const leafStep = dir === "forward" ? spreadStep : nextStep;
+    flipSeq.current += 1;
+    setFlip({
+      id: flipSeq.current,
+      dir,
+      leafStep,
+      fromStep: spreadStep,
+      toStep: nextStep,
+    });
+    setSpreadStep(nextStep);
+  };
+
+  const turnMobilePage = (nextPage: number) => {
+    if (!spread || nextPage < 0 || nextPage >= pages.length || nextPage === mobilePage) return;
+    onPageDirty(nextPage > 0);
+    setMobilePage(nextPage);
+  };
+
+  const settledLeftStep = flip ? (flip.dir === "forward" ? flip.fromStep : flip.toStep) : spreadStep;
+  const visibleRightStep = flip ? (flip.dir === "forward" ? flip.toStep : flip.fromStep) : spreadStep;
+
+  const spreadLeftPageIndex = settledLeftStep > 0 ? settledLeftStep * 2 - 1 : null;
+  const spreadRightPageIndex = visibleRightStep * 2 < pages.length ? visibleRightStep * 2 : null;
+  const spreadLeftPage = spreadLeftPageIndex !== null ? pages[spreadLeftPageIndex] : null;
+  const spreadRightPage = spreadRightPageIndex !== null ? pages[spreadRightPageIndex] : null;
+
+  const mobileRightPage = pages[mobilePage] ?? pages[0];
+  const hasTurnedBook = spread && (isCompactViewport ? mobilePage > 0 : settledLeftStep > 0 || Boolean(flip));
+
+  const rightBackLeaves = Math.max(0, maxStep - visibleRightStep);
+  const rightUnderlays = Math.min(2, rightBackLeaves);
+  const leftUnderlays = settledLeftStep > 1 ? Math.min(2, settledLeftStep - 1) : 0;
+
+  const flipFrontPage = flip ? pages[flip.leafStep * 2] : null;
+  const flipBackPage = flip ? pages[flip.leafStep * 2 + 1] : null;
+
+  const notesTitle = project.details.length ? id ? "Hasil utama" : "Key outcomes" : id ? "Identitas proyek" : "Project record";
+  const sharedSheet = { desk, order, raise, reset: dragReset, onDragDirty: handleDragDirty };
+
+  return (
+    <div ref={desk} className="file-desk" data-has-turned={hasTurnedBook}>
+      {measurement}
+      {!spread && ready && pages.slice(0, visibleSheets).map((page, idx) => (
+        <Sheet
+          key={`stack-${page.pageNumber}`}
+          {...sharedSheet}
+          id={`summary-${idx}`}
+          paperKind="summary"
+          stackDepth={idx}
+          label={id ? `Ringkasan halaman ${page.pageNumber}` : `Overview page ${page.pageNumber}`}
+        >
+          <SummaryPageBody
+            page={page}
+            totalPages={pages.length}
+            project={project}
+            assetNumber={assetNumber}
+            lang={lang}
+          />
+        </Sheet>
+      ))}
+
+      <Sheet {...sharedSheet} id="notes" paperKind="notes" locked={spread} label={notesTitle}>
+        <span className="file-code">{assetNumber} / B</span>
+        <h3 className="file-sheet-title">{notesTitle}</h3>
+        <ol>{(project.details.length ? project.details : [project.title, project.category]).map((item, n) => <li key={n}>{item}</li>)}</ol>
         <span aria-hidden="true" className="file-seal">
           {sealArt && <img alt="" className="file-ink" src={sealArt} />}
           <img alt="" src="/assets/creative-ledger/brand/light-mode-logo.svg" />
         </span>
       </Sheet>
-      <Sheet {...sheet} kind="notes" label={notesTitle}>
-        <span className="file-code">{assetNumber} / B</span>
-        <h3>{notesTitle}</h3>
-        <ol>{(project.details.length ? project.details : [project.title, project.category]).map((item, n) => <li key={n}>{item}</li>)}</ol>
-      </Sheet>
-      <Sheet {...sheet} kind="cover" label={id ? "Pratinjau proyek" : "Project preview"}>
-        <div className="file-ticket">
-          <h3>{images.length ? id ? "Galeri" : "Gallery" : id ? "Proyek" : "Project"}</h3>
-          {images.length ? (
-            <ProjectGallery images={images} title={project.title} lang={lang} compact />
-          ) : isProjectVideo(project.image) ? (
-            <video controls preload="metadata" playsInline src={project.image} aria-label={project.title} />
-          ) : <p>{project.shortTitle}</p>}
-          <span className="file-ticket-id">{assetNumber} / C</span>
+
+      <Sheet {...sharedSheet} id="cover" paperKind="cover" locked={spread} label={id ? "Pratinjau proyek" : "Project preview"}>
+        <div className="file-proof-card">
+          <div className="file-proof-head">
+            <h3>{images.length ? (id ? "Lampiran Galeri" : "Gallery Proof") : id ? "Pratinjau" : "Preview"}</h3>
+            <span className="file-ticket-id">{images.length > 1 ? `${images.length} ${id ? "MEDIA" : "FILES"}` : `${assetNumber} / C`}</span>
+          </div>
+          <div className="file-proof-media">
+            {images.length ? (
+              <ProjectGallery images={images} title={project.title} lang={lang} compact />
+            ) : (
+              <div className="file-proof-empty">
+                <span>{project.category}</span>
+                <strong>{project.shortTitle}</strong>
+              </div>
+            )}
+          </div>
         </div>
-        {clipArt ? <img className="file-clip" src={clipArt} alt="" /> : <svg className="file-clip" viewBox="0 0 32 78" fill="none" aria-hidden="true">
-          <path d="M23 28V12C23 -1 4 -1 4 12V60C4 79 30 79 30 60V19C30 8 13 8 13 19V58C13 64 22 64 22 58V22" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-        </svg>}
       </Sheet>
+
+      {spread && !isCompactViewport && (
+        <>
+          {Array.from({ length: rightUnderlays }).map((_, idx) => (
+            <div
+              key={`r-underlay-${idx}`}
+              aria-hidden="true"
+              className="file-spread-underlay"
+              data-side="right"
+              data-layer={rightUnderlays - idx}
+              style={{ zIndex: 11 }}
+            />
+          ))}
+
+          {Array.from({ length: leftUnderlays }).map((_, idx) => (
+            <div
+              key={`l-underlay-${idx}`}
+              aria-hidden="true"
+              className="file-spread-underlay"
+              data-side="left"
+              data-layer={leftUnderlays - idx}
+              style={{ zIndex: 19 }}
+            />
+          ))}
+
+          {spreadRightPage ? (
+            <div className="file-spread-sheet" data-side="right" style={{ zIndex: 12 }}>
+              <div ref={rightSpreadRef} className="file-spread-scroll">
+                <SummaryPageBody
+                  page={spreadRightPage}
+                  totalPages={pages.length}
+                  project={project}
+                  assetNumber={assetNumber}
+                  lang={lang}
+                />
+              </div>
+              {visibleRightStep < maxStep && (
+                <EdgeTurnZone dir="next" lang={lang} disabled={Boolean(flip)} onTrigger={() => startSpreadFlip(spreadStep + 1)} />
+              )}
+            </div>
+          ) : (
+            <div className="file-spread-endcover" aria-hidden="true" style={{ zIndex: 12 }}>
+              <span>{id ? "Akhir ringkasan" : "End of dossier"}</span>
+            </div>
+          )}
+
+          {spreadLeftPage && (
+            <div className="file-spread-sheet" data-side="left" style={{ zIndex: 20 }}>
+              <div ref={leftSpreadRef} className="file-spread-scroll">
+                <SummaryPageBody
+                  page={spreadLeftPage}
+                  totalPages={pages.length}
+                  project={project}
+                  assetNumber={assetNumber}
+                  lang={lang}
+                />
+              </div>
+              <EdgeTurnZone dir="prev" lang={lang} disabled={Boolean(flip)} onTrigger={() => startSpreadFlip(spreadStep - 1)} />
+            </div>
+          )}
+
+          {flip && flipFrontPage && (
+            <motion.div
+              key={`flip-leaf-${flip.id}`}
+              aria-hidden="true"
+              className="file-flip-leaf"
+              initial={{ rotateY: flip.dir === "forward" ? 0 : -180 }}
+              animate={{ rotateY: flip.dir === "forward" ? -180 : 0 }}
+              transition={{ duration: 0.58, ease: [0.22, 0.85, 0.34, 1] }}
+              onAnimationComplete={() => {
+                setFlip((active) => (active && active.id === flip.id ? null : active));
+              }}
+            >
+              <div className="file-flip-face file-flip-front">
+                <SummaryPageBody
+                  page={flipFrontPage}
+                  totalPages={pages.length}
+                  project={project}
+                  assetNumber={assetNumber}
+                  lang={lang}
+                />
+              </div>
+              <div className="file-flip-face file-flip-back">
+                {flipBackPage ? (
+                  <SummaryPageBody
+                    page={flipBackPage}
+                    totalPages={pages.length}
+                    project={project}
+                    assetNumber={assetNumber}
+                    lang={lang}
+                  />
+                ) : (
+                  <div className="file-flip-back-blank" />
+                )}
+              </div>
+            </motion.div>
+          )}
+        </>
+      )}
+
+      {spread && isCompactViewport && (
+        <div
+          className="file-spread-sheet"
+          data-side="right"
+          data-mobile-spread="true"
+          style={{ zIndex: mobilePage > 0 ? 20 : 4 }}
+        >
+          <div ref={rightSpreadRef} className="file-spread-scroll">
+            <SummaryPageBody
+              page={mobileRightPage}
+              totalPages={pages.length}
+              project={project}
+              assetNumber={assetNumber}
+              lang={lang}
+            />
+          </div>
+          {mobilePage > 0 && (
+            <EdgeTurnZone dir="prev" lang={lang} onTrigger={() => turnMobilePage(mobilePage - 1)} />
+          )}
+          {mobilePage < pages.length - 1 && (
+            <EdgeTurnZone dir="next" lang={lang} onTrigger={() => turnMobilePage(mobilePage + 1)} />
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -214,8 +573,11 @@ export function ArchiveFolder({
   const skipRestoreRef = useRef(false);
   const [spread, setSpread] = useState(false);
   const [layoutSpread, setLayoutSpread] = useState(false);
-  const [dirty, setDirty] = useState(false);
-  const [reset, setReset] = useState(0);
+  const [dragDirty, setDragDirty] = useState(false);
+  const [pageDirty, setPageDirty] = useState(false);
+  const [dragReset, setDragReset] = useState(0);
+  const [pageReset, setPageReset] = useState(0);
+  const dirty = dragDirty || pageDirty;
   const modeTimerRef = useRef<number | null>(null);
   const lastResetAtRef = useRef(0);
 
@@ -230,10 +592,18 @@ export function ArchiveFolder({
     if (modeTimerRef.current) window.clearTimeout(modeTimerRef.current);
   }, []);
 
+  const triggerDragReset = () => {
+    lastResetAtRef.current = performance.now();
+    setDragReset((n) => n + 1);
+    setDragDirty(false);
+  };
+
   const triggerReset = () => {
     lastResetAtRef.current = performance.now();
-    setReset((n) => n + 1);
-    setDirty(false);
+    setDragReset((n) => n + 1);
+    setPageReset((n) => n + 1);
+    setDragDirty(false);
+    setPageDirty(false);
   };
 
   const switchMode = (nextSpread: boolean) => {
@@ -242,13 +612,17 @@ export function ArchiveFolder({
       modeTimerRef.current = null;
     }
     setSpread(nextSpread);
+    if (!nextSpread) {
+      setPageReset((n) => n + 1);
+      setPageDirty(false);
+    }
     const settleMs = reduced ? 20 : 380;
-    if (dirty) {
+    if (dragDirty) {
       // Reset dragged offsets first so layout transition never collides with Motion drag projection.
-      triggerReset();
+      triggerDragReset();
     }
     const elapsed = performance.now() - lastResetAtRef.current;
-    const waitMs = dirty ? settleMs : Math.max(0, settleMs - elapsed);
+    const waitMs = dragDirty ? settleMs : Math.max(0, settleMs - elapsed);
     if (waitMs <= 0) {
       setLayoutSpread(nextSpread);
       return;
@@ -265,13 +639,17 @@ export function ArchiveFolder({
       modeTimerRef.current = null;
     }
     setLayoutSpread(spread);
-    setDirty(false);
+    setDragDirty(false);
+    setPageDirty(false);
     onChange(targetIndex);
   };
   const project = projects[index];
   const previous = (index + projects.length - 1) % projects.length;
   const next = (index + 1) % projects.length;
-  const hasExternalLink = Boolean(project.link && project.link !== "#");
+  const links = [
+    { href: project.liveUrl, label: id ? "Lihat proyek" : "View project", badge: "Live Project" },
+    { href: project.githubUrl, label: "GitHub", badge: "Source Code" },
+  ].filter(({ href }) => href);
   const heading = id ? "Arsip proyek" : "Project archive";
   const stackLabel = id ? "Mode tumpuk" : "Stack papers";
   const arrangeLabel = id ? "Rapikan dokumen" : "Arrange papers";
@@ -281,9 +659,21 @@ export function ArchiveFolder({
   return (
     <Dialog.Root defaultOpen onOpenChange={(open) => { if (!open) onClose(); }}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[1000] bg-background/55 backdrop-blur-xs data-[state=open]:animate-in data-[state=open]:fade-in-0 duration-200" />
+        <Dialog.Overlay className="fixed inset-0 z-[1000] bg-background/55" />
         <Dialog.Content ref={readerRef} data-lenis-prevent data-glow-theme={light ? "light" : "dark"} style={archiveArt}
           className="project-archive archive-reader"
+          onKeyDown={(event) => {
+            if (projects.length <= 1 || document.querySelectorAll('[role="dialog"]').length > 1) return;
+            const target = event.target as HTMLElement;
+            if (target.closest("input, textarea, video")) return;
+            if (event.key === "ArrowLeft") {
+              event.preventDefault();
+              switchProject(previous);
+            } else if (event.key === "ArrowRight") {
+              event.preventDefault();
+              switchProject(next);
+            }
+          }}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
             if (skipRestoreRef.current) {
@@ -381,10 +771,18 @@ export function ArchiveFolder({
             </div>
 
             <header className="file-heading">
-              <Dialog.Title aria-live="polite">{project.shortTitle}</Dialog.Title>
+              <div className="file-title-group">
+                <div className="file-badges">
+                  <span className="file-badge">{project.category}</span>
+                  {links.map(({ badge }) => <span key={badge} className="file-badge">{badge}</span>)}
+                </div>
+                <Dialog.Title aria-live="polite">{project.title}</Dialog.Title>
+              </div>
               <div className="file-info">
                 <Dialog.Description>
-                  {id ? "Klik atau geser tiap lembar untuk membaca, atau pilih mode rapi." : "Drag papers or switch between stack and arranged view."}
+                  {spread
+                    ? (id ? "Arahkan kursor ke tepi kanan/kiri kertas putih lalu klik untuk membalik halaman." : "Hover and click the right or left paper edge to turn pages.")
+                    : (id ? "Seret setiap lembar satu per satu untuk membaca halaman berikutnya, atau pilih mode rapi." : "Drag stacked sheets one by one to read, or switch to arrange view.")}
                 </Dialog.Description>
                 <div className="file-info-actions">
                   {project.isDbProject && (
@@ -395,14 +793,14 @@ export function ArchiveFolder({
                       </span>
                     </Link>
                   )}
-                  {hasExternalLink && (
-                    <a className="file-detail glow-border-control" href={project.link} target="_blank" rel="noopener noreferrer">
+                  {links.map(({ href, label }) => (
+                    <a key={label} className="file-detail glow-border-control" href={href} target="_blank" rel="noopener noreferrer">
                       <span aria-hidden="true" className="glow-border-stroke" />
                       <span className="relative z-10 inline-flex items-center gap-1.5">
-                        {id ? "Lihat proyek" : "View project"} <ArrowUpRight size={14} />
+                        {label} <ArrowUpRight size={14} />
                       </span>
                     </a>
-                  )}
+                  ))}
                 </div>
               </div>
             </header>
@@ -423,8 +821,11 @@ export function ArchiveFolder({
                     lang={lang}
                     assetNumber={assetNumber}
                     paper={paper}
-                    reset={reset}
-                    onDirty={() => setDirty(true)}
+                    spread={layoutSpread}
+                    dragReset={dragReset}
+                    pageReset={pageReset}
+                    onDragDirty={() => setDragDirty(true)}
+                    onPageDirty={setPageDirty}
                   />
                   {projects.length > 1 && (
                     <nav aria-label={id ? "Pindah proyek" : "Switch project"} className="file-neighbours">

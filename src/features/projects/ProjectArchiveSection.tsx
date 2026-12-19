@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useLocation } from "react-router-dom";
 import { useLenis } from "lenis/react";
-import { ArrowDown, ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
-import { useInView, useReducedMotion, useSpring } from "motion/react";
-import { MOTION_DURATIONS, MOTION_SPRINGS } from "../../lib/motion-tokens";
+import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { useProjectTitleIntro } from "./useProjectTitleIntro";
 import { ProjectDockTitle } from "./ProjectDockTitle";
-import { ArchiveFolder, type Paper } from "./ArchiveFolder";
+import type { Paper } from "./ArchiveFolder";
+import { useSectionPreload } from "../../hooks/useSectionPreload";
+import { useSectionActivity } from "../../hooks/useSectionActivity";
 import { archiveArt } from "./archiveArt";
-import type { NormalizedProject } from "./usePortfolioProjects";
+import type { Translation } from "../../types";
+import { usePortfolioProjects, type NormalizedProject } from "./usePortfolioProjects";
 import "./projectArchive.css";
 
 type Props = {
-  projects: NormalizedProject[];
-  loading: boolean;
+  t: Translation;
   isDark: boolean;
   setIsDark?: (dark: boolean) => void;
   lang: "id" | "en";
@@ -24,7 +25,7 @@ type Props = {
 
 const pageSize = 8;
 const number = (index: number) => String(index + 1).padStart(2, "0");
-const folderColors = ["wine", "orange", "teal", "ink", "grape", "red", "cobalt", "rose"];
+const folderColors = ["navy", "emerald", "cobalt", "kraft", "slate", "terracotta", "indigo", "teal"];
 const folderColor = (i: number) => folderColors[i % pageSize];
 
 // Pack real projects into staggered desktop rows ([1, 3, 1, 2]) so middle/right tabs hold real projects.
@@ -56,8 +57,7 @@ function TabShape() {
 }
 
 export function ProjectArchiveSection({
-  projects,
-  loading,
+  t,
   isDark,
   setIsDark,
   lang,
@@ -71,20 +71,52 @@ export function ProjectArchiveSection({
   const { hash, state } = useLocation();
   const returningId = hash === "#my-projects" ? state?.projectId : undefined;
   const section = useRef<HTMLElement>(null);
-  const marker = useRef<HTMLDivElement>(null);
-  const entered = useInView(marker, { once: true });
-  const reduced = useReducedMotion();
-  const dock = useSpring(0, MOTION_SPRINGS.gentle);
-  const [landed, setLanded] = useState(false);
-  const skip = !!returningId || !!reduced;
-  const ready = skip || landed;
+  const near = useSectionPreload(section, 2);
+  // Start the CMS request first. Keep the reader and paper textures out of
+  // the transition into Education, unless navigation targets this archive.
+  const prepareReader = useSectionPreload(section, 1.25);
+  const visible = useSectionActivity(section);
+  const { projects, loading } = usePortfolioProjects(t, lang, near || !!returningId);
+  const [reader, setReader] = useState<typeof import("./ArchiveFolder")>();
+  const [loadFailed, setLoadFailed] = useState(false);
+  const intro = useProjectTitleIntro(section, !!returningId);
   const [page, setPage] = useState(0);
   const [highlight, setHighlight] = useState<string>();
   const [mobile, setMobile] = useState(() =>
     typeof window !== "undefined" ? window.matchMedia("(max-width: 680px)").matches : false,
   );
-  const [opened, setOpened] = useState<{ index: number; paper: Paper } | null>(null);
+  const [opened, setOpened] = useState<{ id: string; paper: Paper } | null>(null);
+  const openIndex = opened ? projects.findIndex((project) => project.id === opened.id) : -1;
   const origin = useRef<HTMLElement | null>(null);
+  const ArchiveFolder = reader?.ArchiveFolder;
+  const FolderPreparation = reader?.FolderPreparation;
+  const requested = opened !== null;
+
+  // Resolve the component itself ahead of the click so the first open is synchronous.
+  useEffect(() => {
+    if (reader || (!prepareReader && !requested)) return;
+    let cancelled = false;
+    import("./ArchiveFolder").then(module => {
+      if (!cancelled) setReader(module);
+    }).catch(() => {
+      if (!cancelled && requested) {
+        setOpened(null);
+        setLoadFailed(true);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [prepareReader, requested, reader]);
+
+  useEffect(() => {
+    if (!reader) return;
+    const invalidate = reader.clearFolderLayouts;
+    document.fonts?.addEventListener("loadingdone", invalidate);
+    window.addEventListener("resize", invalidate);
+    return () => {
+      document.fonts?.removeEventListener("loadingdone", invalidate);
+      window.removeEventListener("resize", invalidate);
+    };
+  }, [reader]);
 
   useEffect(() => {
     const media = window.matchMedia("(max-width: 680px)");
@@ -96,24 +128,23 @@ export function ProjectArchiveSection({
 
   const folderColorFor = (index: number) => folderColor(index % pageSize);
 
-  // Reveal index promptly after the entrance dock transition (no unnecessary stall).
-  useEffect(() => {
-    if (!entered || ready) return;
-    const timer = window.setTimeout(() => dock.set(1), MOTION_DURATIONS.slow * 760);
-    const stop = dock.on("change", (value) => {
-      if (value >= 0.996) setLanded(true);
-    });
-    return () => { clearTimeout(timer); stop(); };
-  }, [entered, ready, dock]);
-
   const returnIndex = returningId && !loading ? projects.findIndex((p) => p.id === returningId) : -1;
   useEffect(() => {
     if (returnIndex < 0) return;
     setPage(Math.floor(returnIndex / pageSize));
   }, [returnIndex]);
 
+  // A CMS edit can reorder or remove a folder while this tab is open.
+  useEffect(() => {
+    if (opened && openIndex < 0) setOpened(null);
+    const lastPage = Math.max(0, Math.ceil(projects.length / pageSize) - 1);
+    setPage(current => openIndex >= 0 ? Math.floor(openIndex / pageSize) : Math.min(current, lastPage));
+  }, [projects.length, opened, openIndex]);
+
   const start = page * pageSize;
   const rows = projects.slice(start, start + pageSize);
+  const candidateIndex = Math.max(0, rows.findIndex(project => project.id === highlight));
+  const candidate = rows[candidateIndex];
   const groupedRows = groupArchiveRows(rows, start, mobile);
   const activeRow = groupedRows.findIndex((group) => group.some((item) => item.project.id === highlight));
   const hasActiveRow = activeRow >= 0;
@@ -121,25 +152,23 @@ export function ProjectArchiveSection({
   const total = String(projects.length).padStart(2, "0");
   const title = id ? "PROYEK SAYA" : "MY PROJECTS";
   const open = (index: number, paper: Paper, trigger: HTMLElement) => {
+    setLoadFailed(false);
     origin.current = trigger;
     setHighlight(undefined);
-    setOpened({ index, paper });
+    setOpened({ id: projects[index].id, paper });
   };
 
   return (
-    <section ref={section} id="my-projects" tabIndex={-1} aria-labelledby="archive-heading"
-      className="project-archive" style={archiveArt} data-glow-theme={isDark ? "light" : "dark"}>
-      <div aria-hidden="true" ref={marker} className="pointer-events-none absolute top-[68svh] h-px w-full" />
-      <ProjectDockTitle sectionRef={section} sectionTitleText={title} isSectionLight={isDark}
-        heroPhase={ready ? "docked" : entered ? "center" : "hidden"} smoothDock={dock}
-        showHeroOverlay={!skip && !landed} showDockedTitle={ready} />
-      <div className="archive-index" data-ready={ready} onFocusCapture={() => setLanded(true)}>
+    <section ref={section} id="my-projects" onClick={intro.onClick} tabIndex={-1} aria-labelledby="archive-heading"
+      className="project-archive" style={near ? archiveArt : undefined} data-glow-theme={isDark ? "light" : "dark"}>
+      {near && (
+        <ProjectDockTitle sectionRef={section} sectionTitleText={title} isSectionLight={isDark}
+          heroPhase={intro.ready ? "docked" : intro.phase} smoothDock={intro.smoothDock}
+          showHeroOverlay={!intro.ready} showDockedTitle={intro.ready} />
+      )}
+      <div className="archive-index" data-ready={intro.ready} aria-busy={loading} onFocusCapture={intro.finish}>
         <div className="archive-heading showcase-gutter">
           <h2 id="archive-heading">{heading}<sup>{loading ? "…" : total}</sup></h2>
-          <a href="#project-carousel" className="archive-action glow-border-control">
-            <span className="glow-border-stroke" aria-hidden="true" />
-            {id ? "Lihat galeri" : "View gallery"}<ArrowDown size={15} aria-hidden="true" />
-          </a>
         </div>
         {projects.length > pageSize && (
           <div className="showcase-gutter mb-5 flex items-center gap-3 font-mono text-sm">
@@ -204,14 +233,31 @@ export function ProjectArchiveSection({
                     onClick={(event) => open(displayed.index, "summary", event.currentTarget)}>
                     <div className="archive-back" />
                     <div className="archive-sheet">
-                      <span className="archive-number">{number(displayed.index)} / {total}</span>
-                      <span className="archive-caption">
-                        <strong>{displayed.project.title}</strong>
-                        <span>{displayed.project.desc || displayed.project.details[0]}</span>
-                      </span>
-                      <span className="archive-category">
-                        <span>{displayed.project.category}</span>
-                        <ArrowUpRight className="archive-arrow" viewBox="6 6 12 12" strokeWidth={1.8} />
+                      <div className="archive-meta">
+                        <span className="archive-number">{number(displayed.index)} / {total}</span>
+                        <strong className="archive-title">{displayed.project.title}</strong>
+                      </div>
+                      <div className="archive-body">
+                        <p className="archive-desc">
+                          {displayed.project.desc ||
+                            displayed.project.details[0] ||
+                            (id
+                              ? "Dokumentasi arsip proyek, hasil penerapan, serta lampiran antarmuka dalam berkas lengkap."
+                              : "Complete project dossier covering architecture notes, key outcomes, and visual evidence.")}
+                        </p>
+                        <div className="archive-tags">
+                          {displayed.project.category
+                            .split(",")
+                            .map((tag) => tag.trim())
+                            .filter(Boolean)
+                            .map((tag, idx) => (
+                              <span key={idx} className="archive-tag-pill">{tag}</span>
+                            ))}
+                        </div>
+                      </div>
+                      <span className="archive-open-cue">
+                        {id ? "Buka berkas" : "Open dossier"}
+                        <ArrowUpRight className="archive-arrow" viewBox="6 6 12 12" strokeWidth={1.9} />
                       </span>
                     </div>
                   </div>
@@ -221,18 +267,30 @@ export function ProjectArchiveSection({
           </ol>
         )}
       </div>
-      {opened && projects[opened.index] && (
-        <ArchiveFolder projects={projects} index={opened.index} paper={opened.paper}
+      {FolderPreparation && visible && intro.ready && !requested && candidate && (
+        <FolderPreparation
+          project={candidate}
+          assetNumber={number(start + candidateIndex)}
+          targeted={!!highlight}
+          lang={lang}
+        />
+      )}
+      {loadFailed && (
+        <p role="alert" className="text-center">{id ? "Map gagal dimuat. Silakan buka kembali." : "Failed to load. Please reopen the folder."}</p>
+      )}
+      {opened && !ArchiveFolder && <p role="status">{id ? "Memuat map..." : "Loading folder..."}</p>}
+      {opened && openIndex >= 0 && ArchiveFolder && (
+        <ArchiveFolder projects={projects} index={openIndex} paper={opened.paper}
           lang={lang} setLang={setLang} light={isDark} setIsDark={setIsDark}
           isMusicPlaying={isMusicPlaying} toggleMusic={toggleMusic}
           contactLabel={contactLabel}
-          assetNumber={number(opened.index)}
-          color={folderColorFor(opened.index)}
-          prevColor={folderColorFor((opened.index + projects.length - 1) % projects.length)}
-          nextColor={folderColorFor((opened.index + 1) % projects.length)}
+          assetNumber={number(openIndex)}
+          color={folderColorFor(openIndex)}
+          prevColor={folderColorFor((openIndex + projects.length - 1) % projects.length)}
+          nextColor={folderColorFor((openIndex + 1) % projects.length)}
           onChange={(index) => {
             setPage(Math.floor(index / pageSize));
-            setOpened({ index, paper: "summary" });
+            setOpened({ id: projects[index].id, paper: "summary" });
           }}
           onNavigateContact={() => {
             window.requestAnimationFrame(() => {

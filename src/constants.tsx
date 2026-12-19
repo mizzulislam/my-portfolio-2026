@@ -78,31 +78,36 @@ export const translations = {
       },
     ],
     skillsHeader: "Professional Skills",
+    skillsOverview: {
+      heading: "My Skills",
+      description: "The skills and tools I use in accounting and tax work.",
+      empty: "No skills to display yet.",
+      groups: {
+        hard: {
+          title: "Technical Skills",
+          label: "Technical application",
+          example: "I process transactions and financial statements to verify tax calculations and prepare accurate tax returns.",
+        },
+        soft: {
+          title: "Soft Skills",
+          label: "People and process",
+          example: "I explain the e-Filing process to taxpayers, communicate clearly, and review details before submission.",
+        },
+        tools: {
+          title: "Work Tools",
+          label: "Digital workflow",
+          example: "I use spreadsheets, statistical software, and accounting tools to process, check, and present data.",
+        },
+      },
+    },
     skillsSub:
       "A comprehensive mix of technical tax knowledge and digital software proficiency.",
     technicalDetailText:
       "Specializing in data processing using VLOOKUP, HLOOKUP, and Pivot Table functions for data auditing efficiency.",
-    certHeader: "Licenses & Certifications",
-    collectionLabel: "Collection",
-    certsEarnedLabel: "Certificates Earned",
-    certSub:
-      "Validating my expertise through recognized professional bodies and academies.",
-    seeMoreBtn: "See More",
-    certDescriptions: {
-      appreciation:
-        "Official recognition for dedication, active contribution, and outstanding achievements across various organizational and professional activities.",
-      completion:
-        "Formal certification of successful completion of a self-development program and specialized skills training.",
-      committee:
-        "Certification of dedication and active involvement in organizing committees and managerial responsibilities across a range of professional activities.",
-      competency:
-        "Recognition of specific competencies attained through standardized professional examinations in various technical fields.",
-    },
     contactHeader: "Let's Connect",
     contactSub:
       "Interested in working together? Reach out via email or the form below.",
     contactDetailsTitle: "Contact Details",
-    viewCertBtn: "View Certificate",
     formName: "Full Name",
     formLastName: "Last Name",
     formEmail: "Email",
@@ -675,31 +680,36 @@ export const translations = {
       },
     ],
     skillsHeader: "Keahlian Profesional",
+    skillsOverview: {
+      heading: "Keahlian Saya",
+      description: "Keterampilan dan perangkat yang saya gunakan dalam akuntansi dan perpajakan.",
+      empty: "Belum ada keahlian untuk ditampilkan.",
+      groups: {
+        hard: {
+          title: "Keahlian Teknis",
+          label: "Penerapan teknis",
+          example: "Saya mengolah transaksi dan laporan keuangan untuk memastikan perhitungan pajak serta pelaporan SPT tersusun akurat.",
+        },
+        soft: {
+          title: "Keahlian Non-Teknis",
+          label: "Penerapan bersama orang lain",
+          example: "Saya menjelaskan proses e-Filing kepada wajib pajak, berkomunikasi dengan jelas, dan memeriksa detail sebelum pengiriman.",
+        },
+        tools: {
+          title: "Perangkat Kerja",
+          label: "Alur kerja digital",
+          example: "Saya menggunakan spreadsheet, perangkat statistik, dan aplikasi akuntansi untuk mengolah, memeriksa, serta menyajikan data.",
+        },
+      },
+    },
     skillsSub:
       "Kombinasi komprehensif antara pengetahuan pajak teknis dan kemahiran software digital.",
     technicalDetailText:
       "Spesialisasi dalam pengolahan data menggunakan fungsi VLOOKUP, HLOOKUP, dan Pivot Table untuk efisiensi audit data.",
-    certHeader: "Lisensi & Sertifikasi",
-    collectionLabel: "Koleksi",
-    certsEarnedLabel: "Sertifikat Diraih",
-    certSub:
-      "Validasi keahlian saya melalui badan profesional dan akademi yang diakui.",
-    seeMoreBtn: "Lihat selengkapnya",
-    certDescriptions: {
-      appreciation:
-        "Penghargaan resmi atas dedikasi, kontribusi aktif, serta prestasi yang diraih dalam berbagai kegiatan organisasi dan profesional.",
-      completion:
-        "Sertifikasi formal atas keberhasilan menyelesaikan program pengembangan diri dan pelatihan berbasis keahlian khusus.",
-      committee:
-        "Sertifikasi atas dedikasi dan keterlibatan aktif dalam kepanitiaan dan tanggung jawab manajerial di berbagai skala kegiatan profesional.",
-      competency:
-        "Pengakuan atas kompetensi spesifik yang diraih melalui pengujian standar profesional di berbagai bidang keahlian teknis.",
-    },
     contactHeader: "Mari Terhubung",
     contactSub:
       "Tertarik untuk bekerja sama? Hubungi saya melalui email atau formulir di bawah.",
     contactDetailsTitle: "Detail Kontak",
-    viewCertBtn: "Lihat Sertifikat",
     formName: "Nama Lengkap",
     formLastName: "Nama Belakang",
     formEmail: "Email",

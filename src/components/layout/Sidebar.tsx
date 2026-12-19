@@ -15,20 +15,24 @@ import {
   Youtube,
 } from "lucide-react";
 import { SidebarProps } from "../../types";
-import { useSiteSettings } from "../../hooks/useSiteSettings";
+import type { SiteSettings } from "../../types/siteSettings";
+
+const sectionNumbers: Record<string, string> = {
+  "mode-showcase": "02", "education-showcase": "03", "experience-showcase": "04",
+  "my-projects": "06", skills: "07", certifications: "08",
+};
 
 const NAV_ICONS = [GraduationCap, BriefcaseBusiness, FolderKanban, Award, Menu, FileText];
 
 export function Sidebar({
+  settings,
   isMenuOpen,
   setIsMenuOpen,
   isDark,
   t,
   navEnKeys,
   onNavigateSection,
-}: SidebarProps) {
-  const settings = useSiteSettings();
-
+}: SidebarProps & { settings: SiteSettings }) {
   const socials = [
     { href: settings.linkedin_url, label: "LinkedIn", icon: Linkedin },
     { href: settings.instagram_url, label: "Instagram", icon: Instagram },
@@ -106,12 +110,13 @@ export function Sidebar({
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: 0.06 + idx * 0.05, duration: 0.28, ease: "easeOut" }}
                       onClick={(event) => {
+                        if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
                         event.preventDefault();
                         navigateTo(navEnKeys[idx]);
                       }}
                       className={`group relative min-h-[6.25rem] overflow-hidden rounded-2xl border p-4 transition-all duration-200 active:scale-[0.98] ${isDark ? "border-white/10 bg-white/[0.035] hover:-translate-y-0.5 hover:border-blue-400/40 hover:bg-blue-400/10" : "border-slate-200 bg-slate-50/80 hover:-translate-y-0.5 hover:border-blue-200 hover:bg-blue-50"}`}
                     >
-                      <span className={`absolute right-4 top-4 font-mono text-[10px] ${isDark ? "text-blue-400/75" : "text-blue-600/75"}`}>{String(idx + 1).padStart(2, "0")}</span>
+                      <span className={`absolute right-4 top-4 font-mono text-[10px] ${isDark ? "text-blue-400/75" : "text-blue-600/75"}`}>{sectionNumbers[navEnKeys[idx]]}</span>
                       <Icon size={24} strokeWidth={1.8} className={`absolute left-4 top-4 ${isDark ? "text-blue-400" : "text-blue-600"}`} />
                       <span className="absolute bottom-4 left-4 max-w-[calc(100%-3.5rem)] text-xs font-semibold tracking-wide">{item}</span>
                       <ArrowUpRight size={15} className="absolute bottom-4 right-4 opacity-30 transition-all group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:opacity-100" />

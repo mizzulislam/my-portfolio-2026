@@ -12,6 +12,23 @@ export const MOTION_DURATIONS = {
   slow: 0.5,
 } as const;
 
+export const SHOWCASE_REVEAL = {
+  ease: [0.22, 1, 0.36, 1] as const,
+  headline: 0.36,
+  group: 0.32,
+  stagger: 0.06,
+  distance: 10,
+} as const;
+
+// The trail is sampled by distance and time. Web Animations uses milliseconds.
+export const CERTIFICATE_TRAIL = {
+  spacing: .9,
+  interval: 120,
+  enter: MOTION_DURATIONS.relaxed * 1000,
+  hold: MOTION_DURATIONS.normal * 1000,
+  fade: MOTION_DURATIONS.instant * 1000,
+} as const;
+
 export const MOTION_SPRINGS = {
   snappy: {
     type: "spring" as const,

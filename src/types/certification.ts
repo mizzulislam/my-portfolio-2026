@@ -12,13 +12,6 @@ export interface CertCategory {
   items: CertItem[];
 }
 
-export interface CertDescriptions {
-  appreciation: string;
-  completion: string;
-  committee: string;
-  competency: string;
-}
-
 export interface CertificationItem {
   id?: string;
   category_id: string;
@@ -39,4 +32,32 @@ export interface CertZoomCarouselProps {
   items: CertItem[];
   isDark: boolean;
   viewCertBtnText: string;
+}
+
+export interface CertificateCategoryRow {
+  id: string;
+  name: string;
+  name_id: string;
+  icon: string;
+  description: string;
+  description_id: string;
+  order: number;
+}
+
+export type CertificateRow = CertificationItem & { id: string };
+export type CertificateRows = { categories: CertificateCategoryRow[]; certificates: CertificateRow[] };
+
+export interface Certificate extends CertItem {
+  id: string;
+  categoryId: string;
+  issuer?: string;
+  issued?: string;
+  expires?: string;
+  expired?: boolean;
+  credentialId?: string;
+}
+
+export interface CertificateGroup extends CertCategory {
+  id: string;
+  items: Certificate[];
 }

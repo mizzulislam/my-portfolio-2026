@@ -12,8 +12,8 @@ Arsip sudah berfungsi memakai SVG, CSS, gambar proyek dari CMS, dan logo portofo
 
 ## Bagian yang dikendalikan aplikasi
 
-- Tumpukan map memakai satu tekstur netral. Warna map, lengkungan tab, lipatan tengah, gerak buka, dan area klik diatur aplikasi. Warna map meliputi #800042, #C64213, #06795F, #C60930, #50125E, #264AC6, #AD225D, #2346C4. Tab tambahan juga memakai #111014 dan #FFF151.
-- A adalah ringkasan yang terhubung ke deskripsi dan tautan proyek. B menampilkan poin hasil. C membuka media proyek. Ketiganya dapat digeser dan dirapikan. Klip dan cap mengikuti kertas masing-masing.
+- Tumpukan map memakai satu tekstur netral. Warna map, potongan tab asimetris, tulang binder tengah, gerak laci buka, dan area klik diatur aplikasi. Palet map Creative Ledger mencakup #172554 (Navy), #047857 (Emerald), #2563EB (Cobalt), #D4B483 (Archival Manilla Kraft), #1E293B (Slate), #9A3412 (Terracotta), #3730A3 (Indigo), dan #0F766E (Teal).
+- A adalah lembar Ringkasan Eksekutif bergaya buku besar akuntansi (`#FAF9F4`). B adalah kartu Audit Hasil & KPI (`#DCEBE3`). C adalah kartu Lampiran Galeri (`#F5F2EA`) dengan tepi perforasi datar rapi. Ketiganya dapat digeser dan dirapikan.
 - Seluruh judul ID/EN, nama proyek, nomor urut dan teks tombol dirender sebagai teks web. Logo berasal dari `public/assets/creative-ledger/brand/`. Jangan membuat ulang elemen ini di generator.
 - Tangkapan layar referensi hanya dipakai untuk susunan objek. Bingkai pemutar, bilah video, kursor, navigasi situs contoh, dan teks contohnya tidak diperlukan.
 
@@ -57,41 +57,41 @@ No readable or invented text, letters, digits, branding, logo, signature, waterm
 ```
 
 
-### 03 · Kartu hasil utama merah muda
+### 03 · Kartu audit hasil sage
 
 `notes.webp` · 1024 × 1024 px · 1:1 · tanpa transparansi
 
-Permukaan dokumen B. Teks poin dan nomor diisi dari CMS.
+Permukaan dokumen B. Strip KPI & poin hasil diisi dari CMS.
 
 **Prompt**
 
 ```text
-One seamless square material swatch of matte rose-pink 160 gsm index card. Straight-down flatbed scan, physically dyed paper, sRGB base #E99BAA. Even muted rose across the whole image. Fine short pink fibers visible only at close range, brightness variation below 4 percent. A soft dry finish, quiet enough for crisp black text to be placed over it. Fill the canvas completely. Match left and right edges, and top and bottom edges exactly. 1024 by 1024 pixels.
+One seamless square material swatch of matte archival sage-green 160 gsm index card. Straight-down flatbed scan, physically dyed paper, sRGB base #DCEBE3. Even calm sage green across the whole image. Fine short light fibers visible only at close range, brightness variation below 4 percent. A clean flat dry finish, quiet enough for dark green-slate ink type to be placed over it. Fill the canvas completely. Match left and right edges, and top and bottom edges exactly. 1024 by 1024 pixels.
 ```
 
 **Negative prompt**
 
 ```text
-No readable or invented text, letters, digits, branding, logo, signature, watermark, mockup, user interface, hands, scene, desk, surrounding objects, frame, collage, perspective, dramatic lighting, vignette or artificial 3D extrusion. Hot magenta, fluorescent pink, peach, purple cast, patchy ink, ruled notepad lines, checkboxes, index markings, card outline, photo frame, corner radius, folds, curled edges, deckle, stamp, lipstick marks, halftone dots.
+No readable or invented text, letters, digits, branding, logo, signature, watermark, mockup, user interface, hands, scene, desk, surrounding objects, frame, collage, perspective, dramatic lighting, vignette or artificial 3D extrusion. Rose pink, neon green, saturated emerald, ruled notepad lines, checkboxes, index markings, card outline, photo frame, corner radius, folds, curled edges, deckle, stamp, halftone dots.
 ```
 
 
-### 04 · Sobekan kuning untuk pratinjau
+### 04 · Kartu lampiran bukti matte
 
 `ticket.webp` · 1024 × 1024 px · 1:1 · tanpa transparansi
 
-Permukaan dokumen C. Bentuk sobekan, gambar galeri, klip, dan nomor dibuat terpisah agar area klik tetap tepat.
+Permukaan dokumen C. Bingkai perforasi lurus, galeri media, klip, dan kode lampiran diatur terpisah.
 
 **Prompt**
 
 ```text
-One seamless tile of pale butter-yellow receipt paper. A straight-down scanner sample of thin uncoated pulp, sRGB base #FFEA85. Very subtle short, fine, slightly horizontal paper fibers. The material must be opaque, evenly lit and consistently yellow across all four corners. Preserve clean space for an image and small dark type to be added by the browser. Uniform paper at every pixel. Seamless repeat in both directions, square 1024 by 1024.
+One seamless tile of warm archival oatmeal-cream 180 gsm attachment paper. A straight-down scanner sample of uncoated matte cotton cardstock, sRGB base #F5F2EA. Very subtle short fine fibers. Opaque, evenly lit, consistently neutral warm cream across all four corners. Preserve clean calm surface for UI screenshots to be placed over it. Seamless repeat in both directions, square 1024 by 1024.
 ```
 
 **Negative prompt**
 
 ```text
-No readable or invented text, letters, digits, branding, logo, signature, watermark, mockup, user interface, hands, scene, desk, surrounding objects, frame, collage, perspective, dramatic lighting, vignette or artificial 3D extrusion. Full receipt, torn silhouette, holes, curled strip, perforation line, receipt header, thermal print, barcode, QR, handwriting, signature, currency, invoice numbers, paperclip, adhesive tape, stains, deep creases, hard shadows.
+No readable or invented text, letters, digits, branding, logo, signature, watermark, mockup, user interface, hands, scene, desk, surrounding objects, frame, collage, perspective, dramatic lighting, vignette or artificial 3D extrusion. Bright yellow butter tint, torn jagged silhouette, holes, curled strip, receipt header, thermal print, barcode, QR, handwriting, signature, currency, paperclip, stains, deep creases, hard shadows.
 ```
 
 

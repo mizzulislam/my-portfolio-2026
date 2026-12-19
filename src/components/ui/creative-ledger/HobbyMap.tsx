@@ -139,6 +139,7 @@ export function HobbyMap() {
         {/* Interactive Illustrated Map Canvas */}
         <div className="lg:col-span-7 relative min-h-[260px] sm:min-h-[320px] bg-sage-soft/50 overflow-hidden border-b lg:border-b-0 lg:border-r border-border/70">
           <AssetImage
+            defer
             src="/assets/creative-ledger/map/base-map.webp"
             alt="Peta Eksplorasi Kreatif"
             loading="lazy"
@@ -192,6 +193,7 @@ export function HobbyMap() {
                 )}
               >
                 <AssetImage
+                  defer
                   src={spot.pinAsset}
                   alt={spot.label}
                   className="size-7 object-contain"
@@ -238,6 +240,7 @@ export function HobbyMap() {
                 <div className="mt-1 rounded-2xl border border-border/80 bg-muted/30 p-3 flex items-center gap-3">
                   <div className="size-12 rounded-xl overflow-hidden border border-border shrink-0 bg-card flex items-center justify-center">
                     <AssetImage
+                      defer
                       src="/assets/creative-ledger/map/vinyl-cover.webp"
                       alt="Cover Lirik & Puisi"
                       loading="lazy"

@@ -334,7 +334,7 @@ export default function ProjectManager() {
     <div className="project-cms flex min-w-0 flex-col gap-6">
       <AdminPageHeader
         title="Proyek Saya"
-        subtitle={showForm ? "Lengkapi informasi proyek dan periksa tampilan dalam dua bahasa." : "Kelola informasi, halaman detail, dan urutan proyek di portofolio."}
+        subtitle={showForm ? "Lengkapi informasi proyek dan periksa tampilan dalam dua bahasa." : "Kelola isi dan urutan map di bagian Proyek Saya serta halaman detailnya."}
         actions={!showForm && <Button ref={addButton} onClick={openForm} disabled={isReordering || isLoading || hasError}><Plus /> Tambah proyek</Button>}
       />
 
@@ -366,7 +366,7 @@ export default function ProjectManager() {
                 >
                   {((lang === "id" && form.short_title_id?.trim()) || form.short_title?.trim()) && (
                     <p className="mt-1.5 inline-flex items-center rounded-md border border-primary/25 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                      Tab proyek · {(lang === "id" && form.short_title_id?.trim()) || form.short_title?.trim()}
+                      Tab map · {(lang === "id" && form.short_title_id?.trim()) || form.short_title?.trim()}
                     </p>
                   )}
                   {(lang === "id" && form.tags_id?.length ? form.tags_id : form.tags ?? []).some(Boolean) && (
@@ -408,7 +408,7 @@ export default function ProjectManager() {
               label="Judul lengkap"
               required
               requiredLanguage="en"
-              hint="Tampil di sampul dan halaman detail. Judul bahasa Inggris wajib diisi."
+              hint="Tampil di map dan halaman detail. Judul bahasa Inggris wajib diisi."
               value={{ id: form.title_id ?? "", en: form.title }}
               onChange={({ id, en }) => setForm({ ...form, title_id: id, title: en })}
             />
@@ -423,7 +423,7 @@ export default function ProjectManager() {
             <BilingualInput
               id="project-category"
               label="Kategori"
-              hint="Tampil di atas judul proyek."
+              hint="Tampil pada map dan halaman detail proyek."
               value={{ id: form.category_id ?? "", en: form.category }}
               onChange={({ id, en }) => setForm({ ...form, category_id: id, category: en })}
             />
@@ -446,16 +446,15 @@ export default function ProjectManager() {
               />
             </div>
 
-            {/* Field Opsional: Hanya dipakai oleh Halaman Detail (/project/:id) & Section Legacy */}
             <div className="col-span-full pt-2 border-t border-border/60">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-                Halaman detail · Opsional
+                Map dan halaman detail · Opsional
               </p>
               <div className="grid gap-4">
                 <BilingualInput
                   id="project-description"
                   label="Deskripsi"
-                  hint="Ringkasan singkat di bawah judul proyek."
+                  hint="Ringkasan pada map dan halaman detail."
                   multiline
                   rows={3}
                   value={{ id: form.desc_id ?? "", en: form.description }}

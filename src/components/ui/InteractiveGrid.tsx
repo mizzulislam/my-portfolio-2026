@@ -1,109 +1,72 @@
-import React, { useState, useRef, useEffect } from "react";
-import {
-  motion,
-  AnimatePresence,
-  MotionValue,
-  animate,
-  useInView,
-  useMotionValue,
-  useMotionTemplate,
-} from "motion/react";
+import { listenToSectionPointer } from "../../lib/sectionPointer";
+import { useEffect, useRef } from "react";
+import fadeMask from "../../assets/lighting/grid-fade.png";
+import spotMask from "../../assets/lighting/grid-spot.png";
 
-import {
-  CheckCircle2,
-  GraduationCap,
-  School,
-  BookOpen,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ShieldCheck,
-  TrendingUp,
-  Calculator,
-  Layers,
-  Table,
-  FileText,
-  Presentation,
-  BarChart3,
-  Database,
-  FileDigit,
-  Shield,
-  Globe,
-  Rocket,
-  Award,
-  ExternalLink,
-  MessageSquare,
-  Brain,
-  Search,
-  Zap,
-  Lightbulb,
-  Trophy,
-  Medal,
-  FileBadge,
-  Users,
-  Clock,
-  Cpu,
-  Folder,
-  FolderOpen,
-  X,
-} from "lucide-react";
+const radius = 280;
+const pitch = 50;
+// A single tile avoids compiling two gradients on the first touch.
+const tile = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${pitch}' height='${pitch}'%3E%3Cpath fill='%233b82f6' d='M0 0H${pitch}V1H1V${pitch}H0Z'/%3E%3C/svg%3E")`;
 
 export function InteractiveGrid({ isDark }: { isDark: boolean }) {
-  const mouseX = useMotionValue(-500); // Start off-screen
-  const mouseY = useMotionValue(-500);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const spot = useRef<HTMLDivElement>(null);
+  const lines = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const handleGlobalMouseMove = (e: MouseEvent) => {
-      if (!containerRef.current) return;
-      const rect = containerRef.current.getBoundingClientRect();
-      // Calculate position relative to container
-      mouseX.set(e.clientX - rect.left);
-      mouseY.set(e.clientY - rect.top);
-    };
+    const area = grid.current;
+    const light = spot.current;
+    const pattern = lines.current;
+    const target = area?.closest("section") ?? area?.parentElement;
+    if (!area || !light || !pattern || !target) return;
 
-    const handleGlobalTouchMove = (e: TouchEvent) => {
-      if (!containerRef.current || !e.touches[0]) return;
-      const rect = containerRef.current.getBoundingClientRect();
-      mouseX.set(e.touches[0].clientX - rect.left);
-      mouseY.set(e.touches[0].clientY - rect.top);
+    const paint = (clientX: number, clientY: number) => {
+      const bounds = area.getBoundingClientRect();
+      const left = Math.round(clientX - bounds.left) - radius;
+      const top = Math.round(clientY - bounds.top) - radius;
+      light.style.transform = "translate3d(" + left + "px," + top + "px,0)";
+      // Keep the lines fixed to the section while only moving a small masked tile.
+      pattern.style.transform = "translate3d(" + -(left % pitch) + "px," + -(top % pitch) + "px,0)";
+      light.style.visibility = "visible";
     };
-
-    window.addEventListener("mousemove", handleGlobalMouseMove);
-    window.addEventListener("touchmove", handleGlobalTouchMove);
-
-    return () => {
-      window.removeEventListener("mousemove", handleGlobalMouseMove);
-      window.removeEventListener("touchmove", handleGlobalTouchMove);
-    };
-  }, [mouseX, mouseY]);
+    return listenToSectionPointer(target, paint, () => {
+      light.style.visibility = "hidden";
+    });
+  }, []);
 
   return (
     <div
-      ref={containerRef}
+      ref={grid}
+      aria-hidden="true"
       className="absolute inset-0 z-0 overflow-hidden pointer-events-none"
+      style={{
+        maskImage: `url(${fadeMask})`,
+        maskSize: "100% 100%",
+        opacity: isDark ? 0.6 : 0.3,
+      }}
     >
-      {/* Reactive glowing grid - Sharp, focused glow with extra neon bloom */}
-      <motion.div
-        className="absolute inset-0"
+      <div
+        ref={spot}
+        className="absolute left-0 top-0 overflow-hidden"
         style={{
-          backgroundImage:
-            "linear-gradient(#3b82f6 1px, transparent 1px), linear-gradient(90deg, #3b82f6 1px, transparent 1px)",
-          backgroundSize: "50px 50px",
-          WebkitMaskImage: useMotionTemplate`
-            radial-gradient(280px circle at ${mouseX}px ${mouseY}px, black, transparent),
-            linear-gradient(to bottom, transparent, black 15%, black 85%, transparent)
-          `,
-          maskImage: useMotionTemplate`
-            radial-gradient(280px circle at ${mouseX}px ${mouseY}px, black, transparent),
-            linear-gradient(to bottom, transparent, black 15%, black 85%, transparent)
-          `,
-          WebkitMaskComposite: "source-in",
-          maskComposite: "intersect",
-          opacity: isDark ? 0.6 : 0.3,
-          filter: "drop-shadow(0 0 8px rgba(59, 130, 246, 0.4))",
+          visibility: "hidden",
+          width: radius * 2,
+          height: radius * 2,
+          maskImage: `url(${spotMask})`,
+          maskSize: "100% 100%",
         }}
-      />
+      >
+        <div
+          ref={lines}
+          className="absolute"
+          style={{
+            inset: -pitch * 2,
+            backgroundImage: tile,
+            backgroundSize: pitch + "px " + pitch + "px",
+            filter: "drop-shadow(0 0 8px rgba(59, 130, 246, 0.4))",
+          }}
+        />
+      </div>
     </div>
   );
 }

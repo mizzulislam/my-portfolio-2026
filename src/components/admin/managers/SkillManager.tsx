@@ -11,6 +11,8 @@ import { toast } from "sonner";
 import { skillsApi } from "@/src/lib/api/skills";
 import { useSkills } from "@/src/hooks/useSkills";
 import { getSafeImageUrl } from "@/src/lib/imageHelper";
+import { siteSettingsApi } from "@/src/lib/api/siteSettings";
+import { DEFAULT_SITE_SETTINGS, type SkillsOverviewContent, type SiteSettings } from "@/src/types/siteSettings";
 import {
   Plus, Trash2, Edit2, Check, X, Zap, Tag, Brain, Users,
   MessageSquare, Search, Lightbulb, Clock, ShieldCheck, Save,
@@ -23,6 +25,66 @@ import type { SoftSkillDB, HardSkillDB, TechnicalSkillDB } from "@/src/types/ski
 
 // ─── Tab Type ─────────────────────────────────────────
 type SkillTab = "soft" | "hard" | "technical";
+
+function SkillsOverviewContentEditor() {
+  const [settings, setSettings] = useState<SiteSettings | null>(null);
+  const [form, setForm] = useState<SkillsOverviewContent>(DEFAULT_SITE_SETTINGS.landing_content.skills_overview);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    void siteSettingsApi.get().then((value) => {
+      setSettings(value);
+      setForm(value.landing_content.skills_overview);
+    }).catch(() => toast.error("Gagal memuat konten Section 7"));
+  }, []);
+
+  const updateGroup = (id: keyof SkillsOverviewContent["groups"], key: "title" | "label" | "example", value: SkillsOverviewContent["groups"][typeof id][typeof key]) => {
+    setForm((current) => ({
+      ...current,
+      groups: { ...current.groups, [id]: { ...current.groups[id], [key]: value } },
+    }));
+  };
+
+  const save = async () => {
+    if (!settings) return;
+    setSaving(true);
+    try {
+      const saved = await siteSettingsApi.update({
+        ...settings,
+        landing_content: { ...settings.landing_content, skills_overview: form },
+      }, "Konten Section 7 Keahlian diperbarui.");
+      setSettings(saved);
+      setForm(saved.landing_content.skills_overview);
+      toast.success("Konten Section 7 berhasil disimpan");
+    } catch {
+      toast.error("Gagal menyimpan konten Section 7");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <AdminCard
+      title="Konten Section 7"
+      description="Edit judul, deskripsi, label, dan contoh penerapan yang tampil di accordion."
+      compactHeader
+      footer={<AdminBtn onClick={save} disabled={!settings || saving}><Save size={16} />{saving ? "Menyimpan…" : "Simpan Konten Section 7"}</AdminBtn>}
+    >
+      <div className="grid gap-4">
+        <BilingualInput id="skills-overview-heading" label="Judul Section" value={form.heading} onChange={(value) => setForm((current) => ({ ...current, heading: value }))} required />
+        <BilingualInput id="skills-overview-description" label="Deskripsi Section" value={form.description} onChange={(value) => setForm((current) => ({ ...current, description: value }))} multiline rows={2} required />
+        {(Object.keys(form.groups) as Array<keyof SkillsOverviewContent["groups"]>).map((id) => (
+          <div key={id} className="grid gap-4 rounded-xl border border-border bg-muted/20 p-4">
+            <p className="text-xs font-bold uppercase tracking-widest text-primary">{id === "hard" ? "Keahlian Teknis" : id === "soft" ? "Keahlian Non-Teknis" : "Perangkat Kerja"}</p>
+            <BilingualInput id={`skills-${id}-title`} label="Judul Accordion" value={form.groups[id].title} onChange={(value) => updateGroup(id, "title", value)} required />
+            <BilingualInput id={`skills-${id}-label`} label="Label Konten" value={form.groups[id].label} onChange={(value) => updateGroup(id, "label", value)} required />
+            <BilingualInput id={`skills-${id}-example`} label="Teks Pendukung" value={form.groups[id].example} onChange={(value) => updateGroup(id, "example", value)} multiline rows={3} required />
+          </div>
+        ))}
+      </div>
+    </AdminCard>
+  );
+}
 
 // ─── Soft Skills Manager ──────────────────────────────
 function SoftSkillsManager({ softSkills, setSoftSkills, fetchAllSkills }: ReturnType<typeof useSkills>) {
@@ -578,10 +640,12 @@ export default function SkillManager() {
     <div className="flex flex-col gap-6">
       {/* ── Page Header ── */}
       <AdminPageHeader
-        title="Technical & Soft Skills"
-        subtitle="Kelola keahlian teknis (tools, stack), soft skills, dan keahlian fungsional akuntansi/pajak."
+        title="Keahlian Section 7"
+        subtitle="Kelola konten accordion dan daftar skill yang tampil di halaman portofolio."
         icon={Zap}
       />
+
+      <SkillsOverviewContentEditor />
 
       {/* Tab Header */}
       <div className="flex flex-wrap gap-2 bg-card border border-border rounded-2xl p-2">

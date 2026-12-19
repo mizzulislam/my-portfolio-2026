@@ -1,11 +1,6 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
-import {
-  motion,
-  useReducedMotion,
-  useScroll,
-  useTransform,
-  type MotionValue,
-} from "motion/react";
+import { useSectionPreload } from "../../hooks/useSectionPreload";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useReducedMotion, useScroll } from "motion/react";
 import { cn } from "../../lib/utils";
 
 interface PixelTransitionProps {
@@ -375,50 +370,8 @@ function resolveCellHex(cell: CellSpec, p: number): string {
   return cell.startHex;
 }
 
-function TransitionPixelCell({
-  phaseProgress,
-  cell,
-}: {
-  phaseProgress: MotionValue<number>;
-  cell: CellSpec;
-}) {
-  const backgroundColor = useTransform(() => {
-    const p = phaseProgress.get();
-    return resolveCellHex(cell, p);
-  });
-
-  const opacity = useTransform(() => {
-    const p = phaseProgress.get();
-    if (cell.isOverlapRow) return 1;
-    return p >= cell.exitAt ? 0 : 1;
-  });
-
-  const boxShadow = useTransform(() => {
-    const p = phaseProgress.get();
-    if (p >= cell.exitAt) return "none";
-    const hex = resolveCellHex(cell, p);
-    if (hex === TEAL_HEX) return TEAL_GLOW;
-    if (hex === BLUE_HEX) return BLUE_GLOW;
-    return "none";
-  });
-
-  const zIndex = useTransform(() => {
-    const p = phaseProgress.get();
-    if (p >= cell.exitAt) return 0;
-    const hex = resolveCellHex(cell, p);
-    return hex === TEAL_HEX || hex === BLUE_HEX ? 10 : 0;
-  });
-
-  return (
-    <motion.div
-      style={{ backgroundColor, opacity, boxShadow, zIndex }}
-      className="relative aspect-square w-full"
-    />
-  );
-}
-
 /**
- * Cohesive 5-row Section 5b bridging Section 5 (WorkApproach) into Section 6 (ProjectsShowcaseSection):
+ * Cohesive 5-row Section 5b bridging Section 5 (WorkApproach) into Section 6 (ProjectArchiveSection):
  * - Row 1 (r = 0) overlaps bottom padding of Section 5 and starts dominated by black; Row 5 (r = 4) starts
  *   white-dominant with 0 black pixels and only 1–3 glowing accents.
  * - White progressively fills upward from lower rows (Row 4 -> Row 3 -> Row 2 -> Row 1) and turns 2–3
@@ -428,6 +381,7 @@ function TransitionPixelCell({
 export function PixelTransition({ isDark, className }: PixelTransitionProps) {
   const scrollAnchorRef = useRef<HTMLDivElement>(null);
   const prefersReducedMotion = useReducedMotion();
+  const near = useSectionPreload(scrollAnchorRef);
   const [cols, setCols] = useState(24);
 
   useLayoutEffect(() => {
@@ -453,6 +407,7 @@ export function PixelTransition({ isDark, className }: PixelTransitionProps) {
   const targetHex = isDark ? "#ffffff" : "#08090c";
 
   const cells = useMemo(() => {
+    if (!near || prefersReducedMotion) return [];
     const accentSlots = buildIsolatedAccentSlots(FIXED_ROWS, cols);
     const midWhiteSchedule = buildMidScrollWhiteAccents(accentSlots, FIXED_ROWS, cols);
     const row1CloseOutExits = buildRow1CloseOutAccentExits(
@@ -641,7 +596,33 @@ export function PixelTransition({ isDark, className }: PixelTransitionProps) {
     }
 
     return list;
-  }, [cols, sourceHex, targetHex]);
+  }, [cols, near, prefersReducedMotion, sourceHex, targetHex]);
+
+  // All cells share the same scroll progress. Only repaint a cell at a
+  // color or exit boundary, including when moving back through the grid.
+  const gridRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    if (!grid || !cells.length) return;
+    const nodes = Array.from(grid.children) as HTMLElement[];
+    const previous: string[] = [];
+    const draw = (progress: number) => {
+      cells.forEach((cell, index) => {
+        const hidden = !cell.isOverlapRow && progress >= cell.exitAt;
+        const color = resolveCellHex(cell, progress);
+        const state = hidden ? "hidden" : color;
+        if (state === previous[index]) return;
+        previous[index] = state;
+        const style = nodes[index].style;
+        style.backgroundColor = color;
+        style.opacity = hidden ? "0" : "1";
+        style.boxShadow = color === BLUE_HEX ? BLUE_GLOW : color === TEAL_HEX ? TEAL_GLOW : "none";
+        style.zIndex = color === BLUE_HEX || color === TEAL_HEX ? "10" : "0";
+      });
+    };
+    draw(phaseProgress.get());
+    return phaseProgress.on("change", draw);
+  }, [cells, phaseProgress]);
 
   const targetBgClass = isDark ? "bg-white" : "bg-[#08090c]";
 
@@ -688,17 +669,15 @@ export function PixelTransition({ isDark, className }: PixelTransitionProps) {
           )}
         />
         <div
+          ref={gridRef}
           className="relative grid w-full"
           style={{
+            aspectRatio: cols + " / " + FIXED_ROWS,
             gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
           }}
         >
           {cells.map((cell) => (
-            <TransitionPixelCell
-              key={cell.key}
-              phaseProgress={phaseProgress}
-              cell={cell}
-            />
+            <div key={cell.key} className="relative aspect-square w-full" />
           ))}
         </div>
       </div>

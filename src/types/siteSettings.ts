@@ -31,6 +31,16 @@ export interface ShowcaseContent {
   cv_label: Bilingual;
 }
 
+export interface SkillsOverviewContent {
+  heading: Bilingual;
+  description: Bilingual;
+  groups: {
+    hard: { title: Bilingual; label: Bilingual; example: Bilingual };
+    soft: { title: Bilingual; label: Bilingual; example: Bilingual };
+    tools: { title: Bilingual; label: Bilingual; example: Bilingual };
+  };
+}
+
 export interface EducationDeskEntry {
   id: string;
   image: string;
@@ -74,9 +84,24 @@ export interface NonFormalCertEntry {
   spreadPos: NonFormalCertPos;
 }
 
+export interface CertificationOverview {
+  heading: Bilingual;
+  summary: Bilingual;
+  cta: Bilingual;
+  archiveHeading: Bilingual;
+  openCertificate: Bilingual;
+  openCredential: Bilingual;
+  /** The first item faces the visitor, followed by the left and right sheets. */
+  featuredIds: string[] | null;
+  /** null follows the collection, an empty selection intentionally hides the trail. */
+  trailIds: string[] | null;
+}
+
 export interface LandingContent {
   hero: HeroContent;
   showcase: ShowcaseContent;
+  skills_overview: SkillsOverviewContent;
+  certifications_overview: CertificationOverview;
   work_desk: WorkDeskContent;
   work_approach: WorkApproachContent;
   work_id_card_image_url?: string;
@@ -328,6 +353,49 @@ export const DEFAULT_LANDING_CONTENT: LandingContent = {
     cta_href: "/about-me",
     video_url: "/assets/creative-ledger/hero/mode-fat.webm",
     cv_label: { id: "Lihat CV (PDF)", en: "View Resume (PDF)" },
+  },
+  certifications_overview: {
+    heading: { id: "Lisensi & Sertifikasi", en: "Licenses & Certifications" },
+    summary: { id: "{count} sertifikat dalam {categories} kategori", en: "{count} certificates in {categories} categories" },
+    cta: { id: "Jelajahi arsip sertifikat", en: "Browse my certificates" },
+    archiveHeading: { id: "Arsip sertifikat", en: "Certificate archive" },
+    openCertificate: { id: "Lihat sertifikat", en: "View certificate" },
+    openCredential: { id: "Lihat kredensial", en: "View credential" },
+    featuredIds: null,
+    trailIds: null,
+  },
+  skills_overview: {
+    heading: { id: "Keahlian Saya", en: "My Skills" },
+    description: {
+      id: "Keterampilan dan perangkat yang saya gunakan dalam akuntansi dan perpajakan.",
+      en: "The skills and tools I use in accounting and tax work.",
+    },
+    groups: {
+      hard: {
+        title: { id: "Keahlian Teknis", en: "Technical Skills" },
+        label: { id: "Penerapan teknis", en: "Technical application" },
+        example: {
+          id: "Saya mengolah transaksi dan laporan keuangan untuk memastikan perhitungan pajak serta pelaporan SPT tersusun akurat.",
+          en: "I process transactions and financial statements to verify tax calculations and prepare accurate tax returns.",
+        },
+      },
+      soft: {
+        title: { id: "Keahlian Non-Teknis", en: "Soft Skills" },
+        label: { id: "Penerapan bersama orang lain", en: "People and process" },
+        example: {
+          id: "Saya menjelaskan proses e-Filing kepada wajib pajak, berkomunikasi dengan jelas, dan memeriksa detail sebelum pengiriman.",
+          en: "I explain the e-Filing process to taxpayers, communicate clearly, and review details before submission.",
+        },
+      },
+      tools: {
+        title: { id: "Perangkat Kerja", en: "Work Tools" },
+        label: { id: "Alur kerja digital", en: "Digital workflow" },
+        example: {
+          id: "Saya menggunakan spreadsheet, perangkat statistik, dan aplikasi akuntansi untuk mengolah, memeriksa, serta menyajikan data.",
+          en: "I use spreadsheets, statistical software, and accounting tools to process, check, and present data.",
+        },
+      },
+    },
   },
 };
 
@@ -712,6 +780,8 @@ export function normalizeLandingContent(raw: unknown): LandingContent {
   const src = (raw ?? {}) as {
     hero?: any;
     showcase?: any;
+    skills_overview?: any;
+    certifications_overview?: Partial<LandingContent["certifications_overview"]>;
     work_desk?: unknown;
     work_approach?: unknown;
     work_id_card_image_url?: unknown;
@@ -722,6 +792,7 @@ export function normalizeLandingContent(raw: unknown): LandingContent {
   };
   const h = src.hero ?? {};
   const s = src.showcase ?? {};
+  const sk = src.skills_overview ?? {};
   const rawDesk = Array.isArray(src.education_desk)
     ? src.education_desk
     : DEFAULT_EDUCATION_DESK;
@@ -782,6 +853,11 @@ export function normalizeLandingContent(raw: unknown): LandingContent {
               : [],
           },
         }));
+  const cert = src.certifications_overview;
+  const certDefaults = d.certifications_overview;
+  const imageIds = (value: unknown) => Array.isArray(value)
+    ? [...new Set(value.filter((id): id is string => typeof id === "string" && id.length > 0))]
+    : null;
   const rawNonFormal = Array.isArray(src.non_formal_certs)
     ? src.non_formal_certs
     : DEFAULT_NON_FORMAL_CERTS;
@@ -865,6 +941,37 @@ export function normalizeLandingContent(raw: unknown): LandingContent {
       cta_href: pickString(s.cta_href, d.showcase.cta_href),
       video_url: pickString(s.video_url, d.showcase.video_url),
       cv_label: pickBilingual(s.cv_label, d.showcase.cv_label),
+    },
+    certifications_overview: {
+      heading: pickBilingual(cert?.heading, certDefaults.heading),
+      summary: pickBilingual(cert?.summary, certDefaults.summary),
+      cta: pickBilingual(cert?.cta, certDefaults.cta),
+      archiveHeading: pickBilingual(cert?.archiveHeading, certDefaults.archiveHeading),
+      openCertificate: pickBilingual(cert?.openCertificate, certDefaults.openCertificate),
+      openCredential: pickBilingual(cert?.openCredential, certDefaults.openCredential),
+      featuredIds: imageIds(cert?.featuredIds)?.slice(0, 3) ?? null,
+      trailIds: imageIds(cert?.trailIds),
+    },
+    skills_overview: {
+      heading: pickBilingual(sk.heading, d.skills_overview.heading),
+      description: pickBilingual(sk.description, d.skills_overview.description),
+      groups: {
+        hard: {
+          title: pickBilingual(sk.groups?.hard?.title, d.skills_overview.groups.hard.title),
+          label: pickBilingual(sk.groups?.hard?.label, d.skills_overview.groups.hard.label),
+          example: pickBilingual(sk.groups?.hard?.example, d.skills_overview.groups.hard.example),
+        },
+        soft: {
+          title: pickBilingual(sk.groups?.soft?.title, d.skills_overview.groups.soft.title),
+          label: pickBilingual(sk.groups?.soft?.label, d.skills_overview.groups.soft.label),
+          example: pickBilingual(sk.groups?.soft?.example, d.skills_overview.groups.soft.example),
+        },
+        tools: {
+          title: pickBilingual(sk.groups?.tools?.title, d.skills_overview.groups.tools.title),
+          label: pickBilingual(sk.groups?.tools?.label, d.skills_overview.groups.tools.label),
+          example: pickBilingual(sk.groups?.tools?.example, d.skills_overview.groups.tools.example),
+        },
+      },
     },
     work_desk: normalizeWorkDeskContent(src.work_desk),
     work_approach: normalizeWorkApproach(src.work_approach),

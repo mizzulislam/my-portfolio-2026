@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pratinjau · Accordion Keahlian</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+    /* Salinan token src/index.css agar contoh bisa dibuka secara lokal. */
+    :root {
+      --background:#F0F1F3; --foreground:#0F172A; --card:#fff; --border:#D8DCE3;
+      --muted-foreground:#475569; --accent-foreground:#1D4ED8; --primary:#2563EB; --ring:#3B82F6;
+      --font-sans:"Inter",system-ui,sans-serif; --font-display:"Plus Jakarta Sans",var(--font-sans);
+      --showcase-ease:cubic-bezier(.22,1,.36,1); --fast:150ms; --normal:200ms;
+      --gutter:24px; --top:40px;
+      --fill:#0F172A; --on-fill:#F8FAFC; color-scheme:light;
+    }
+    .dark {
+      --background:#020617; --foreground:#F8FAFC; --card:#0F172A; --border:rgba(255,255,255,.1);
+      --muted-foreground:#94A3B8; --accent-foreground:#60A5FA; --primary:#3B82F6;
+      --fill:#F8FAFC; --on-fill:#0F172A; color-scheme:dark;
+    }
+    * {box-sizing:border-box}
+    body,h1,h2,h3,ul,p {margin:0}
+    body {background:var(--background); color:var(--foreground); font:400 .875rem/1.6 var(--font-sans)}
+    a,button {color:inherit; cursor:pointer; text-decoration:none; background:none; font:600 .875rem/1.35 var(--font-sans)}
+    button,a.action {border-radius:999px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; gap:12px}
+    button {min-width:44px; border:1px solid transparent; padding:0}
+    button:disabled {opacity:.55; cursor:default}
+    a:focus-visible,button:focus-visible {outline:2px solid var(--ring); outline-offset:3px}
+    svg {width:18px; height:18px; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; fill:none}
+    .dark .moon,html:not(.dark) .sun {display:none}
+    .gutter {max-width:1280px; padding-inline:var(--gutter); margin:auto}
+    .demo {border-bottom:1px solid var(--border); color:var(--muted-foreground); background:var(--background)}
+    .toolbar {display:flex; align-items:center; gap:4px; padding-block:6px}
+    .toolbar h1 {margin-right:auto; font:600 .8125rem/1.35 var(--font-sans)}
+    #skills {background:var(--card); padding-block:var(--top) 56px; overflow-wrap:anywhere}
+    .dark #skills {background:var(--background)}
+    .kicker {color:var(--accent-foreground); display:flex; align-items:center; gap:8px; text-transform:uppercase;
+      font:600 .75rem/1rem var(--font-sans); letter-spacing:.22em}
+    .kicker::before {content:""; width:32px; height:1px; background:currentColor; flex:none}
+    .intro {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:20px 40px; padding:20px 0 32px}
+    .display {font:700 clamp(1.875rem,8.5vw,2.375rem)/1.08 var(--font-display); letter-spacing:-.04em; text-wrap:balance}
+    .action {padding:10px 20px; border:1px solid color-mix(in srgb,currentColor 35%,transparent)}
+    .action:focus-visible {border-color:var(--primary); box-shadow:0 0 20px color-mix(in srgb,var(--primary) 24%,transparent)}
+    .group {border-top:1px solid var(--border)}
+    #groups {border-bottom:1px solid var(--border)}
+    .trigger {position:relative; width:100%; display:block; border:0; border-radius:0; scroll-margin:20px}
+    .trigger:focus-visible {isolation:isolate; z-index:1}
+    .face {display:grid; grid-template-columns:1.75rem minmax(0,1fr) 1.75rem; align-items:center;
+      min-height:96px; padding:18px 0; pointer-events:none}
+    .num {color:var(--accent-foreground); font:600 .8125rem/1.25 var(--font-sans); font-variant-numeric:tabular-nums}
+    .name {display:flex; align-items:center; justify-content:center; gap:.32em; min-width:0;
+      font:600 clamp(1.25rem,5.9vw,1.75rem)/1.15 var(--font-display); letter-spacing:-.04em; text-wrap:balance}
+    .full {min-width:0}
+    .part {display:none}
+    .slot {display:grid; grid-template-columns:minmax(0,1fr); place-items:center; flex:none; width:1.45em; height:1.45em; overflow:hidden}
+    .name .slot[hidden] {display:none}
+    .slot img {width:1.45em; height:1.45em; object-fit:contain; grid-column:1; grid-row:1; justify-self:center}
+    .sign {display:grid; place-items:center}
+    .sign::before,.sign::after {content:""; grid-area:1/1; width:18px; height:2px; background:currentColor}
+    .sign::after {transform:rotate(90deg)}
+    [aria-expanded=true] .sign::after {transform:rotate(0)}
+    .reversed {position:absolute; inset:0; background:var(--fill); color:var(--on-fill); clip-path:inset(50% 0)}
+    .reversed .num {color:inherit}
+    .lit .reversed {clip-path:inset(0 0)}
+    .trigger::after {position:absolute; inset:auto 0 0; height:2px; content:""; transform-origin:left;
+      background:var(--primary); transform:scaleX(0); pointer-events:none}
+    .lit::after {transform:scaleX(1)}
+    .panel {display:grid; grid-template-rows:0fr; visibility:hidden}
+    .open .panel {grid-template-rows:1fr; visibility:visible}
+    .clip {min-height:0; overflow:hidden}
+    .body {display:grid; gap:20px; padding:24px 0 32px}
+    .example {color:var(--muted-foreground); max-width:48ch; text-wrap:pretty}
+    .label {font:600 .8125rem/1.5 var(--font-sans); color:var(--accent-foreground); margin-bottom:8px}
+    ul {padding:0; list-style:none; display:grid; gap:0 24px; min-width:0; align-content:start}
+    .names li {font-weight:500; padding:8px 0; border-top:1px solid var(--border); min-width:0}
+    .tools {grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 12px; padding-top:4px}
+    .tools li {display:flex; align-items:center; gap:8px; min-width:0; font-weight:500; line-height:1.4}
+    .logo {width:32px; height:32px; flex:none; padding:4px; background:#fff; color:#0F172A; border-radius:8px;
+      border:1px solid #D8DCE3; display:grid; place-items:center; font-size:.75rem}
+    .logo img {width:100%; height:100%; object-fit:contain; min-height:0; min-width:0}
+    #certifications:not(:target) {display:none}
+    #certifications {padding-block:48px 64px; text-align:center; border-top:1px solid var(--border)}
+    #certifications h2 {font:800 1.5rem/1.3 var(--font-display); letter-spacing:-.03em}
+    #certifications p {margin:12px auto 16px; color:var(--muted-foreground); max-width:45ch}
+    #certifications a {color:var(--accent-foreground); display:inline-flex; align-items:center; min-height:44px; text-decoration:underline; text-underline-offset:4px}
+    #certifications:focus-visible h2 {color:var(--accent-foreground)}
+    @media (max-width:23.99rem) {
+      #title-soft .full {max-width:7.4em}
+    }
+    @media (min-width:40rem) {
+      :root {--gutter:40px; --top:48px}
+      html {scrollbar-gutter:stable}
+      .kicker {font-size:.875rem; line-height:1.25rem}
+      .intro {padding-bottom:40px}
+      .face {grid-template-columns:3.5rem minmax(0,1fr) 3.5rem; min-height:clamp(100px,9.5vw,138px); padding:20px 0}
+      .num {font-size:.9375rem}
+      .sign::before,.sign::after {width:24px}
+      .name {font-size:clamp(1.9rem,4.35vw,4.125rem); gap:0}
+      .full {display:none}
+      .part {display:block; min-width:0}
+      .part:last-child:not(:empty) {padding-left:.23em}
+      .slot {width:0; height:1.38em; opacity:0}
+      .slot img {width:1.32em; height:1.32em; transform:translateY(4px) scale(.88)}
+      :is(.lit,[aria-expanded=true]) .slot {width:1.57em; margin-left:.22em; opacity:1}
+      :is(.lit,[aria-expanded=true]) .slot img {transform:none}
+      .names {grid-template-columns:repeat(2,minmax(0,1fr))}
+      .names li {font-size:1rem}
+      .tools {grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px 16px}
+      .logo {width:36px; height:36px}
+      .body {padding:32px 16px 40px; gap:24px}
+      .example {font-size:1rem}
+    }
+    @media (min-width:48rem) {
+      :root {--gutter:56px}
+      .tools {grid-template-columns:repeat(4,minmax(0,1fr))}
+    }
+    @media (min-width:64rem) {
+      .display {font-size:clamp(2rem,3.2vw,3.25rem)}
+      .face {grid-template-columns:5rem minmax(0,1fr) 5rem}
+      .body {grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:48px; padding:36px 32px 44px}
+      .names li:nth-child(-n+2) {border-top:0; padding-top:2px}
+      .names li:last-child, .names li:nth-last-child(2):nth-child(odd) {padding-bottom:0}
+      .tools {grid-template-columns:repeat(3,minmax(0,1fr))}
+    }
+    @media (min-width:75rem) {
+      .tools {grid-template-columns:repeat(4,minmax(0,1fr))}
+    }
+    @media (hover:hover) and (pointer:fine) {
+      .toolbar button:enabled:hover {background:var(--card); color:var(--accent-foreground); border-color:var(--border)}
+      .action:hover {border-color:var(--primary); box-shadow:0 0 20px color-mix(in srgb,var(--primary) 24%,transparent)}
+    }
+    @media (prefers-reduced-motion:no-preference) {
+      .enter {animation:appear 320ms var(--showcase-ease) var(--delay,0ms) backwards}
+      .intro.enter {animation-duration:360ms}
+      .enter:focus-within {animation:none}
+      .action,.toolbar button {transition:border-color var(--fast),box-shadow var(--normal),color var(--fast)}
+      .action svg {transition:transform var(--fast) var(--showcase-ease)}
+      .action:focus-visible svg {transform:translate(3px,3px)}
+      @media (hover:hover) and (pointer:fine) {
+        .action:hover svg {transform:translate(3px,3px)}
+      }
+      .reversed {transition:clip-path 200ms var(--showcase-ease)}
+      .sign::after {transition:transform 150ms var(--showcase-ease)}
+      .trigger::after {transition:transform 200ms var(--showcase-ease)}
+      .lit::after {transition-duration:300ms}
+      .slot {transition:width 300ms var(--showcase-ease),margin-left 300ms var(--showcase-ease),opacity 150ms ease-out}
+      .slot img {transition:transform 300ms var(--showcase-ease)}
+      .panel {transition:grid-template-rows 240ms var(--showcase-ease),visibility 0s 240ms}
+      .open .panel {transition:grid-template-rows 320ms var(--showcase-ease),visibility 0s}
+      .body > * {opacity:0; transform:translateY(8px); transition:opacity 120ms ease-out,transform 150ms ease-out}
+      .open .body > * {opacity:1; transform:none; transition:opacity 200ms ease-out 60ms,transform 200ms var(--showcase-ease) 60ms}
+      .open .body > ul {transition-delay:100ms}
+    }
+    @keyframes appear {from {opacity:0; transform:translateY(10px)} to {opacity:1; transform:none}}
+  </style>
+</head>
+<body>
+  <header class="demo">
+    <div class="gutter toolbar">
+      <h1 id="demo">Pratinjau</h1>
+      <button id="language" type="button" aria-label="Switch to English" lang="en">EN</button>
+      <button id="theme" type="button" aria-label="Pakai tema terang">
+        <svg aria-hidden="true" viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+        <svg aria-hidden="true" viewBox="0 0 24 24" class="moon"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></svg>
+      </button>
+      <button id="replay" type="button" aria-label="Ulangi animasi">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2.5 8.5"/></svg>
+      </button>
+    </div>
+  </header>
+  <main>
+    <section id="skills" aria-labelledby="heading" tabindex="-1">
+      <div class="gutter">
+        <h2 class="kicker" id="heading">Keahlian Profesional</h2>
+        <div class="intro">
+          <p class="display" id="headline">Dari transaksi ke laporan.</p>
+          <a class="action" href="#certifications">
+            <span id="jump">Lihat sertifikasi</span>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 7l10 10M7 17h10V7"/></svg>
+          </a>
+        </div>
+        <div id="groups"></div>
+      </div>
+    </section>
+    <section id="certifications" tabindex="-1" aria-labelledby="next">
+      <div class="gutter">
+        <h2 id="next">Lisensi &amp; Sertifikasi</h2>
+        <p id="note">Pratinjau berakhir di sini. Di portofolio, tautan ini menuju koleksi sertifikat.</p>
+        <a id="back" href="#skills">Kembali ke Keahlian</a>
+      </div>
+    </section>
+  </main>
+  <script>
+    // Daftar ID mengacu pada tangkapan layar. Perangkat dan contoh kerja dari src/constants.tsx. Tidak ada akses CMS atau perubahan aplikasi.
+    const tools = [
+      ['MS Word','word'],['MS Excel','excel'],['MS PowerPoint','powerpoint'],['SPSS','spss'],
+      ['Stata','stata'],['E-Views','eviews'],['G Suite','gsuite'],['Python','python'],
+      ['MYOB','myob'],['Zahir Accounting','zahir'],['Core Tax','coretax']
+    ]
+    const copy = {
+      id: {
+        demo:'Pratinjau · Section 7', label:'Contoh penerapan', heading:'Keahlian Profesional', headline:'Dari transaksi ke laporan.', jump:'Lihat sertifikasi',
+        next:'Lisensi & Sertifikasi', note:'Pratinjau berakhir di sini. Di portofolio, tautan ini menuju koleksi sertifikat.',
+        back:'Kembali ke Keahlian', light:'Pakai tema terang', dark:'Pakai tema gelap', replay:'Ulangi animasi',
+        reduced:'Animasi dinonaktifkan sesuai pengaturan perangkat',
+        groups:[
+          ['Keahlian teknis','Saat menyiapkan SPT, saya mencocokkan nilai transaksi kena pajak dengan laporan keuangan.',
+            ['Pembukuan','Analisis Laporan Keuangan','Kepatuhan Pajak','Akuntansi Perpajakan','Pajak Penghasilan','PPN','Pajak PotPut','Pajak Perusahaan','Perencanaan Pajak','Ketentuan Umum Pajak']],
+          ['Ketelitian & kolaborasi','Sebagai relawan pajak, saya mendampingi wajib pajak saat mengisi SPT Tahunan melalui e-Filing.',
+            ['Komunikasi','Berpikir Kritis','Berorientasi Pada Detail','Pembelajar Cepat','Penyelesaian Masalah','Kerja sama','Manajemen Waktu','Etika Kerja']],
+          ['Perangkat kerja','Saya memindahkan catatan pembukuan dari kertas ke Excel agar data klien lebih mudah diperiksa.',tools]
+        ]
+      },
+      en: {
+        demo:'Preview · Section 7', label:'In practice', heading:'Professional Skills', headline:'From transactions to reports.', jump:'View certifications',
+        next:'Licenses & certifications', note:'End of preview. On the portfolio site, this link leads to the certificate collection.',
+        back:'Back to skills', light:'Use light theme', dark:'Use dark theme', replay:'Replay animation',
+        reduced:'Animations disabled by your device settings',
+        groups:[
+          ['Technical skills','I reconciled financial statements with taxable items before filing tax returns.',
+            ['Bookkeeping','Financial Statement Analysis','Tax Compliance','Tax Accounting','Income Tax','VAT','Withholding Tax','Corporate Tax','Tax Planning','General Tax Provisions (KUP)']],
+          ['Accuracy & teamwork','As a tax volunteer, I helped taxpayers file their annual returns through e-Filing.',
+            ['Communication','Critical Thinking','Detail Oriented','Fast Learner','Problem Solving','Teamwork','Time Management','Work Ethic']],
+          ['Tools','I moved paper accounting records into Excel so client data was easier to review.', tools]
+        ]
+      }
+    }
+    const root = document.documentElement, el = id => document.getElementById(id)
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)'), pointer = matchMedia('(hover:hover) and (pointer:fine)')
+    const words = () => copy[root.lang]
+    function controls() {
+      const id = root.lang === 'id'
+      el('language').textContent = id ? 'EN' : 'ID'
+      el('language').lang = id ? 'en' : 'id'
+      el('replay').disabled = reduced.matches
+      const labels = {
+        language:id ? 'Switch to English' : 'Ganti ke bahasa Indonesia',
+        theme:root.classList.contains('dark') ? words().light : words().dark,
+        replay:reduced.matches ? words().reduced : words().replay
+      }
+      for (const [key,value] of Object.entries(labels)) {
+        el(key).title = value
+        el(key).setAttribute('aria-label',value)
+      }
+    }
+    const node = (type,css,text) => {
+      const item = document.createElement(type)
+      item.className = css
+      if (text) item.textContent = text
+      return item
+    }
+    const ids = ['hard','soft','tools']
+    const illustrations = [
+      './src/assets/landing/hero/props/ledger-calc.webp',
+      './public/assets/creative-ledger/work/avatars/Business Mentorship Handshake.webp',
+      './src/assets/landing/work/laptop-open.webp'
+    ]
+    let expanded = null, preview = null, entrance, verifyPosition
+    const triggers = () => [...document.querySelectorAll('.trigger')]
+    function highlight() {
+      const focused = document.querySelector('.trigger:focus-visible')?.dataset.key
+      const id = preview || focused || expanded
+      triggers().forEach(btn => btn.classList.toggle('lit', btn.dataset.key === id))
+    }
+    function update() {
+      for (const btn of triggers()) {
+        const active = btn.dataset.key === expanded
+        const group = btn.closest('.group'), panel = group.querySelector('.panel')
+        group.classList.toggle('open',active)
+        btn.setAttribute('aria-expanded',String(active))
+        panel.setAttribute('aria-hidden',String(!active))
+        panel.inert = !active
+      }
+      highlight()
+    }
+    function toggle(btn) {
+      const id = btn.dataset.key
+      const moved = expanded && ids.indexOf(expanded) < ids.indexOf(id)
+      expanded = expanded === id ? null : id
+      preview = null
+      update()
+      clearTimeout(verifyPosition)
+      if (moved) {
+        verifyPosition = setTimeout(() => {
+          if (btn.isConnected && btn.getBoundingClientRect().top < 0 && document.activeElement === btn) {
+            btn.scrollIntoView({block:'start', behavior:'instant'})
+          }
+        },reduced.matches ? 0 : 330)
+      }
+    }
+    for (const event of ['wheel','touchmove','keydown']) {
+      window.addEventListener(event,() => clearTimeout(verifyPosition),{passive:true})
+    }
+    function face(title,i) {
+      const face = node('span','face'), name = node('span','name')
+      face.setAttribute('aria-hidden','true')
+      const parts = title.split(' '), last = parts.length > 1 ? parts.pop() : ''
+      const slot = node('span','slot'), img = new Image(88,88)
+      img.alt = ''
+      img.src = illustrations[i]
+      slot.append(img)
+      name.append(node('span','full',title),node('span','part',parts.join(' ')),slot,node('span','part',last))
+      face.append(node('span','num',String(i+1).padStart(2,'0')),name,node('span','sign'))
+      return face
+    }
+    function render() {
+      preview = null
+      controls()
+      document.title = words().demo + ' · ' + words().heading
+      for (const name of ['demo','heading','headline','jump','next','note','back']) el(name).textContent = words()[name]
+      el('groups').replaceChildren(...words().groups.map(([title,description,items],i) => {
+        const key = ids[i], group = node('div','group'), heading = node('h3','')
+        const btn = node('button','trigger'), panel = node('div','panel')
+        btn.id = 'title-' + key
+        btn.type = 'button'
+        btn.dataset.key = key
+        panel.id = 'panel-' + key
+        btn.setAttribute('aria-label',title)
+        btn.setAttribute('aria-controls',panel.id)
+        panel.setAttribute('role','region')
+        panel.setAttribute('aria-labelledby',btn.id)
+        const normal = face(title,i), inverse = normal.cloneNode(true)
+        inverse.classList.add('reversed')
+        btn.append(normal,inverse)
+        for (const img of btn.querySelectorAll('img')) {
+          img.onerror = () => img.parentElement.hidden = true
+          if (img.complete && !img.naturalWidth) img.onerror()
+        }
+        btn.onpointerenter = event => {
+          if (pointer.matches && event.pointerType !== 'touch') { preview = key; highlight() }
+        }
+        btn.onpointerleave = () => {
+          if (preview === key) preview = null
+          highlight()
+        }
+        btn.onfocus = () => { preview = null; highlight() }
+        btn.onblur = () => queueMicrotask(highlight)
+        btn.onclick = () => {
+          btn.focus({preventScroll:true})
+          toggle(btn)
+        }
+        btn.onkeydown = event => {
+          if (event.key === 'Escape' && expanded) {
+            event.preventDefault()
+            const current = el('title-' + expanded)
+            current.focus({preventScroll:true})
+            toggle(current)
+            current.scrollIntoView({block:'nearest',behavior:'instant'})
+          }
+        }
+        heading.append(btn)
+        const clip = node('div','clip'), body = node('div','body'), caption = node('div','')
+        caption.append(node('p','label',words().label),node('p','example',description))
+        const list = node('ul',items === tools ? 'tools' : 'names')
+        list.setAttribute('role','list')
+        for (const item of items) {
+          const li = node('li','')
+          if (Array.isArray(item)) {
+            const [name,file] = item, logo = node('span','logo'), img = new Image(24,24)
+            logo.setAttribute('aria-hidden','true')
+            img.alt = ''
+            img.onerror = () => logo.textContent = name.slice(0,1)
+            img.src = './public/assets/tools/' + file + '.webp'
+            logo.append(img)
+            li.append(logo,node('span','',name))
+          } else li.textContent = item
+          list.append(li)
+        }
+        body.append(caption,list)
+        clip.append(body)
+        panel.append(clip)
+        group.append(heading,panel)
+        return group
+      }))
+      update()
+    }
+    function reveal() {
+      entrance?.disconnect()
+      const blocks = [...document.querySelectorAll('.intro,.group h3')]
+      blocks.forEach(b => b.classList.remove('enter'))
+      if (reduced.matches || !window.IntersectionObserver) return
+      entrance = new IntersectionObserver(entries => {
+        let index = 0
+        for (const entry of entries) {
+          if (entry.intersectionRatio < .2) continue
+          const target = entry.target
+          target.style.setProperty('--delay',target.matches('.group h3') ? index++ * 60 + 'ms' : '0ms')
+          target.classList.add('enter')
+          entrance.unobserve(target)
+        }
+      }, {threshold:.2})
+      blocks.forEach(b => entrance.observe(b))
+    }
+    el('language').onclick = () => {
+      entrance?.disconnect()
+      root.lang = root.lang === 'id' ? 'en' : 'id'
+      render()
+    }
+    el('theme').onclick = () => { root.classList.toggle('dark'); controls() }
+    el('replay').onclick = reveal
+    reduced.addEventListener('change',() => {
+      controls()
+      entrance?.disconnect()
+      document.querySelectorAll('.enter').forEach(block => block.classList.remove('enter'))
+    })
+    render()
+    if (!location.hash) reveal()
+  </script>
+</body>
+</html>

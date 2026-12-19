@@ -75,15 +75,16 @@ export interface Translation {
   projectsData: import("./project").ProjectItem[];
   skillsHeader: string;
   skillsSub: string;
+  skillsOverview: {
+    heading: string;
+    description: string;
+    empty: string;
+    groups: Record<"hard" | "soft" | "tools", { title: string; label: string; example: string }>;
+  };
   technicalDetailText: string;
   hardSkills: import("./skill").HardSkill[];
   softSkills: import("./skill").SoftSkill[];
   technicalTools: import("./skill").TechnicalTool[];
-  certHeader: string;
-  certSub: string;
-  seeMoreBtn: string;
-  certDescriptions: import("./certification").CertDescriptions;
-  viewCertBtn: string;
   certsCategories: import("./certification").CertCategory[];
   contactHeader: string;
   contactSub: string;
@@ -96,6 +97,4 @@ export interface Translation {
   formBtn: string;
   formLoading?: string;
   formSuccess?: string;
-  collectionLabel?: string;
-  certsEarnedLabel?: string;
 }

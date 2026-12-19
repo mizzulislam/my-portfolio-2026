@@ -1,10 +1,6 @@
-import React from "react";
-import {
-  motion,
-  useTime,
-  useTransform,
-  useReducedMotion,
-} from "motion/react";
+import { useEffect, useRef } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { useSectionActivity } from "../../hooks/useSectionActivity";
 import { InteractiveGrid } from "../ui";
 import { AIRobot } from "../Visuals";
 import { SectionProps } from "../../types";
@@ -32,47 +28,12 @@ function OrbitingProp({
   prop: OrbitPropItem;
   mode: "analyst" | "creator";
 }) {
-  const time = useTime();
-  const shouldReduceMotion = useReducedMotion();
-  const durationMs = 18000;
-
-  const getRad = (ms: number) => {
-    const t = shouldReduceMotion ? 0 : ms;
-    const deg = prop.angleDeg + (t / durationMs) * 360;
-    return (deg * Math.PI) / 180;
-  };
-
-  const left = useTransform(time, (ms) => {
-    const rad = getRad(ms);
-    return `${(50 + Math.cos(rad) * 38).toFixed(2)}%`;
-  });
-
-  const top = useTransform(time, (ms) => {
-    const rad = getRad(ms);
-    return `${(48 + Math.sin(rad) * 16).toFixed(2)}%`;
-  });
-
-  const scale = useTransform(time, (ms) => {
-    const rad = getRad(ms);
-    return Number((0.92 + Math.sin(rad) * 0.16).toFixed(3));
-  });
-
-  const opacity = useTransform(time, (ms) => {
-    const rad = getRad(ms);
-    return Number((0.86 + Math.sin(rad) * 0.14).toFixed(3));
-  });
-
-  const zIndex = useTransform(time, (ms) => {
-    const rad = getRad(ms);
-    return Math.sin(rad) >= 0 ? 30 : 10;
-  });
-
   const isHighlighted = prop.group === mode;
 
   return (
-    <motion.div
-      style={{ left, top, scale, opacity, zIndex }}
-      className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
+    <div
+      data-orbit-angle={prop.angleDeg}
+      className="pointer-events-none absolute left-1/2 top-[48%] -translate-x-1/2 -translate-y-1/2"
     >
       <div
         className={cn(
@@ -83,6 +44,7 @@ function OrbitingProp({
         )}
       >
         <AssetImage
+          defer
           src={prop.src}
           alt={prop.alt}
           className="w-full h-full object-contain"
@@ -93,7 +55,7 @@ function OrbitingProp({
           }
         />
       </div>
-    </motion.div>
+    </div>
   );
 }
 
@@ -101,6 +63,54 @@ export function IdentityShowcase({
   isDark,
   mode = "analyst",
 }: IdentityShowcaseProps) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const active = useSectionActivity(stageRef);
+  const reduced = useReducedMotion();
+  const elapsed = useRef(0);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !active) return;
+
+    const items = Array.from(stage.querySelectorAll<HTMLElement>("[data-orbit-angle]"), node => ({
+      node,
+      start: Number(node.dataset.orbitAngle) * Math.PI / 180,
+    }));
+    let width = stage.clientWidth;
+    let height = stage.clientHeight;
+    let frame = 0;
+    let last = performance.now();
+    const draw = () => {
+      const rotation = reduced ? 0 : (elapsed.current / 18000) * 2 * Math.PI;
+      for (const { node, start } of items) {
+        const depth = Math.sin(start + rotation);
+        const x = width * 0.38 * Math.cos(start + rotation);
+        const y = height * 0.16 * depth;
+        node.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${0.92 + depth * 0.16})`;
+        node.style.opacity = String(0.86 + depth * 0.14);
+        node.style.zIndex = depth >= 0 ? "30" : "10";
+      }
+    };
+    const tick = (now: number) => {
+      elapsed.current += now - last;
+      last = now;
+      draw();
+      frame = requestAnimationFrame(tick);
+    };
+    const observer = new ResizeObserver(([entry]) => {
+      width = entry.contentRect.width;
+      height = entry.contentRect.height;
+      draw();
+    });
+    observer.observe(stage);
+    draw();
+    if (!reduced) frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [active, reduced]);
+
   return (
     <section
       id="identity"
@@ -110,6 +120,7 @@ export function IdentityShowcase({
 
       <div className="max-w-5xl mx-auto w-full my-auto py-8 relative z-10 flex items-center justify-center">
         <motion.div
+          ref={stageRef}
           initial={{ opacity: 0, scale: 0.96 }}
           whileInView={{ opacity: 1, scale: 1 }}
           viewport={{ once: true, amount: 0.25 }}
@@ -175,12 +186,13 @@ export function IdentityShowcase({
           {/* Anchored Character Cutout */}
           <div className="relative z-20 w-[88%] h-[92%] flex items-end justify-center origin-bottom">
             <AssetImage
+              defer
               src="/assets/creative-ledger/hero/avatar-cutout.webp"
               alt="Muhammad Izzul Islam"
               className="w-full h-full object-contain object-bottom drop-shadow-sm"
               fallback={
                 <div className="w-full h-full flex items-center justify-center">
-                  <AIRobot isDark={isDark} />
+                  {active && <AIRobot isDark={isDark} />}
                 </div>
               }
             />

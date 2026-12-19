@@ -1,0 +1,211 @@
+@media (orientation: landscape) {
+  .skills-overview { min-height: 100svh; }
+}
+.skill-hints { display: none; }
+
+.skill-accordion {
+  /* The collapsed SmartEdgePanel handle is w-4 plus its one-pixel border. */
+  --skill-edge: calc(4 * var(--spacing) + 1px);
+  --skill-ink: #000;
+  --skill-muted: #c7c9ce;
+  --skill-hover-ease: cubic-bezier(.33, 0, .2, 1);
+}
+
+.dark .skill-accordion {
+  --skill-ink: #fff;
+  --skill-muted: #4a5365;
+}
+
+/* Rules reach the viewport edges up to the handle. Text keeps the showcase gutter. */
+.skill-accordion::before,
+.skill-panel > div::after,
+.skill-divider {
+  content: "";
+  display: block;
+  height: 1px;
+  margin-inline: var(--skill-edge);
+  background: var(--border);
+}
+
+.skill-divider {
+  position: absolute;
+  inset: auto 0 0;
+  transform-origin: left;
+}
+
+.skill-divider::after {
+  content: "";
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+
+.skill-trigger[data-highlighted="true"] .skill-divider::after { transform: scaleX(1); }
+
+.skill-trigger { color: var(--skill-ink); }
+
+.skill-trigger[data-highlighted="true"] { z-index: 1; }
+.skill-accordion[data-previewing="true"] .skill-trigger[data-highlighted="false"] {
+  color: var(--skill-muted);
+}
+
+.skill-face {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr) 1.75rem;
+  align-items: center;
+  min-height: 6rem;
+  padding-block: 1.125rem;
+  text-align: center;
+  pointer-events: none;
+}
+
+.skill-number {
+  justify-self: start;
+  font-size: .8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.skill-sign { display: grid; place-items: center; justify-self: end; }
+
+.skill-sign::before, .skill-sign::after {
+  content: "";
+  grid-area: 1 / 1;
+  height: 2px;
+  width: 1.125rem;
+  background: currentColor;
+}
+
+.skill-sign::after { transform: rotate(90deg); }
+.skill-trigger[aria-expanded="true"] .skill-sign::after { transform: rotate(0); }
+
+.skill-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .32em;
+  min-width: 0;
+  font: 600 clamp(1.25rem, 5.9vw, 1.75rem)/1.15 var(--font-display);
+  letter-spacing: -.04em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.skill-name-part { display: none; }
+.skill-name-full { min-width: 0; }
+
+.skill-art {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  flex: none;
+  width: 1.45em;
+  height: 1.45em;
+  overflow: hidden;
+}
+
+.skill-art:empty { display: none; }
+
+.skill-art img {
+  width: 1.45em;
+  max-width: none;
+  height: 1.45em;
+  object-fit: contain;
+}
+
+/* The inner wrapper clips the list, including its padding, at zero height. */
+.skill-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+}
+
+.skill-panel[aria-hidden="false"] {
+  grid-template-rows: 1fr;
+  visibility: visible;
+}
+
+@media (width < 24rem) {
+  [data-skill-group="soft"] .skill-name-full { max-width: 7.4em; }
+}
+
+@media (min-width: 40rem) {
+  .skill-face {
+    grid-template-columns: 3.5rem minmax(0, 1fr) 3.5rem;
+    min-height: clamp(5.75rem, 7.5vw, 8rem);
+    padding-block: .7rem;
+  }
+  .skill-number { font-size: .9375rem; }
+  .skill-sign::before, .skill-sign::after { width: 1.5rem; }
+  .skill-name { gap: 0; font: 400 clamp(1.9rem, 5vw, 5rem)/1.1 var(--font-sans); }
+  .skill-name-full { display: none; }
+  .skill-name-part { display: block; min-width: 0; }
+  .skill-art + .skill-name-part { padding-left: .23em; }
+  .skill-art { width: 0; height: 1.1em; opacity: 0; }
+  .skill-art img { width: 1.1em; height: 1.1em; transform: translateY(4px) scale(.88); }
+  .skill-trigger[data-highlighted="true"] .skill-art {
+    width: 1.1em;
+    margin-left: .22em;
+    opacity: 1;
+  }
+  .skill-trigger[data-highlighted="true"] .skill-art img { transform: none; }
+}
+
+@media (min-width: 64rem) {
+  .skill-face { grid-template-columns: 5rem minmax(0, 1fr) 5rem; }
+}
+
+@media (min-width: 64rem) and (hover: hover) and (pointer: fine) {
+  .skill-hints {
+    display: block;
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    font: 400 clamp(.6875rem, .9vw, .8125rem)/1.1 var(--font-mono);
+    color: var(--skill-ink);
+  }
+  .skill-hints span { position: absolute; white-space: nowrap; }
+  .skill-hints span:nth-child(1) { top: 6%; right: 74%; }
+  .skill-hints span:nth-child(2) { top: 12%; left: 76%; }
+  .skill-hints span:nth-child(3) { bottom: 9%; right: 78%; }
+  .skill-hints span:nth-child(4) { bottom: -23%; right: 70%; }
+  .skill-hints span:nth-child(5) { bottom: -21%; left: 70%; }
+  .skill-trigger[data-highlighted="true"][aria-expanded="false"] .skill-hints { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skill-hints { transition: opacity .16s; }
+  .skill-trigger[data-highlighted="true"] .skill-hints { transition-duration: .32s; transition-delay: .08s; }
+  .skill-trigger { transition: color 320ms ease; }
+  .skill-sign::after { transition: transform var(--skill-fast) var(--skill-ease); }
+
+  /* Let the title settle back more slowly than it opens. */
+  .skill-trigger { --skill-hover-time: 520ms; }
+  .skill-divider::after,
+  .skill-art img {
+    transition: transform var(--skill-hover-time) var(--skill-hover-ease);
+  }
+  .skill-art {
+    transition: width var(--skill-hover-time) var(--skill-hover-ease),
+      margin-left var(--skill-hover-time) var(--skill-hover-ease), opacity 360ms ease;
+  }
+  .skill-panel {
+    transition: grid-template-rows 240ms var(--skill-ease), visibility 0s 240ms;
+  }
+  .skill-panel[aria-hidden="false"] {
+    transition: grid-template-rows var(--skill-open) var(--skill-ease), visibility 0s;
+  }
+  .skill-content > * {
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 120ms ease-out, transform var(--skill-fast) ease-out;
+  }
+  .skill-panel[aria-hidden="false"] .skill-content > * {
+    opacity: 1;
+    transform: none;
+    transition: opacity var(--skill-normal) ease-out 60ms, transform var(--skill-normal) var(--skill-ease) 60ms;
+  }
+  .skill-panel[aria-hidden="false"] .skill-content > :last-child { transition-delay: 100ms; }
+}

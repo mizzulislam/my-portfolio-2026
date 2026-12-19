@@ -2,7 +2,8 @@ import DOMPurify from "dompurify";
 
 const textStyleProperties = new Set([
   "color", "background-color", "font-family", "font-size", "font-style",
-  "font-weight", "letter-spacing", "line-height", "text-align", "text-decoration",
+  "font-weight", "letter-spacing", "line-height", "margin-top", "margin-bottom",
+  "padding", "padding-top", "padding-bottom", "text-align", "text-decoration",
   "text-indent", "text-transform", "vertical-align", "white-space",
 ]);
 

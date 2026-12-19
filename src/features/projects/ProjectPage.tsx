@@ -1,5 +1,5 @@
 import { lazy, Suspense, useLayoutEffect } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Moon, Sun } from "lucide-react";
 
 const ProjectDetail = lazy(() => import("@/src/components/ProjectDetail"));
@@ -39,8 +39,7 @@ export function ProjectPage({ isDark, setIsDark, lang, setLang }: {
   setLang: (lang: ProjectLanguage) => void;
 }) {
   const { id } = useParams();
-  const { state } = useLocation();
-  const backTo = state?.fromCarousel ? "/#project-carousel" : "/#my-projects";
+  const backTo = "/#my-projects";
   const idLang = lang === "id";
   const themeTitle = idLang ? (isDark ? "Gunakan tema terang" : "Gunakan tema gelap")
     : (isDark ? "Use light theme" : "Use dark theme");

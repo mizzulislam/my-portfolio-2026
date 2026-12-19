@@ -1,0 +1,228 @@
+.cert-title {
+  font: 600 clamp(2.125rem, 5.2vw, 4.65rem)/1.07 var(--font-display);
+  letter-spacing: -.055em;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+.cert-filters {
+  position: relative;
+  display: flex;
+  gap: clamp(1.25rem, 2.5vw, 2.5rem);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.cert-filters button {
+  flex: none;
+  max-width: min(30rem, 85%);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  min-height: 48px;
+  padding: .625rem .15rem;
+  border-bottom: 2px solid transparent;
+  font-size: .875rem;
+  font-weight: 550;
+  color: var(--muted-foreground);
+}
+.cert-filters button:focus-visible { outline-offset: -3px; }
+.cert-filters button[aria-pressed=true] { color: var(--foreground); border-color: var(--primary); }
+.cert-filters button:hover { color: var(--accent-foreground); }
+.cert-description { overflow-wrap: anywhere; max-width: 65ch; font-size: .875rem; color: var(--muted-foreground); }
+.cert-description summary { cursor: pointer; width: fit-content; padding-block: .8rem; }
+.cert-description p { text-wrap: pretty; padding-bottom: 1.25rem; }
+.cert-gallery {
+  --cert-ease: cubic-bezier(.22,1,.36,1);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.25rem;
+  padding-top: 1.5rem;
+}
+.cert-stage-wrap { container-type: inline-size; min-width: 0; }
+.cert-documents {
+  display: flex;
+  gap: 1.5rem;
+  margin: 0;
+  padding: 1.25rem .375rem;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  isolation: isolate;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.cert-documents li {
+  flex: 0 0 clamp(14rem, 26cqw, 20rem);
+  min-width: 0;
+  scroll-snap-align: center;
+}
+.cert-documents li:only-child { margin-inline: auto; flex-basis: min(calc(100cqw - .75rem), 36rem); }
+.cert-documents a { position: relative; display: block; }
+.cert-sheet { display: grid; place-items: center; width: 100%; aspect-ratio: 4/3; }
+.cert-paper {
+  display: block;
+  padding: .375rem;
+  pointer-events: auto;
+  aspect-ratio: 4/3;
+  width: 100%;
+  background: #fff;
+  color: #0f172a;
+  --muted-foreground: #475569;
+  border-radius: .375rem;
+  box-shadow: 0 0 0 1px #0f172a24, 0 2px 3px #0f172a22, 0 7px 18px #0f172a0f;
+  overflow: hidden;
+}
+.cert-paper img { height: 100%; }
+.cert-paper > .glow-border-stroke { inset: 0; }
+.cert-caption { display: grid; gap: .6rem; margin-top: 1.25rem; overflow-wrap: anywhere; }
+.cert-caption strong { font: 600 1rem/1.4 var(--font-display); letter-spacing: -.025em; }
+.cert-caption > span { color: var(--muted-foreground); font-size: .875rem; }
+[data-layout=row] .cert-documents a:is([aria-current], :hover) .cert-paper {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+/* An orthographic projection keeps all the paper edges parallel. The same
+   coordinate system drives the fixed hit areas and the moving sheets. */
+[data-layout=rack] .cert-documents {
+  --rack-height: clamp(19rem, 100svh - 17.5rem, min(82cqw, 35rem));
+  --paper-height: min(32cqw, var(--rack-height) * .36);
+  --paper-width: calc(var(--paper-height) * 1.414);
+  --run: min(94cqw - var(--paper-height) * 1.51, var(--rack-height) * .89);
+  --rise: calc(var(--rack-height) - var(--paper-height) * 1.61 - 1.25rem);
+  --step-x: min(var(--paper-height) * .63, var(--run) / var(--intervals));
+  --step-y: min(var(--paper-height) * .25, var(--rise) / var(--intervals));
+  --projection: skewY(12deg) scaleX(.735);
+  position: relative;
+  height: var(--rack-height);
+  padding: 0;
+  overflow: clip;
+  /* Only the papers and their original slots belong to the hover area. */
+  pointer-events: none;
+  scroll-snap-type: none;
+}
+[data-layout=rack] .cert-documents li {
+  position: absolute;
+  width: var(--paper-width);
+  height: var(--paper-height);
+  left: calc(50% + var(--offset) * var(--step-x) - var(--paper-height) * .215);
+  top: calc(50% - var(--offset) * var(--step-y) - var(--paper-height) * .18);
+  /* Center without a transform so the stationary hit areas share a stacking context. */
+  margin-left: calc(var(--paper-width) * -.5);
+  margin-top: calc(var(--paper-height) * -.5);
+  pointer-events: none;
+}
+[data-layout=rack] .cert-documents a,
+[data-layout=rack] .cert-sheet { width: 100%; height: 100%; }
+[data-layout=rack] .cert-sheet { position: relative; z-index: var(--layer); }
+/* All original slots stay above the moving sheets. The protruding part of
+   the selected sheet remains clickable outside those slots. */
+[data-layout=rack] .cert-documents a::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: calc(100 + var(--layer));
+  transform: var(--projection);
+  pointer-events: auto;
+  cursor: pointer;
+}
+[data-layout=rack] a:not([aria-current]) .cert-paper { pointer-events: none; }
+[data-layout=rack] a:hover .cert-paper { box-shadow: 0 0 20px var(--control-glow); }
+[data-layout=rack] a:hover .glow-border-stroke { opacity: 1; }
+:where([data-layout=rack]) .cert-paper {
+  height: 100%;
+  padding: 1.5%;
+  border-radius: 2px;
+  transform: translate(calc(var(--advance) * 31%), calc(var(--advance) * 36%)) var(--projection);
+  box-shadow: -1px 0 #d2d7dc, -3px 1px #838b97, 3px 2px 6px #02061748, 7px 5px 13px #02061724;
+}
+[data-layout=rack] :is(.cert-documents, a):focus-visible { outline: none; }
+[data-layout=rack] .cert-documents:focus-visible [aria-current] .cert-paper,
+[data-layout=rack] a:focus-visible .cert-paper { outline: 3px solid var(--ring); outline-offset: 3px; }
+@media (min-width: 640px) {
+  .cert-top { min-height: clamp(3.5rem, 8svh, 5rem); }
+  .cert-main { padding-block: clamp(1rem, 3svh, 2.25rem) 1rem; }
+  .cert-title { font-size: clamp(2.5rem, min(5.2vw, 8svh), 4.65rem); }
+  .cert-notice { margin-top: clamp(.625rem, 2svh, 1.5rem); }
+  .cert-gallery { padding-top: clamp(.5rem, 1.8svh, 1.5rem); }
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  [data-layout=rack] .cert-documents { --rack-height: min(77cqw, 31rem); }
+}
+.cert-controls { display: flex; align-items: center; gap: 1.5rem; justify-content: center; margin-top: .625rem; }
+.cert-progress { width: min(46%, 17rem); background: var(--border); height: 2px; }
+.cert-progress span { display: block; height: 100%; transform-origin: left; background: var(--primary); }
+.cert-information { min-width: 0; align-self: center; overflow-wrap: anywhere; }
+.cert-information-body { padding-bottom: 1.5rem; }
+.cert-information h2 { font: 600 clamp(1.5rem, 2.3vw, 2.25rem)/1.2 var(--font-display); letter-spacing: -.04em; text-wrap: balance; }
+.cert-information p { color: var(--muted-foreground); font-size: .9rem; }
+.cert-information p:first-child { margin-bottom: 1rem; color: var(--accent-foreground); font-weight: 550; }
+.cert-information p:last-child:not(:empty) { margin-top: 1rem; }
+@media (min-width: 1024px) {
+  .cert-gallery[data-layout=rack] { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); gap: 2rem; }
+  [data-layout=row] .cert-documents {
+    --columns: 5;
+    --spacing-x: clamp(.75rem, 1.25cqw, 1.125rem);
+    gap: var(--spacing-x);
+    padding-top: clamp(1.5rem, 4svh, 4rem);
+  }
+  [data-layout=row] li:not(:only-child) {
+    flex-basis: calc((100% + var(--spacing-x)) / var(--columns) - var(--spacing-x));
+  }
+  [data-layout=row] .cert-caption { gap: .375rem; margin-top: 1rem; }
+  [data-layout=row] .cert-caption strong {
+    font-size: .875rem;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  [data-layout=row] .cert-caption > span { font-size: .8125rem; }
+  .cert-gallery[data-layout=row] .cert-information {
+    border-top: 1px solid var(--border);
+    padding-top: 1.75rem;
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    gap: 2rem;
+  }
+  .cert-gallery[data-layout=row] .cert-information-body { max-width: 60%; }
+  [data-layout=row] .cert-documents a:focus-visible { outline: none; }
+  [data-layout=row] .cert-documents a:focus-visible strong { text-decoration: underline; text-underline-offset: .2em; }
+}
+@media (min-width: 1024px) and (max-height: 720px) {
+  .cert-gallery[data-layout=row] { gap: 1rem; }
+  .cert-gallery[data-layout=row] .cert-information { padding-top: 1rem; }
+  .cert-gallery[data-layout=row] .cert-information-body { padding-bottom: 0; }
+  .cert-gallery[data-layout=row] .cert-information p:first-child { margin-bottom: .375rem; }
+  .cert-gallery[data-layout=row] .cert-information h2 { font-size: 1.375rem; }
+  .cert-main:has(.cert-description) [data-layout=rack] .cert-documents {
+    --rack-height: max(17rem, 100svh - 20rem);
+  }
+}
+@media (min-width: 1200px) {
+  [data-layout=row] .cert-documents { --columns: 7; }
+}
+@media (max-width: 1023px) {
+  [data-layout=row] .cert-information-body { display: none; }
+  [data-layout=row] .cert-information { display: flex; justify-content: center; }
+}
+@media (max-width: 639px) {
+  .cert-documents li { flex-basis: min(80cqw, 19rem); }
+  [data-layout=rack] .cert-documents {
+    --rack-height: min(87cqw, 21rem);
+    --paper-height: min(35cqw, var(--rack-height) * .42);
+    --rise: calc(var(--rack-height) - var(--paper-height) * 1.61 - .75rem);
+  }
+  .cert-gallery { gap: 1.75rem; padding-top: .75rem; }
+  .cert-documents { gap: 1rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-layout=rack] a:hover .glow-border-stroke::before { animation: glow-border-spin 2.2s linear infinite; }
+  .cert-paper.glow-border-control { transition: transform .32s var(--cert-ease), border-radius .3s, box-shadow .3s; }
+  [data-switching] .cert-paper { transition: transform .5s cubic-bezier(.65, 0, .35, 1); }
+  [data-switching] .cert-caption { animation: cert-fade .16s ease-out .34s backwards; }
+  .cert-progress span { transition: transform .28s var(--cert-ease); }
+  .cert-filters button { transition: border-color .15s, color .15s; }
+  .cert-gallery, .cert-information-body, .cert-caption { animation: cert-fade .2s ease-out; }
+  .cert-description[open] p { animation: cert-fade .32s var(--cert-ease); }
+  .cert-paper img { animation: cert-fade .2s ease-out; }
+}

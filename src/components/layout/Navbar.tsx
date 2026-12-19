@@ -93,6 +93,7 @@ export function Navbar({
     e: React.MouseEvent<HTMLAnchorElement>,
     targetId: string,
   ) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     e.preventDefault();
     const isLanding = window.location.pathname === "/";
     if (!isLanding) {

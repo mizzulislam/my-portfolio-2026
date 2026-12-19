@@ -1,3 +1,4 @@
+import { useSectionActivity } from "../../../hooks/useSectionActivity";
 import React from "react";
 import { cn } from "@/src/lib/utils";
 
@@ -7,16 +8,22 @@ interface KineticMarqueeProps {
 }
 
 export function KineticMarquee({ items, className }: KineticMarqueeProps) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const visible = useSectionActivity(ref);
   const repeated = [...items, ...items];
 
   return (
     <div
+      ref={ref}
       className={cn(
         "relative w-full overflow-hidden border-y border-border/80 bg-card/70 backdrop-blur-xs py-3.5 select-none group",
         className,
       )}
     >
-      <div className="flex w-max animate-marquee group-hover:[animation-play-state:paused] motion-reduce:animate-none">
+      <div
+        className="flex w-max animate-marquee"
+        style={{ animationPlayState: visible ? undefined : "paused" }}
+      >
         {repeated.map((label, idx) => (
           <div
             key={`${label}-${idx}`}

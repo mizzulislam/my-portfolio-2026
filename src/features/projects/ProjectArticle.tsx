@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ArrowUpRight, CheckCircle2, Github } from "lucide-react";
 import type { Project } from "@/src/types/project";
-import { ProjectBlocks } from "./ProjectBlocks";
+import { ProjectBlocks, resolveBlockStyleCss } from "./ProjectBlocks";
 import { ProjectGallery, ProjectImage } from "./ProjectGallery";
 import { isProjectVideo, type ProjectContent } from "./projectContent";
 import { projectAction, projectGutter, type ProjectLanguage } from "./ProjectPage";
@@ -21,9 +21,10 @@ export function ProjectArticle({ project, lang, content }: {
   const cover = project.image_url;
   const showCover = cover && cover !== failedCover;
   const gallery = project.gallery_images?.filter(Boolean) || [];
-  const { specsLayout, blocks } = content;
-  const visible = blocks.filter(({ isHidden, type, data }) => {
-    if (isHidden) return false;
+  const { specsLayout, blocks, frame } = content;
+  const frameCss = resolveBlockStyleCss(frame?.style);
+  const visible = blocks.filter(({ isHidden, container, type, data }) => {
+    if (isHidden || container === "canvas") return false;
     if (type === "media") return Boolean(data.url);
     if (type === "carousel") return Boolean(data.images?.length);
     return true;
@@ -76,9 +77,9 @@ export function ProjectArticle({ project, lang, content }: {
           {showArticle && (
             <div className="@container min-w-0 space-y-12">
               {visible.length > 0 && (
-                <section className="space-y-6">
+                <section className="space-y-6 rounded-xl" style={frameCss}>
                   <h2 className="showcase-title-text">{id ? "Detail proyek" : "Project details"}</h2>
-                  <ProjectBlocks blocks={visible} lang={lang} />
+                  <ProjectBlocks blocks={visible} lang={lang} frameWidth={frame?.w} />
                 </section>
               )}
               {gallery.length > 0 && (

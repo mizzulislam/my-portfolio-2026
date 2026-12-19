@@ -66,7 +66,7 @@ function measureHeroTitleMetrics(
 }
 
 /**
- * Shared entrance for both project sections:
+ * Archive title entrance:
  * matches `.showcase-title-text` typography identically, reveals slowly from center outward,
  * holds during initial scroll effort, then scrubs continuously onto `.showcase-title-text` with zero overlap.
  */

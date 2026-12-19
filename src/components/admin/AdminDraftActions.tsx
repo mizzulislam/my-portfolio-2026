@@ -5,6 +5,7 @@ import { Button } from "@/src/components/ui/button";
 import { translateText, type TranslateLang } from "@/src/lib/translate";
 import { PortalMenu } from "@/src/components/shared/portal-menu";
 import { Tooltip } from "@/src/components/ui/Tooltip";
+import { cn } from "@/src/lib/utils";
 import { useAdminEditorLanguage } from "./AdminEditorLanguage";
 
 export async function translateBilingual<T extends { id: string; en: string }>(value: T, from: TranslateLang, to: TranslateLang): Promise<T> {
@@ -43,10 +44,11 @@ export function translateDraftFields<T extends object>(
   };
 }
 
-export function AdminDraftActions({ onTranslate, onReset, disabled = false }: {
+export function AdminDraftActions({ onTranslate, onReset, disabled = false, compact = false }: {
   onTranslate?: (from: TranslateLang, to: TranslateLang) => Promise<void>;
   onReset: () => void;
   disabled?: boolean;
+  compact?: boolean;
 }) {
   const [translating, setTranslating] = useState<TranslateLang | null>(null);
   const [open, setOpen] = useState(false);
@@ -78,7 +80,7 @@ export function AdminDraftActions({ onTranslate, onReset, disabled = false }: {
   };
 
   return (
-    <div role="group" aria-label="Toolbar editor" className="flex shrink-0 items-center gap-2 sm:gap-3">
+    <div role="group" aria-label="Toolbar editor" className={cn("flex shrink-0 items-center", compact ? "gap-1" : "gap-2 sm:gap-3")}>
       {onTranslate && (
         <>
           <Tooltip label="Terjemahkan teks">
@@ -86,7 +88,8 @@ export function AdminDraftActions({ onTranslate, onReset, disabled = false }: {
               ref={trigger}
               type="button"
               size="icon"
-              variant="outline"
+              variant={compact ? "ghost" : "outline"}
+              className={compact ? "size-7 rounded-md" : undefined}
               aria-label="Terjemahkan teks"
               aria-expanded={open}
               aria-controls={open ? menuId : undefined}
@@ -114,14 +117,14 @@ export function AdminDraftActions({ onTranslate, onReset, disabled = false }: {
         </>
       )}
       <Tooltip label="Reset Default">
-        <Button type="button" variant="outline" size="icon" aria-label="Reset Default" onClick={onReset} disabled={disabled || translating !== null}>
+        <Button type="button" variant={compact ? "ghost" : "outline"} size="icon" className={compact ? "size-7 rounded-md" : undefined} aria-label="Reset Default" onClick={onReset} disabled={disabled || translating !== null}>
           <RotateCcw aria-hidden="true" />
         </Button>
       </Tooltip>
       {editor && (
-        <div role="group" aria-label="Bahasa editor" className="flex items-center gap-0.5 rounded-2xl border border-input bg-card p-1">
+        <div role="group" aria-label="Bahasa editor" className={cn("flex items-center gap-0.5 border border-input bg-card p-0.5", compact ? "h-7 rounded-md" : "rounded-2xl p-1")}>
           {(["id", "en"] as const).map((language) => (
-            <Button key={language} type="button" size="sm" variant={editor.language === language ? "default" : "ghost"} className="h-7 px-2.5" aria-pressed={editor.language === language} onClick={() => editor.setLanguage(language)}>
+            <Button key={language} type="button" size="sm" variant={editor.language === language ? "default" : "ghost"} className={compact ? "h-5.5 rounded px-2 text-[11px]" : "h-7 px-2.5"} aria-pressed={editor.language === language} onClick={() => editor.setLanguage(language)}>
               {language.toUpperCase()}
             </Button>
           ))}

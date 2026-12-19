@@ -1,4 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import studyDark from "../../assets/lighting/study-dark.png";
+import studyLight from "../../assets/lighting/study-light.png";
+import rimDark from "../../assets/lighting/rim-dark.png";
+import rimLight from "../../assets/lighting/rim-light.png";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "motion/react";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -26,12 +30,8 @@ import { DeskDialogClose, DeskTouchHint, deskTouchGlow } from "./DeskObjectContr
 import { useDeskObjectPreview } from "@/src/features/desk-tour/useDeskObjectPreview";
 import { captureDeskView, restoreDeskView, type DeskView } from "../../lib/deskView";
 import {
-  siteSettingsApi,
-  SITE_SETTINGS_UPDATED_EVENT,
-} from "../../lib/api/siteSettings";
-import {
   DEFAULT_EDUCATION_DESK,
-  EducationDeskEntry,
+  type LandingContent,
 } from "../../types/siteSettings";
 import "../../features/education/paperDetailEntrance.css";
 
@@ -44,6 +44,7 @@ interface PaperEntrance {
 }
 
 interface EducationDeskShowcaseProps {
+  content: LandingContent;
   isDark: boolean;
   lang?: "en" | "id";
   isActive?: boolean;
@@ -53,6 +54,7 @@ interface EducationDeskShowcaseProps {
 }
 
 export function EducationDeskShowcase({
+  content,
   isDark,
   lang = "id",
   isActive = true,
@@ -60,12 +62,7 @@ export function EducationDeskShowcase({
   onPrevSection,
   onNextSection,
 }: EducationDeskShowcaseProps) {
-  const [educationItems, setEducationItems] = useState<EducationDeskEntry[]>(
-    () => {
-      const cached = siteSettingsApi.getCached().landing_content.education_desk;
-      return cached ?? DEFAULT_EDUCATION_DESK;
-    },
-  );
+  const educationItems = content.education_desk ?? DEFAULT_EDUCATION_DESK;
   const [activeIndex, setActiveIndex] = useState(() =>
     Math.max(0, educationItems.length - 1),
   );
@@ -97,33 +94,13 @@ export function EducationDeskShowcase({
   isPaperModalOpenRef.current = isPaperModalOpen;
 
   useEffect(() => {
-    let active = true;
-    const syncFromSettings = (list?: EducationDeskEntry[]) => {
-      if (!active || !list) return;
-      setEducationItems(list);
-      setActiveIndex((prev) => Math.max(0, Math.min(prev, list.length - 1)));
-      if (list.length === 0) {
-        setIsDrawerOpen(false);
-        setIsDrawerHovered(false);
-        setIsPaperModalOpen(false);
-      }
-    };
-
-    siteSettingsApi.get().then((settings) => {
-      syncFromSettings(settings.landing_content.education_desk);
-    });
-
-    const handleUpdated = () => {
-      syncFromSettings(siteSettingsApi.getCached().landing_content.education_desk);
-    };
-    window.addEventListener(SITE_SETTINGS_UPDATED_EVENT, handleUpdated);
-    window.addEventListener("storage", handleUpdated);
-    return () => {
-      active = false;
-      window.removeEventListener(SITE_SETTINGS_UPDATED_EVENT, handleUpdated);
-      window.removeEventListener("storage", handleUpdated);
-    };
-  }, []);
+    setActiveIndex(prev => Math.max(0, Math.min(prev, educationItems.length - 1)));
+    if (!educationItems.length) {
+      setIsDrawerOpen(false);
+      setIsDrawerHovered(false);
+      setIsPaperModalOpen(false);
+    }
+  }, [educationItems.length]);
 
   const selected = educationItems[activeIndex] ?? educationItems[0] ?? DEFAULT_EDUCATION_DESK[0];
   const selectedInstitution = (lang === "en" && selected.institutionEn) || selected.institution;
@@ -645,9 +622,7 @@ export function EducationDeskShowcase({
                   maskSize: "100% 100%",
                   WebkitMaskRepeat: "no-repeat",
                   maskRepeat: "no-repeat",
-                  background: isDark
-                    ? "linear-gradient(245deg, rgba(147, 197, 253, 0.24) 0%, rgba(59, 130, 246, 0.12) 28%, rgba(15, 23, 42, 0.08) 58%, rgba(2, 6, 23, 0.42) 100%)"
-                    : "linear-gradient(245deg, rgba(255, 248, 214, 0.34) 0%, rgba(254, 240, 138, 0.14) 30%, transparent 62%, rgba(120, 53, 15, 0.12) 100%)",
+                  background: `url(${isDark ? studyDark : studyLight}) center / 100% 100% no-repeat`,
                   mixBlendMode: "soft-light",
                 }}
               />
@@ -665,15 +640,13 @@ export function EducationDeskShowcase({
                   maskSize: "100% 100%",
                   WebkitMaskRepeat: "no-repeat",
                   maskRepeat: "no-repeat",
-                  background: isDark
-                    ? "radial-gradient(ellipse at 92% 42%, rgba(96, 165, 250, 0.12) 0%, transparent 55%)"
-                    : "radial-gradient(ellipse at 92% 42%, rgba(255, 251, 235, 0.16) 0%, transparent 55%)",
+                  background: `url(${isDark ? rimDark : rimLight}) center / 100% 100% no-repeat`,
                   mixBlendMode: "screen",
                 }}
               />
 
               {/* Interactive On-Shelf Certificate Gallery Album */}
-              <ShelfCertificateGallery lang={lang} isDark={isDark} touch={touch} />
+              <ShelfCertificateGallery certificates={content.non_formal_certs} lang={lang} isDark={isDark} touch={touch} />
 
               {/* Single Centered Book/Diploma with 100% full opacity & instant hover */}
               <AnimatePresence mode="wait" custom={direction}>
