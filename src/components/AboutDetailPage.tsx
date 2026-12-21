@@ -21,6 +21,7 @@ import type { PortfolioMode } from "../types/portfolioMode";
 import { useAboutPhotos } from "../hooks/useAboutPhotos";
 import { useSiteSettings } from "../hooks/useSiteSettings";
 import { getSafeImageUrl } from "../lib/imageHelper";
+import { useDocumentSeo, buildBreadcrumbSchema, SITE_NAME, SITE_ORIGIN } from "../lib/seo";
 import { cn } from "../lib/utils";
 
 const FALLBACK_PORTFOLIO_PHOTOS = [
@@ -252,6 +253,34 @@ export default function AboutDetailPage({
   const { about_page_content: aboutContent } = useSiteSettings();
   const chapters = aboutContent.chapters;
 
+  useDocumentSeo({
+    title: lang === "en" ? `About ${SITE_NAME} — Profile & Journey` : `Tentang ${SITE_NAME} — Profil & Perjalanan`,
+    description:
+      aboutContent.bio[lang]?.trim() ||
+      aboutText ||
+      (lang === "id"
+        ? `Profil lengkap dan perjalanan akademik serta karier ${SITE_NAME} dalam bidang Akuntansi Syariah, perpajakan (CTT), dan pengembangan web.`
+        : `Full profile, academic, and career journey of ${SITE_NAME} in Sharia Accounting, taxation (CTT), and web engineering.`),
+    path: "/about-me",
+    type: "profile",
+    lang,
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "ProfilePage",
+          url: `${SITE_ORIGIN}/about-me`,
+          name: lang === "en" ? `About ${SITE_NAME}` : `Tentang ${SITE_NAME}`,
+          mainEntity: { "@id": `${SITE_ORIGIN}/#person` },
+        },
+        buildBreadcrumbSchema([
+          { name: SITE_NAME, path: "/" },
+          { name: lang === "id" ? "Tentang Saya" : "About Me", path: "/about-me" },
+        ]),
+      ],
+    },
+  });
+
   const sourcePhotos =
     aboutPhotos.length > 0
       ? aboutPhotos.map((photo) => ({
@@ -414,6 +443,7 @@ export default function AboutDetailPage({
       />
 
       {/* Scroll-Driven 3D Z-Depth Tunnel Container */}
+      <main>
       <div ref={containerRef} className={currentChapter ? "relative h-[620vh]" : undefined}>
         {currentChapter && <div className="sticky top-0 h-screen w-full overflow-hidden flex flex-col items-center justify-center">
           {/* 3D Floating Photo Cards Layer */}
@@ -611,6 +641,7 @@ export default function AboutDetailPage({
           </motion.div>
         </div>
       </section>
+      </main>
 
       <div ref={footerWrapRef}>
         <SubpageFooter isDark={isDark} lang={lang} identityMode={identityMode} />

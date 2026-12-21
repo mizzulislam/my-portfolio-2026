@@ -330,7 +330,11 @@ export function Hero({
         )}>
           {mode === "creator" ? (
             <>
-              <h1 className="sr-only">COMING SOON</h1>
+              <h1 className="sr-only">
+                {lang === "id"
+                  ? "Muhammad Izzul Islam — Mode Seni (Coming Soon)"
+                  : "Muhammad Izzul Islam — Creator Mode (Coming Soon)"}
+              </h1>
               <motion.div
                 key={isDark ? "coming-soon-white" : "coming-soon-black"}
                 data-glitch={visible ? "true" : "false"}
@@ -393,17 +397,27 @@ export function Hero({
             </>
           ) : (
             <h1
-              aria-label={portfolioWord}
+              aria-label={
+                lang === "id"
+                  ? "Muhammad Izzul Islam — Portofolio Resmi, Akuntansi Syariah, Teknisi Pajak CTT dan Web Developer"
+                  : "Muhammad Izzul Islam — Official Portfolio, Sharia Accounting, Certified Tax Technician CTT and Web Developer"
+              }
               className={cn(
                 "font-display whitespace-nowrap text-[clamp(2.65rem,12vw,9.25rem)] sm:text-8xl md:text-[7.5rem] lg:text-[9.25rem] font-extrabold tracking-tight leading-none text-foreground uppercase",
                 !showPortfolio && "opacity-0",
               )}
             >
+              <span className="sr-only">
+                {lang === "id"
+                  ? "Muhammad Izzul Islam — Portofolio Resmi | Akuntansi Syariah, Teknisi Pajak (CTT) & Web Developer. "
+                  : "Muhammad Izzul Islam — Official Portfolio | Sharia Accounting, Certified Tax Technician (CTT) & Web Developer. "}
+              </span>
               {portfolioLetters.map((letter, idx) => {
                 const isVisible = idx < visibleLetterCount;
                 return (
                   <span
                     key={`${lang}-letter-${idx}`}
+                    aria-hidden="true"
                     className="inline-block [transform:translateZ(0)] [backface-visibility:hidden]"
                   >
                     <motion.span

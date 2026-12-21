@@ -10,6 +10,7 @@ import { User as UserIcon } from "lucide-react";
 import { Button } from "./ui/button";
 import { Spinner } from "./ui/empty";
 import { isSiteEditorMode } from "./admin/managers/siteEditorScope";
+import { useDocumentSeo, SITE_NAME } from "@/src/lib/seo";
 import type { PortfolioMode } from "@/src/types/portfolioMode";
 
 const CertificateManager = lazy(() => import("./admin/managers/CertificateManager"));
@@ -51,6 +52,13 @@ export default function Admin() {
   const previewMatch = useMatch("/admin/projects/preview/:id");
   const previewProjectId = previewMatch?.params?.id;
   const navigate = useNavigate();
+
+  useDocumentSeo({
+    title: `Admin CMS — ${SITE_NAME}`,
+    description: `Panel manajemen konten portofolio ${SITE_NAME}.`,
+    path: "/admin",
+    noindex: true,
+  });
 
   useEffect(() => {
     let active = true;

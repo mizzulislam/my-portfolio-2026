@@ -7,12 +7,24 @@ import { Button } from "./ui/button";
 import { ProjectLoading, type ProjectLanguage } from "@/src/features/projects/ProjectPage";
 import { ProjectArticle } from "@/src/features/projects/ProjectArticle";
 import { readProjectContent } from "@/src/features/projects/projectContent";
+import { useDocumentSeo, SITE_NAME } from "@/src/lib/seo";
 
 export default function ProjectDetail({ id, lang }: { id?: string; lang: ProjectLanguage }) {
   const [project, setProject] = useState<Project | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
   const idLang = lang === "id";
+  const notFound = status !== "loading" && !project;
+
+  useDocumentSeo({
+    title: notFound
+      ? (idLang ? `Proyek tidak ditemukan — ${SITE_NAME}` : `Project not found — ${SITE_NAME}`)
+      : (idLang ? `Detail Proyek — ${SITE_NAME}` : `Project Details — ${SITE_NAME}`),
+    description: idLang ? `Studi kasus proyek oleh ${SITE_NAME}.` : `Project case study by ${SITE_NAME}.`,
+    path: id ? `/project/${id}` : "/project",
+    noindex: notFound,
+    lang,
+  });
 
   useEffect(() => {
     const controller = new AbortController();

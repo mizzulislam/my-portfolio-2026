@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { SmartEdgePanel } from "@/src/components/layout/SmartEdgePanel";
 import { SubpageFooter } from "@/src/components/layout/SubpageFooter";
+import { useDocumentSeo, SITE_NAME } from "@/src/lib/seo";
 
 const ProjectDetail = lazy(() => import("@/src/components/ProjectDetail"));
 
@@ -58,6 +59,16 @@ export function ProjectPage({
   const backTo = `/${modeQuery}#my-projects`;
   const idLang = lang === "id";
   const identityMode = modeQuery === "?mode=seni" ? "creator" : "analyst";
+
+  useDocumentSeo({
+    title: idLang ? `Detail Proyek — ${SITE_NAME}` : `Project Details — ${SITE_NAME}`,
+    description: idLang
+      ? `Dokumentasi dan studi kasus proyek karya ${SITE_NAME}.`
+      : `Project documentation and case study by ${SITE_NAME}.`,
+    path: id ? `/project/${id}` : "/project",
+    type: "article",
+    lang,
+  });
 
   useLayoutEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });

@@ -5,6 +5,7 @@ import { ReactLenis } from "lenis/react";
 import { preloadSection, sectionPreloadEnabled, useIdlePreload, useSectionPreload } from "../hooks/useSectionPreload";
 import { useSiteSettings } from "../hooks/useSiteSettings";
 import { usePortfolioSkills } from "../hooks/usePortfolioSkills";
+import { useDocumentSeo, SITE_NAME, SITE_ORIGIN, DEFAULT_OG_IMAGE } from "../lib/seo";
 import type { Translation } from "../types";
 
 // Layout Components
@@ -196,6 +197,61 @@ export default function HomePage({
   const certificates = useCertificateCollection(certNear);
   const modeQuery = identityMode === "creator" ? "?mode=seni" : "";
   const { full_name, landing_content } = settings;
+  const displayName = full_name?.trim() || SITE_NAME;
+  const homeTitle =
+    lang === "en"
+      ? `${displayName} — Official Portfolio | Tax (CTT) & Web Developer`
+      : `${displayName} — Portofolio Resmi | Pajak (CTT) & Web Developer`;
+  const homeDesc =
+    (lang === "en" ? settings.bio_en : settings.bio_id)?.trim() ||
+    (lang === "en"
+      ? `Official portfolio of ${displayName} (Izzul Islam) — Sharia Accounting graduate, Certified Tax Technician (CTT), and Web Developer.`
+      : `Portofolio resmi ${displayName} (Izzul Islam / mizzulislam) — Sarjana Akuntansi Syariah UIN Sunan Kalijaga, Teknisi Pajak Bersertifikat (CTT), & Web Developer.`);
+  const sameAs = [settings.linkedin_url, settings.github_url, settings.instagram_url, settings.youtube_url]
+    .map((u) => u?.trim())
+    .filter((u): u is string => Boolean(u && /^https?:\/\//i.test(u)));
+
+  useDocumentSeo({
+    title: homeTitle,
+    description: homeDesc,
+    path: "/",
+    type: "website",
+    lang,
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebSite",
+          "@id": `${SITE_ORIGIN}/#website`,
+          name: displayName,
+          alternateName: ["Izzul Islam", "mizzulislam", `Portofolio ${displayName}`],
+          url: `${SITE_ORIGIN}/`,
+          inLanguage: ["id-ID", "en-US"],
+        },
+        {
+          "@type": "Person",
+          "@id": `${SITE_ORIGIN}/#person`,
+          name: displayName,
+          alternateName: ["Izzul Islam", "mizzulislam", "Izzul"],
+          url: `${SITE_ORIGIN}/`,
+          image: DEFAULT_OG_IMAGE,
+          jobTitle: (lang === "en" ? settings.title_en : settings.title_id)?.trim() || "Tax & Financial Analyst | Web Developer",
+          description: homeDesc,
+          alumniOf: { "@type": "CollegeOrUniversity", name: "Universitas Islam Negeri Sunan Kalijaga Yogyakarta" },
+          hasCredential: { "@type": "EducationalOccupationalCredential", name: "Certified Tax Technician (CTT)" },
+          sameAs,
+        },
+        {
+          "@type": "ProfilePage",
+          "@id": `${SITE_ORIGIN}/#webpage`,
+          url: `${SITE_ORIGIN}/`,
+          name: homeTitle,
+          isPartOf: { "@id": `${SITE_ORIGIN}/#website` },
+          mainEntity: { "@id": `${SITE_ORIGIN}/#person` },
+        },
+      ],
+    },
+  });
 
   const navigateToDesk = (id: string) => {
     if (identityMode === "creator") {

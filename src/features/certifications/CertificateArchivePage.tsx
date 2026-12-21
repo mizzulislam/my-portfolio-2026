@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } fro
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, GalleryHorizontal, Layers } from "lucide-react";
 import { useReducedMotionPreference } from "../../hooks/useReducedMotionPreference";
+import { useDocumentSeo, buildBreadcrumbSchema, SITE_NAME, SITE_ORIGIN } from "../../lib/seo";
 import { SmartEdgePanel } from "../../components/layout/SmartEdgePanel";
 import { SubpageFooter } from "../../components/layout/SubpageFooter";
 import { useSiteSettings } from "../../hooks/useSiteSettings";
@@ -100,7 +101,44 @@ export default function CertificateArchivePage({ mode, ...controls }: ArchivePro
     }
   }, [category?.id, lang]);
 
-  const missing = documentId && !reading && !data.loading;
+  const missing = Boolean(documentId && !reading && !data.loading);
+  const seoPath = documentId ? `/certifications/${documentId}` : "/certifications";
+  const pageTitle = reading
+    ? `${reading.title} — ${SITE_NAME}`
+    : id
+      ? `Arsip Sertifikat & Lisensi — ${SITE_NAME}`
+      : `Certificate Archive — ${SITE_NAME}`;
+  const pageDesc = reading
+    ? `${reading.title}${reading.issuer ? ` (${reading.issuer})` : ""} — Sertifikat & lisensi resmi ${SITE_NAME}.`
+    : id
+      ? `Kumpulan lisensi dan sertifikat resmi ${SITE_NAME}, termasuk Certified Tax Technician (CTT), Google AI, dan BNSP.`
+      : `Official licenses and certifications archive of ${SITE_NAME}, including Certified Tax Technician (CTT), Google AI, and BNSP.`;
+
+  useDocumentSeo({
+    title: pageTitle,
+    description: pageDesc,
+    path: seoPath,
+    image: reading?.image,
+    noindex: missing,
+    lang,
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "CollectionPage",
+          name: pageTitle,
+          description: pageDesc,
+          url: `${SITE_ORIGIN}${seoPath}`,
+        },
+        buildBreadcrumbSchema([
+          { name: SITE_NAME, path: "/" },
+          { name: id ? "Sertifikasi" : "Certifications", path: "/certifications" },
+          ...(reading ? [{ name: reading.title, path: seoPath }] : []),
+        ]),
+      ],
+    },
+  });
+
   return <div className="cert-archive flex min-h-dvh flex-col bg-card text-foreground dark:bg-background" lang={lang}>
     <a href="#certificate-archive-heading" className="sr-only focus:not-sr-only">{id ? "Ke arsip" : "Skip to archive"}</a>
     <SmartEdgePanel {...controls} contactHref={home + "#contact"} />

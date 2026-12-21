@@ -5,6 +5,7 @@ import { ProjectBlocks, resolveBlockStyleCss } from "./ProjectBlocks";
 import { ProjectGallery, ProjectImage } from "./ProjectGallery";
 import { isProjectVideo, type ProjectContent } from "./projectContent";
 import { projectAction, projectGutter, type ProjectLanguage } from "./ProjectPage";
+import { useDocumentSeo, buildBreadcrumbSchema, SITE_NAME, SITE_ORIGIN } from "@/src/lib/seo";
 import { cn } from "@/src/lib/utils";
 
 export function ProjectArticle({ project, lang, content }: {
@@ -20,6 +21,36 @@ export function ProjectArticle({ project, lang, content }: {
   const tags = ((id && project.tags_id?.length && project.tags_id) || project.tags || []).filter((tag) => tag.trim());
   const cover = project.image_url;
   const showCover = cover && cover !== failedCover;
+
+  useDocumentSeo({
+    title: `${title} — ${SITE_NAME}`,
+    description:
+      description?.trim() ||
+      (id ? `Studi kasus proyek ${title} oleh ${SITE_NAME}.` : `Project case study: ${title} by ${SITE_NAME}.`),
+    path: `/project/${project.id}`,
+    image: !isProjectVideo(cover) ? cover : undefined,
+    type: "article",
+    lang,
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "CreativeWork",
+          name: title,
+          headline: title,
+          description: description || title,
+          url: `${SITE_ORIGIN}/project/${project.id}`,
+          author: { "@id": `${SITE_ORIGIN}/#person` },
+          keywords: tags.join(", "),
+        },
+        buildBreadcrumbSchema([
+          { name: SITE_NAME, path: "/" },
+          { name: id ? "Proyek" : "Projects", path: "/#my-projects" },
+          { name: title, path: `/project/${project.id}` },
+        ]),
+      ],
+    },
+  });
   const gallery = project.gallery_images?.filter(Boolean) || [];
   const { specsLayout, blocks, frame } = content;
   const frameCss = resolveBlockStyleCss(frame?.style);

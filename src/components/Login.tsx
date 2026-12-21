@@ -3,6 +3,7 @@ import React from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { cmsAdminRoleMessage, hasPortfolioAdminAccess } from '../lib/adminAccess'
+import { useDocumentSeo, SITE_NAME } from '../lib/seo'
 import { motion } from 'motion/react'
 import { Lock, Mail, ChevronRight, LayoutDashboard, AlertCircle } from 'lucide-react'
 
@@ -12,6 +13,13 @@ export default function Login() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const navigate = useNavigate()
+
+  useDocumentSeo({
+    title: `Login CMS — ${SITE_NAME}`,
+    description: `Halaman masuk administrator ${SITE_NAME}.`,
+    path: '/login',
+    noindex: true,
+  })
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()

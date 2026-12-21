@@ -6,6 +6,7 @@ import { SubpageFooter } from "../../components/layout/SubpageFooter";
 import { useSiteSettings } from "../../hooks/useSiteSettings";
 import { DEFAULT_SITE_SETTINGS } from "../../types/siteSettings";
 import { readStoragePreferences, saveStoragePreferences, type StoragePreferences } from "../../lib/storagePreferences";
+import { useDocumentSeo, buildBreadcrumbSchema, SITE_NAME } from "../../lib/seo";
 import { documents } from "./content";
 import { policyPages, type PolicyPath } from "./pages";
 import "./policies.css";
@@ -91,12 +92,22 @@ export default function PolicyPage({ path, modeQuery, ...panel }: PolicyProps) {
   const copy = path === "/cookie-settings" ? null : documents[lang][path];
   const home = "/" + modeQuery;
   const identityMode = modeQuery === "?mode=seni" ? "creator" : "analyst";
+  useDocumentSeo({
+    title: `${title} · ${SITE_NAME}`,
+    description: `${title} — ${SITE_NAME} (mizzulislam.site).`,
+    path,
+    lang,
+    jsonLd: {
+      "@context": "https://schema.org",
+      ...buildBreadcrumbSchema([
+        { name: SITE_NAME, path: "/" },
+        { name: title, path },
+      ]),
+    },
+  });
   useEffect(() => {
-    const previous = document.title;
-    document.title = title + " · Muhammad Izzul Islam";
     window.scrollTo({ top: 0, behavior: "instant" });
     heading.current?.focus({ preventScroll: true });
-    return () => { document.title = previous; };
   }, [title]);
 
   return (
