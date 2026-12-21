@@ -43,9 +43,9 @@ export function SummaryIntro({
       <h3 className="file-sheet-title">{id ? "Ringkasan" : "Overview"}</h3>
       <div className="file-category">{project.category}</div>
       <p className="file-summary-desc">{project.desc || project.title}</p>
-      {(project.liveUrl || project.githubUrl) && (
-        <a className="file-link" target="_blank" rel="noopener noreferrer" href={project.liveUrl || project.githubUrl}>
-          {!project.liveUrl ? "GitHub" : id ? "Kunjungi proyek" : "Visit project"}
+      {project.liveUrl && (
+        <a className="file-link" target="_blank" rel="noopener noreferrer" href={project.liveUrl}>
+          {id ? "Kunjungi proyek" : "Visit project"}
           <ArrowUpRight size={16} />
         </a>
       )}
@@ -54,11 +54,10 @@ export function SummaryIntro({
 }
 
 export function useFolderPagination({
-  project, assetNumber, lang, desk, spread, isCompactViewport, preparing = false,
+  project, assetNumber, lang, desk, spread, preparing = false,
 }: FolderInfo & {
   desk: RefObject<HTMLDivElement | null>;
   spread: boolean;
-  isCompactViewport: boolean;
   preparing?: boolean;
 }) {
   const measureStageRef = useRef<HTMLDivElement>(null);
@@ -76,7 +75,7 @@ export function useFolderPagination({
     measured?.chunks === chunks ? measured.pages : paginateSummaryBlocks(project, chunks),
   [chunks, measured, project]);
 
-  const mode = [lang, spread, isCompactViewport, assetNumber].join("-");
+  const mode = [lang, spread, assetNumber].join("-");
   const needsMeasure = chunks.length > 0 && (measured?.chunks !== chunks || measured.mode !== mode || measured.revision !== revision);
 
   useLayoutEffect(() => {
@@ -90,20 +89,16 @@ export function useFolderPagination({
     if (!deskEl || !stageEl || !introEl || !contEl || !footerWrapEl || !blocksEl) return;
     if (deskEl.clientHeight <= 0 || stageEl.clientWidth <= 0) return;
 
-    // The folder is rotating on entry. Measure untransformed layout, never its screen bounds.
-    // On phones a tall block can expand the grid. Keep the pagination budget
-    // independent of that expansion so revealing a page never renumbers the book.
-    const deskHeight = isCompactViewport && !spread
-      ? 53 * parseFloat(getComputedStyle(document.documentElement).fontSize)
-      : deskEl.clientHeight;
-    const page1SheetH = deskHeight * (isCompactViewport ? (spread ? 0.375 : 0.37) : 0.94);
-    const contSheetH = deskHeight * (isCompactViewport ? (spread ? 0.56 : 0.37) : 0.94);
+    // The folder scales and rotates on entry; always paginate against its untransformed PC paper dimensions.
+    const deskHeight = deskEl.clientHeight;
+    const page1SheetH = deskHeight * 0.94;
+    const contSheetH = deskHeight * 0.94;
 
     const stageCS = getComputedStyle(stageEl);
     const padV = (parseFloat(stageCS.paddingTop) || 0) + (parseFloat(stageCS.paddingBottom) || 0);
     const footerEl = footerWrapEl.querySelector<HTMLElement>(".file-sheet-footer");
     const footerH = footerEl ? footerEl.offsetHeight : 28;
-    const bottomSafetyPx = isCompactViewport ? 12 : 18;
+    const bottomSafetyPx = 18;
 
     const introH = introEl.offsetHeight;
     const blocksCS = getComputedStyle(blocksEl);
@@ -119,9 +114,7 @@ export function useFolderPagination({
       ? (parseFloat(contBlocksCS.marginTop) || 0) +
         (parseFloat(contBlocksCS.paddingTop) || 0) +
         (parseFloat(contBlocksCS.borderTopWidth) || 0)
-      : isCompactViewport
-        ? 16
-        : 36;
+      : 36;
 
     const page1Budget = Math.max(0, Math.floor(page1SheetH - padV - footerH - bottomSafetyPx - introH - blocksIntroHeaderH));
     const contBudget = Math.max(72, Math.floor(contSheetH - padV - footerH - bottomSafetyPx - contTopGap));
@@ -194,7 +187,7 @@ export function useFolderPagination({
     };
     if (!spread) stackedLayouts.set(project, result);
     setMeasured(result);
-  }, [chunks, desk, isCompactViewport, mode, needsMeasure, project, revision, spread]);
+  }, [chunks, desk, mode, needsMeasure, project, revision, spread]);
 
   useLayoutEffect(() => {
     if (preparing) return;
@@ -204,7 +197,7 @@ export function useFolderPagination({
     let height = el.clientHeight;
     // A cached page must also fit the real dialog, including after a resize
     // that happened while the folder was closed.
-    if (initial && !spread && (width !== initial.width || (!isCompactViewport && height !== initial.height))) {
+    if (initial && !spread && (width !== initial.width || height !== initial.height)) {
       setRevision(value => value + 1);
     }
     let frame = 0;
@@ -213,7 +206,7 @@ export function useFolderPagination({
       frame = requestAnimationFrame(() => setRevision((value) => value + 1));
     };
     const observer = new ResizeObserver(() => {
-      if (width === el.clientWidth && (height === el.clientHeight || (isCompactViewport && !spread))) return;
+      if (width === el.clientWidth && height === el.clientHeight) return;
       width = el.clientWidth;
       height = el.clientHeight;
       invalidate();
@@ -225,7 +218,7 @@ export function useFolderPagination({
       document.fonts?.removeEventListener("loadingdone", invalidate);
       cancelAnimationFrame(frame);
     };
-  }, [desk, initial, isCompactViewport, preparing, spread]);
+  }, [desk, initial, preparing, spread]);
 
   const measurement = needsMeasure ? (
     <div className="file-measure-clip" inert aria-hidden="true">
@@ -268,7 +261,6 @@ function PrepareLayout(props: FolderInfo) {
   const desk = useRef<HTMLDivElement>(null);
   const { measurement } = useFolderPagination({
     ...props, desk, preparing: true, spread: false,
-    isCompactViewport: window.matchMedia("(max-width: 680px)").matches,
   });
   if (!measurement) return null;
   return (

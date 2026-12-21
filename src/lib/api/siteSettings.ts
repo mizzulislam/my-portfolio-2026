@@ -5,8 +5,8 @@ import {
   normalizeSiteSettings,
 } from "@/src/types/siteSettings";
 import { auditLogger } from "../auditLogger";
+import { readStoragePreferences, SITE_CACHE_KEY } from "../storagePreferences";
 
-const LOCAL_STORAGE_KEY = "portfolio_site_settings_cache_v1";
 export const SITE_SETTINGS_UPDATED_EVENT = "site-settings-updated";
 
 const MIGRATION_HINT =
@@ -22,7 +22,7 @@ const isMissingColumnError = (err: { code?: string; message?: string } | null) =
 
 const writeCache = (data: unknown) => {
   try {
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(data));
+    if (readStoragePreferences().cache) localStorage.setItem(SITE_CACHE_KEY, JSON.stringify(data));
   } catch {}
 };
 
@@ -31,7 +31,7 @@ export const siteSettingsApi = {
   getCached: (): SiteSettings => {
     try {
       if (typeof window === "undefined") return DEFAULT_SITE_SETTINGS;
-      const cached = localStorage.getItem(LOCAL_STORAGE_KEY);
+      const cached = readStoragePreferences().cache && localStorage.getItem(SITE_CACHE_KEY);
       if (cached) return normalizeSiteSettings(JSON.parse(cached));
     } catch {}
     return normalizeSiteSettings(null);

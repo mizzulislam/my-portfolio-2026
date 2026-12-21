@@ -297,13 +297,19 @@ export function ProjectArchiveSection({
               window.requestAnimationFrame(() => {
                 const contactEl = document.getElementById("contact");
                 if (!contactEl) return;
+                const freezeTrack = contactEl.closest<HTMLElement>("[data-contact-freeze-track]");
+                const settledY = freezeTrack
+                  ? window.scrollY + freezeTrack.getBoundingClientRect().bottom - contactEl.getBoundingClientRect().height
+                  : contactEl;
                 window.history.replaceState(null, "", "#contact");
                 if (lenis) {
                   lenis.resize();
-                  lenis.scrollTo(contactEl, {
+                  lenis.scrollTo(settledY, {
                     duration: 1.4,
                     easing: (x) => 1 - Math.pow(1 - x, 4),
                   });
+                } else if (typeof settledY === "number") {
+                  window.scrollTo({ top: settledY, behavior: "smooth" });
                 } else {
                   contactEl.scrollIntoView({ behavior: "smooth" });
                 }

@@ -34,7 +34,7 @@ export default function ProjectDetail({ id, lang }: { id?: string; lang: Project
   if (!project) {
     const failed = status === "error";
     return (
-      <section className="mx-auto flex max-w-lg flex-col items-center gap-5 px-6 py-24 text-center">
+      <section className="mx-auto flex max-w-lg flex-col items-center gap-5 px-6 py-14 sm:py-16 text-center">
         <FileQuestion size={36} className="text-muted-foreground" />
         <h1 role="status" className="font-display text-2xl font-bold">
           {failed ? (idLang ? "Detail proyek gagal dimuat" : "Unable to load this project")

@@ -34,7 +34,7 @@ export function useSiteSettings(): SiteSettings {
       if (detail) setSettings(detail);
     };
     const onStorage = (e: StorageEvent) => {
-      if (e.key && e.key.startsWith("portfolio_site_settings_cache")) {
+      if (e.newValue && e.key?.startsWith("portfolio_site_settings_cache")) {
         setSettings(siteSettingsApi.getCached());
       }
     };

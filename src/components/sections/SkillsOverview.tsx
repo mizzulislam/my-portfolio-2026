@@ -192,19 +192,22 @@ export function SkillsOverview({ sectionRef, data, t, lang, content }: OverviewP
         <h2 id="skills-heading" className="showcase-title-text max-w-full text-black dark:text-white">
           {copy.heading}
         </h2>
-        <div data-skill-intro className="grid items-center justify-items-center gap-y-4 pt-9 pb-5 sm:pt-[clamp(3rem,9svh,5rem)] sm:pb-7 lg:grid-cols-[1fr_60%_1fr]">
-          <p className="text-center text-xs leading-relaxed text-balance text-muted-foreground sm:text-sm lg:col-start-2">
-            {copy.description}
-          </p>
-        </div>
       </div>
-      <div className="skill-accordion" data-previewing={previewId !== null} style={motionStyle} aria-busy={loading}
-        onKeyDown={event => {
-          if (event.key !== "Escape" || !openId) return;
-          event.preventDefault();
-          document.getElementById(`skills-trigger-${openId}`)?.focus();
-          setOpenId(null);
-        }}>
+      <div className="my-auto flex w-full flex-col pt-8 sm:pt-10">
+        <div className="showcase-gutter">
+          <div data-skill-intro className="grid items-center justify-items-center gap-y-4 pb-5 sm:pb-6 lg:grid-cols-[1fr_60%_1fr]">
+            <p className="text-center text-xs leading-relaxed text-balance text-muted-foreground sm:text-sm lg:col-start-2">
+              {copy.description}
+            </p>
+          </div>
+        </div>
+        <div className="skill-accordion" data-previewing={previewId !== null} style={motionStyle} aria-busy={loading}
+          onKeyDown={event => {
+            if (event.key !== "Escape" || !openId) return;
+            event.preventDefault();
+            document.getElementById(`skills-trigger-${openId}`)?.focus();
+            setOpenId(null);
+          }}>
         {visible.map(({ id, items }, index) => {
             const { title, label, example } = copy.groups[id];
           const expanded = openId === id;
@@ -262,6 +265,7 @@ export function SkillsOverview({ sectionRef, data, t, lang, content }: OverviewP
           );
         })}
         {!loading && !visible.length && <p role="status" className="showcase-gutter pb-6 text-muted-foreground">{copy.empty}</p>}
+        </div>
       </div>
     </section>
   );

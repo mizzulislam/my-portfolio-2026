@@ -4,7 +4,7 @@ import { useLenis } from "lenis/react";
 import { lockPageScroll } from "../../lib/pageScrollLock";
 
 // Keep the former gallery's title gesture, ending as soon as the title docks.
-const skipIntroHashes = ["#my-projects", "#project-carousel", "#skills", "#certifications", "#certifications-backup", "#contact"];
+const skipIntroHashes = ["#my-projects", "#project-carousel", "#skills", "#certifications", "#certifications-backup", "#contact", "#contact-form", "#footer"];
 const HOLD = 1300;
 const TRAVEL = 350;
 const END = HOLD + TRAVEL;

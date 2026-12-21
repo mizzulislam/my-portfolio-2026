@@ -37,15 +37,15 @@ function splitLongParagraphHtml(html: string): string[] {
   const root = doc.body.firstElementChild;
   if (!root || root.tagName.toUpperCase() !== "P") return [html];
   const plain = stripHtmlText(html);
-  if (countWords(plain) < 90) return [html];
+  if (countWords(plain) < 45) return [html];
 
   const sentences = plain.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g);
-  if (!sentences || sentences.length < 3) return [html];
+  if (!sentences || sentences.length < 2) return [html];
 
   const chunks: string[] = [];
   let bucket = "";
   for (const s of sentences) {
-    if (countWords(bucket) >= 52) {
+    if (bucket.trim() && (countWords(bucket) >= 26 || countWords(bucket) + countWords(s) > 32)) {
       chunks.push(`<p>${bucket.trim()}</p>`);
       bucket = s;
     } else {
@@ -113,6 +113,37 @@ function expandBlock(block: BlockItem): BlockItem[] {
     return chunks;
   }
 
+  if (block.type === "split-banner") {
+    const splitChunks: BlockItem[] = [];
+    const hasMedia = Boolean(block.data?.mediaUrl);
+    const titleHtml = block.data?.title ? `<h3>${String(block.data.title)}</h3>` : "";
+    const contentHtml = String(block.data?.content || "").trim();
+    const combinedHtml = `${titleHtml}${contentHtml}`;
+    if (hasMedia && combinedHtml) {
+      splitChunks.push({
+        ...block,
+        id: `${block.id}--media`,
+        type: "media",
+        style: block.style ? { ...block.style, spaceAfter: 0 } : undefined,
+        data: {
+          url: block.data.mediaUrl,
+          mediaType: block.data.mediaType,
+          aspectRatio: block.data.aspectRatio,
+          objectFit: block.data.objectFit,
+        },
+      });
+      const textExpanded = expandBlock({
+        ...block,
+        id: `${block.id}--text`,
+        type: "text",
+        style: block.style ? { ...block.style, spaceBefore: 0 } : undefined,
+        data: { html: combinedHtml },
+      });
+      return [...splitChunks, ...textExpanded];
+    }
+    return [block];
+  }
+
   if (block.type !== "text") return [block];
   const rawHtml = String(block.data?.html || "").trim();
   if (!rawHtml) return [];
@@ -149,7 +180,7 @@ function expandBlock(block: BlockItem): BlockItem[] {
     const current = rawChunks[i];
     const match = current.match(/^<([a-zA-Z0-9]+)/);
     const tag = match ? match[1].toUpperCase() : "";
-    if (isHeadingTag(tag) && i + 1 < rawChunks.length && countWords(stripHtmlText(rawChunks[i + 1])) <= 70) {
+    if (isHeadingTag(tag) && i + 1 < rawChunks.length && countWords(stripHtmlText(rawChunks[i + 1])) <= 36) {
       merged.push(`${current}${rawChunks[i + 1]}`);
       i += 1;
     } else {
@@ -248,7 +279,7 @@ export function paginateSummaryBlocks(project: NormalizedProject, preExpanded?: 
   const chunks = preExpanded ?? expandSummaryChunks(project);
 
   const descWords = countWords(project.desc || project.title);
-  const linkCost = project.liveUrl || project.githubUrl ? 0.07 : 0;
+  const linkCost = project.liveUrl ? 0.07 : 0;
   const introWeight = Math.min(0.60, 0.25 + Math.min(0.28, descWords * 0.0045) + linkCost);
 
   const pages: SummaryPage[] = [{ pageNumber: 1, showIntro: true, blocks: [] }];

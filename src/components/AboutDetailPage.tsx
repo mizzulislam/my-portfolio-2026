@@ -16,6 +16,8 @@ import {
 import { AssetImage } from "./ui/creative-ledger/AssetImage";
 import { AnimatedCounter } from "./ui";
 import { SmartEdgePanel } from "./layout/SmartEdgePanel";
+import { SubpageFooter } from "./layout/SubpageFooter";
+import type { PortfolioMode } from "../types/portfolioMode";
 import { useAboutPhotos } from "../hooks/useAboutPhotos";
 import { useSiteSettings } from "../hooks/useSiteSettings";
 import { getSafeImageUrl } from "../lib/imageHelper";
@@ -60,6 +62,7 @@ interface AboutDetailPageProps {
   aboutText: string;
   stat1: string;
   stat2: string;
+  identityMode?: PortfolioMode;
 }
 
 interface PhotoNode {
@@ -240,6 +243,7 @@ export default function AboutDetailPage({
   aboutText,
   stat1,
   stat2,
+  identityMode = "analyst",
 }: AboutDetailPageProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [activeChapter, setActiveChapter] = useState(0);
@@ -291,9 +295,11 @@ export default function AboutDetailPage({
     offset: ["start start", "end end"],
   });
 
-  // Sync active chapter & detect Section 2 visibility
+  // Sync active chapter & detect Section 2 / footer visibility
   const sectionTwoRef = useRef<HTMLElement>(null);
+  const footerWrapRef = useRef<HTMLDivElement>(null);
   const [inSectionTwo, setInSectionTwo] = useState(false);
+  const [inFooter, setInFooter] = useState(false);
 
   useEffect(() => {
     const unsubscribe = scrollYProgress.on("change", (latest) => {
@@ -307,14 +313,15 @@ export default function AboutDetailPage({
   }, [scrollYProgress, chapters.length]);
 
   useEffect(() => {
-    const checkSectionTwo = () => {
+    const checkScrollZones = () => {
       const el = sectionTwoRef.current;
-      if (!el) return;
-      setInSectionTwo(el.getBoundingClientRect().top <= window.innerHeight * 0.45);
+      if (el) setInSectionTwo(el.getBoundingClientRect().top <= window.innerHeight * 0.45);
+      const footerEl = footerWrapRef.current;
+      if (footerEl) setInFooter(footerEl.getBoundingClientRect().top <= 72);
     };
-    checkSectionTwo();
-    window.addEventListener("scroll", checkSectionTwo, { passive: true });
-    return () => window.removeEventListener("scroll", checkSectionTwo);
+    checkScrollZones();
+    window.addEventListener("scroll", checkScrollZones, { passive: true });
+    return () => window.removeEventListener("scroll", checkScrollZones);
   }, []);
 
   const jumpToChapter = (chapterIdx: number) => {
@@ -339,11 +346,18 @@ export default function AboutDetailPage({
       )}
     >
       {/* Fixed Top Navigation Bar */}
-      <header className="fixed top-0 inset-x-0 z-40 px-4 sm:px-8 py-4 flex items-center justify-between pointer-events-none">
+      <header
+        inert={inFooter || undefined}
+        className={cn(
+          "fixed top-0 inset-x-0 z-40 px-4 sm:px-8 py-4 flex items-center justify-between pointer-events-none transition-opacity duration-200",
+          inFooter && "opacity-0",
+        )}
+      >
         <Link
           to="/"
           className={cn(
-            "pointer-events-auto group relative inline-flex items-center gap-2 px-5 py-2 rounded-full border bg-transparent text-xs sm:text-sm font-medium italic transition-all duration-300",
+            "group relative inline-flex items-center gap-2 px-5 py-2 rounded-full border bg-transparent text-xs sm:text-sm font-medium italic transition-all duration-300",
+            inFooter ? "pointer-events-none" : "pointer-events-auto",
             isDark
               ? "border-white/75 text-white hover:border-transparent hover:shadow-[0_0_20px_rgba(96,165,250,0.55)]"
               : "border-slate-900/75 text-slate-900 hover:border-transparent hover:shadow-[0_0_20px_rgba(37,99,235,0.45)]",
@@ -597,6 +611,10 @@ export default function AboutDetailPage({
           </motion.div>
         </div>
       </section>
+
+      <div ref={footerWrapRef}>
+        <SubpageFooter isDark={isDark} lang={lang} identityMode={identityMode} />
+      </div>
 
       {/* Photo Inspection Lightbox */}
       <AnimatePresence>

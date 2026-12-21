@@ -607,22 +607,63 @@ export function PixelTransition({ isDark, className }: PixelTransitionProps) {
     const nodes = Array.from(grid.children) as HTMLElement[];
     const previous: string[] = [];
     const draw = (progress: number) => {
-      cells.forEach((cell, index) => {
+      const colors = cells.map((cell) => {
         const hidden = !cell.isOverlapRow && progress >= cell.exitAt;
-        const color = resolveCellHex(cell, progress);
-        const state = hidden ? "hidden" : color;
+        return { hidden, color: resolveCellHex(cell, progress) };
+      });
+      cells.forEach((cell, index) => {
+        const { hidden, color } = colors[index];
+        const row = Math.floor(index / cols);
+        const col = index % cols;
+        const canSeamBridge =
+          !hidden &&
+          color !== TRANSPARENT_HEX &&
+          color !== BLUE_HEX &&
+          color !== TEAL_HEX;
+
+        let seamMask = 0;
+        let seamShadow = "";
+        if (canSeamBridge) {
+          const matchesAt = (idx: number) =>
+            !colors[idx].hidden && colors[idx].color === color;
+          const shadows: string[] = [];
+          if (col > 0 && matchesAt(index - 1)) {
+            seamMask |= 1;
+            shadows.push(`-1px 0 0 0 ${color}`);
+          }
+          if (col < cols - 1 && matchesAt(index + 1)) {
+            seamMask |= 2;
+            shadows.push(`1px 0 0 0 ${color}`);
+          }
+          if (row > 0 && matchesAt(index - cols)) {
+            seamMask |= 4;
+            shadows.push(`0 -1px 0 0 ${color}`);
+          }
+          if (row < FIXED_ROWS - 1 && matchesAt(index + cols)) {
+            seamMask |= 8;
+            shadows.push(`0 1px 0 0 ${color}`);
+          }
+          seamShadow = shadows.join(", ");
+        }
+
+        const state = hidden ? "hidden" : `${color}|${seamMask}`;
         if (state === previous[index]) return;
         previous[index] = state;
         const style = nodes[index].style;
         style.backgroundColor = color;
         style.opacity = hidden ? "0" : "1";
-        style.boxShadow = color === BLUE_HEX ? BLUE_GLOW : color === TEAL_HEX ? TEAL_GLOW : "none";
+        style.boxShadow =
+          color === BLUE_HEX
+            ? BLUE_GLOW
+            : color === TEAL_HEX
+              ? TEAL_GLOW
+              : seamShadow || "none";
         style.zIndex = color === BLUE_HEX || color === TEAL_HEX ? "10" : "0";
       });
     };
     draw(phaseProgress.get());
     return phaseProgress.on("change", draw);
-  }, [cells, phaseProgress]);
+  }, [cells, cols, phaseProgress]);
 
   const targetBgClass = isDark ? "bg-white" : "bg-[#08090c]";
 
@@ -662,9 +703,9 @@ export function PixelTransition({ isDark, className }: PixelTransitionProps) {
         {/* Solid target background strictly covers rows 1..4 so row 0 cleanly reveals Section 5 beneath */}
         <div
           aria-hidden="true"
-          style={{ top: `${100 / FIXED_ROWS}%` }}
+          style={{ top: `${100 / FIXED_ROWS}%`, bottom: "-1px" }}
           className={cn(
-            "absolute inset-x-0 bottom-0 transition-colors duration-300",
+            "absolute inset-x-0 transition-colors duration-300",
             targetBgClass,
           )}
         />

@@ -81,6 +81,7 @@ export function EducationDeskShowcase({
     hasOverflow: false,
   });
   const sectionRef = useRef<HTMLElement>(null);
+  const backdropLayerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const scrollTimeoutRef = useRef<number | null>(null);
@@ -173,6 +174,13 @@ export function EducationDeskShowcase({
     }, 900);
   }, [updateScrollMetrics]);
 
+  // Keep room backdrop statically locked inside the fixed-height section.
+  useEffect(() => {
+    if (backdropLayerRef.current) {
+      backdropLayerRef.current.style.transform = "";
+    }
+  }, []);
+
   // Auto-scroll and freeze the page until the drawer is closed.
   useEffect(() => {
     const wasOpen = prevDrawerOpenRef.current;
@@ -246,17 +254,23 @@ export function EducationDeskShowcase({
 
     if (isDrawerOpen) {
       if (!wasOpen && sectionEl && stageEl) {
-        const sectionTop =
-          window.scrollY + sectionEl.getBoundingClientRect().top;
-        const extraPaddingPx = stageEl.offsetWidth * 0.16;
+        const sectionTop = window.scrollY + sectionEl.getBoundingClientRect().top;
+        const deskFrame =
+          stageEl.querySelector<HTMLElement>("[data-desk-frame]") ?? stageEl;
+        const deskRect = deskFrame.getBoundingClientRect();
+        // Drawer sits at top 77.5% with height 0.956 * width * (341/1024), protruding ~17% of desk width over the next section.
         const expandedBottom =
-          sectionTop + sectionEl.offsetHeight + extraPaddingPx;
+          window.scrollY + deskRect.bottom + deskRect.width * 0.175;
         const targetY = Math.max(
           sectionTop,
           expandedBottom - window.innerHeight,
         );
-        window.scrollTo({ top: targetY, behavior: "smooth" });
-        lockTimer = window.setTimeout(applyFreeze, 420);
+        if (Math.abs(targetY - window.scrollY) > 2) {
+          window.scrollTo({ top: targetY, behavior: "smooth" });
+          lockTimer = window.setTimeout(applyFreeze, 420);
+        } else {
+          applyFreeze();
+        }
       } else {
         applyFreeze();
       }
@@ -267,7 +281,9 @@ export function EducationDeskShowcase({
         drawerReturnRef.current = view;
       } else {
         const sectionTop = window.scrollY + sectionEl.getBoundingClientRect().top;
-        window.scrollTo({ top: sectionTop, behavior: "smooth" });
+        if (Math.abs(sectionTop - window.scrollY) > 2) {
+          window.scrollTo({ top: sectionTop, behavior: "smooth" });
+        }
         view?.trigger.focus({ preventScroll: true });
       }
     }
@@ -340,12 +356,13 @@ export function EducationDeskShowcase({
       ref={sectionRef}
       id="education-showcase"
       {...touch.sectionHandlers}
-      className="min-h-screen w-full min-w-0 flex flex-col lg:block pt-8 sm:pt-10 pb-0 px-6 sm:px-10 md:px-14 relative z-20 overflow-hidden bg-background shadow-[0_-24px_60px_rgba(0,0,0,0.28)]"
+      className="h-screen min-h-[640px] w-full min-w-0 flex flex-col lg:block pt-8 sm:pt-10 pb-0 px-6 sm:px-10 md:px-14 relative z-20 overflow-x-clip bg-background shadow-[0_-24px_60px_rgba(0,0,0,0.28)]"
     >
       <InteractiveGrid isDark={isDark} />
 
-      {/* Room Backdrop for Dark & Light Mode */}
+      {/* Room Backdrop for Dark & Light Mode — locked strictly to section bounds so drawer opening never shifts or scales it */}
       <div
+        ref={backdropLayerRef}
         aria-hidden="true"
         className="pointer-events-none select-none absolute inset-0 z-0 overflow-hidden"
       >
@@ -356,7 +373,7 @@ export function EducationDeskShowcase({
               : educationDeskAssets.lightRoom
           }
           alt=""
-          className="w-full h-full min-h-screen object-cover object-top max-lg:scale-[1] max-lg:translate-x-0 max-lg:translate-y-0 transition-opacity duration-300"
+          className="w-full h-full object-cover object-top max-lg:scale-[1] max-lg:translate-x-0 max-lg:translate-y-0 transition-opacity duration-300"
         />
       </div>
 
@@ -565,14 +582,12 @@ export function EducationDeskShowcase({
         {/* Interactive Wooden Desk Stage: 1 Book at a time */}
         <div
           ref={stageRef}
-          className={cn(
-            "relative max-lg:w-[140%] max-lg:left-1/2 max-lg:-translate-x-1/2 max-lg:translate-y-[-8px] max-lg:mx-0 w-full min-w-0 max-w-[980px] mx-auto mt-auto lg:mt-3 px-0 lg:px-12 sm:px-16 flex items-center justify-center select-none [overflow-anchor:none] transition-[padding,margin] duration-300 ease-out",
-            isDrawerOpen ? "pb-[16%] mb-0" : "pb-0 -mb-[12px]",
-          )}
+          className="relative max-lg:w-[140%] max-lg:left-1/2 max-lg:-translate-x-1/2 max-lg:translate-y-[-8px] max-lg:mx-0 w-full min-w-0 max-w-[980px] mx-auto mt-auto lg:mt-3 px-0 lg:px-12 sm:px-16 -mb-[12px] flex items-center justify-center select-none [overflow-anchor:none]"
         >
 
           {/* Desk + Centered Book + Interactive Bottom Drawer */}
           <div className="relative flex-1 min-w-0">
+            <div className="relative">
             {/* Grounded floor contact shadow under desk (shifted slightly left away from right window) */}
             <div
               aria-hidden="true"
@@ -583,6 +598,7 @@ export function EducationDeskShowcase({
             />
 
             <div
+              data-desk-frame
               className={cn(
                 "relative w-full transition-[filter] duration-300",
                 isDark
@@ -594,11 +610,45 @@ export function EducationDeskShowcase({
                 src={educationDeskAssets.desk}
                 alt={lang === "id" ? "Meja Belajar" : "Study Desk"}
                 className={cn(
-                  "w-full h-auto block transition-[filter] duration-300",
+                  "relative z-[2] w-full h-auto block opacity-100 transition-[filter] duration-300",
                   isDark
                     ? "drop-shadow-[-14px_20px_26px_rgba(2,6,23,0.58)]"
                     : "drop-shadow-[-12px_18px_22px_rgba(120,65,20,0.25)]",
                 )}
+              />
+
+              {/* Lower-desk lighting stays at z-[5], strictly behind the open drawer (z-10) so desk silhouettes never bleed across it */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-[5]"
+                style={{
+                  WebkitMaskImage:
+                    `url('${educationDeskAssets.desk}')`,
+                  maskImage:
+                    `url('${educationDeskAssets.desk}')`,
+                  WebkitMaskSize: "100% 100%",
+                  maskSize: "100% 100%",
+                  WebkitMaskRepeat: "no-repeat",
+                  maskRepeat: "no-repeat",
+                  background: `url(${isDark ? studyDark : studyLight}) center / 100% 100% no-repeat`,
+                  mixBlendMode: "soft-light",
+                }}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-[5]"
+                style={{
+                  WebkitMaskImage:
+                    `url('${educationDeskAssets.desk}')`,
+                  maskImage:
+                    `url('${educationDeskAssets.desk}')`,
+                  WebkitMaskSize: "100% 100%",
+                  maskSize: "100% 100%",
+                  WebkitMaskRepeat: "no-repeat",
+                  maskRepeat: "no-repeat",
+                  background: `url(${isDark ? rimDark : rimLight}) center / 100% 100% no-repeat`,
+                  mixBlendMode: "screen",
+                }}
               />
 
               {/* Tabletop Overlay: sits above the drawer (z-20) and below the books (z-25) so the open drawer emerges naturally from under the desk lip */}
@@ -606,18 +656,18 @@ export function EducationDeskShowcase({
                 src={educationDeskAssets.tabletop}
                 alt=""
                 aria-hidden="true"
-                className="pointer-events-none absolute top-0 left-0 w-full h-auto block z-20"
+                className="pointer-events-none absolute top-0 left-0 w-full h-auto block z-20 opacity-100"
               />
 
-              {/* Masked directional window light & ambient shadow across desk */}
+              {/* Tabletop-only directional light & rim reflection masked strictly to desk-top-overlay */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 z-[21]"
                 style={{
                   WebkitMaskImage:
-                    "url('/assets/creative-ledger/education/desk.webp?v=4')",
+                    `url('${educationDeskAssets.tabletop}')`,
                   maskImage:
-                    "url('/assets/creative-ledger/education/desk.webp?v=4')",
+                    `url('${educationDeskAssets.tabletop}')`,
                   WebkitMaskSize: "100% 100%",
                   maskSize: "100% 100%",
                   WebkitMaskRepeat: "no-repeat",
@@ -627,15 +677,14 @@ export function EducationDeskShowcase({
                 }}
               />
 
-              {/* Subtle rim reflection from right window */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 z-[21]"
                 style={{
                   WebkitMaskImage:
-                    "url('/assets/creative-ledger/education/desk.webp?v=4')",
+                    `url('${educationDeskAssets.tabletop}')`,
                   maskImage:
-                    "url('/assets/creative-ledger/education/desk.webp?v=4')",
+                    `url('${educationDeskAssets.tabletop}')`,
                   WebkitMaskSize: "100% 100%",
                   maskSize: "100% 100%",
                   WebkitMaskRepeat: "no-repeat",
@@ -758,6 +807,11 @@ export function EducationDeskShowcase({
                     if (view) window.requestAnimationFrame(() => restoreDeskView(view, closedDrawerRef.current));
                   }
                 }}
+                onClick={(event) => {
+                  if (isDrawerOpen && touch.activate(event, drawerAction)) {
+                    toggleDrawer(event.currentTarget);
+                  }
+                }}
                 animate={{
                   y: isDrawerOpen
                     ? "0%"
@@ -777,7 +831,7 @@ export function EducationDeskShowcase({
                 style={{ transformOrigin: "top center" }}
                 className={cn(
                   "group absolute left-[2.2%] top-[77.5%] w-[95.6%] z-10 will-change-transform",
-                  isDrawerOpen ? "pointer-events-auto" : "pointer-events-none",
+                  isDrawerOpen ? "pointer-events-auto cursor-pointer" : "pointer-events-none",
                 )}
               >
                 {educationItems.length > 0 && <button
@@ -786,6 +840,7 @@ export function EducationDeskShowcase({
                   data-desk-object="drawer"
                   aria-label={drawerAction}
                   onClick={(event) => {
+                    event.stopPropagation();
                     if (touch.activate(event, drawerAction)) toggleDrawer(event.currentTarget);
                   }}
                   onPointerEnter={(event) => {
@@ -795,7 +850,7 @@ export function EducationDeskShowcase({
                   className={cn(
                     "pointer-events-auto absolute cursor-pointer appearance-none border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-ring",
                     isDrawerOpen
-                      ? "bottom-0 inset-x-[2%] z-10 h-[30%] min-h-12 lg:inset-0 lg:h-full"
+                      ? "bottom-0 inset-x-[2%] z-30 h-[30%] min-h-12"
                       : "bottom-0 inset-x-[2%] z-30 hidden h-[30%] lg:block",
                   )}
                 />}
@@ -813,7 +868,7 @@ export function EducationDeskShowcase({
                         : "Closed Drawer"
                   }
                   className={cn(
-                    "w-full h-auto block",
+                    "w-full h-auto block opacity-100",
                     touch.preview?.object === "drawer" && deskTouchGlow,
                     touch.preview?.object === "drawer" ? null : isDrawerOpen
                       ? "drop-shadow-[0_20px_28px_rgba(0,0,0,0.48)]"
@@ -931,10 +986,11 @@ export function EducationDeskShowcase({
                       src="/assets/creative-ledger/education/drawer-front-overlay.webp?v=3"
                       alt=""
                       aria-hidden="true"
-                      className="pointer-events-none absolute top-0 left-0 w-full h-auto block z-30"
+                      className="pointer-events-none absolute top-0 left-0 w-full h-auto block z-30 opacity-100"
                     />
                   )}
                 </motion.div>
+            </div>
             </div>
           </div>
         </div>

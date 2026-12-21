@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowUpRight, Copy, LayoutGrid, RotateCcw } from "lucide-react";
+import { ArrowUpRight, Copy, LayoutGrid, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { AnimatePresence, animate, motion, useDragControls, useMotionValue, useReducedMotion } from "motion/react";
 import { MOTION_SPRINGS } from "../../lib/motion-tokens";
 import { Tooltip } from "../../components/ui/Tooltip";
@@ -40,7 +40,7 @@ type Props = {
   onRestore: () => void;
 };
 
-function Sheet({ id: sheetId, paperKind, desk, order, raise, reset, onDragDirty, stackDepth = 0, locked = false, label, children }: {
+function Sheet({ id: sheetId, paperKind, desk, order, raise, reset, onDragDirty, stackDepth = 0, locked = false, dragEnabled = true, label, children }: {
   id: SheetId;
   paperKind: Paper;
   desk: RefObject<HTMLDivElement | null>;
@@ -50,6 +50,7 @@ function Sheet({ id: sheetId, paperKind, desk, order, raise, reset, onDragDirty,
   onDragDirty: () => void;
   stackDepth?: number;
   locked?: boolean;
+  dragEnabled?: boolean;
   label: string;
   children: ReactNode;
 }) {
@@ -109,7 +110,7 @@ function Sheet({ id: sheetId, paperKind, desk, order, raise, reset, onDragDirty,
         zIndex: locked ? (paperKind === "notes" ? 4 : 6) : (idx >= 0 ? idx + 1 : 1) * 2,
         ...(fanPx > 0 ? { marginLeft: fanPx, marginTop: fanPx } : {}),
       }}
-      drag={!locked}
+      drag={!locked && dragEnabled}
       dragControls={controls}
       dragListener={false}
       dragConstraints={desk}
@@ -134,8 +135,8 @@ function Sheet({ id: sheetId, paperKind, desk, order, raise, reset, onDragDirty,
         const target = event.target as HTMLElement;
         if (target.closest("a, button, video, summary, details")) return;
         raise(sheetId);
-        if (event.button !== 0) return;
-        // Desktop mouse drag stays enabled while touch/narrow viewports keep vertical scrolling smooth.
+        if (event.button !== 0 || !dragEnabled) return;
+        // Desktop mouse drag stays enabled at 1:1 scale while zoomed/touch viewports pan cleanly.
         if (event.pointerType === "mouse" && window.innerWidth > 860) {
           controls.start(event);
         }
@@ -230,9 +231,10 @@ function buildDefaultOrder(pageCount: number, initialPaper: Paper): SheetId[] {
     : [...whiteStack, "notes", "cover"];
 }
 
-function FolderDesk({ project, assetNumber, lang, paper, spread, dragReset, pageReset, onDragDirty, onPageDirty }: Pick<Props, "lang" | "paper" | "assetNumber"> & {
+function FolderDesk({ project, assetNumber, lang, paper, spread, dragEnabled, dragReset, pageReset, onDragDirty, onPageDirty }: Pick<Props, "lang" | "paper" | "assetNumber"> & {
   project: NormalizedProject;
   spread: boolean;
+  dragEnabled: boolean;
   dragReset: number;
   pageReset: number;
   onDragDirty: () => void;
@@ -245,29 +247,16 @@ function FolderDesk({ project, assetNumber, lang, paper, spread, dragReset, page
 
   const id = lang === "id";
   const reduced = useReducedMotion();
-  const [isCompactViewport, setIsCompactViewport] = useState(() =>
-    typeof window !== "undefined" ? window.matchMedia("(max-width: 680px)").matches : false,
-  );
   const { pages, measurement, ready } = useFolderPagination({
-    project, assetNumber, lang, desk, spread, isCompactViewport,
+    project, assetNumber, lang, desk, spread,
   });
   const [visibleSheets, setVisibleSheets] = useState(3);
   const maxStep = Math.floor(pages.length / 2);
 
   const [order, setOrder] = useState<SheetId[]>(() => buildDefaultOrder(pages.length, paper));
   const [spreadStep, setSpreadStep] = useState(0);
-  const [mobilePage, setMobilePage] = useState(0);
   const [flip, setFlip] = useState<SpreadFlipState | null>(null);
   const flipSeq = useRef(0);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const mql = window.matchMedia("(max-width: 680px)");
-    const update = () => setIsCompactViewport(mql.matches);
-    update();
-    mql.addEventListener("change", update);
-    return () => mql.removeEventListener("change", update);
-  }, []);
 
   const handleDragDirty = useCallback(() => {
     dragDirtyRef.current = true;
@@ -301,14 +290,12 @@ function FolderDesk({ project, assetNumber, lang, paper, spread, dragReset, page
         ? current : next);
     }
     setSpreadStep((step) => Math.min(step, Math.floor(pages.length / 2)));
-    setMobilePage((pageIdx) => Math.min(pageIdx, Math.max(0, pages.length - 1)));
   }, [pages.length, paper]);
 
   const lastPageReset = useRef(pageReset);
   useEffect(() => {
     if (lastPageReset.current !== pageReset) {
       setSpreadStep(0);
-      setMobilePage(0);
       setFlip(null);
       onPageDirty(false);
     }
@@ -319,12 +306,12 @@ function FolderDesk({ project, assetNumber, lang, paper, spread, dragReset, page
   useEffect(() => {
     if (rightSpreadRef.current) rightSpreadRef.current.scrollTop = 0;
     if (leftSpreadRef.current) leftSpreadRef.current.scrollTop = 0;
-  }, [spreadStep, mobilePage, spread]);
+  }, [spreadStep, spread]);
 
   const startSpreadFlip = (nextStep: number) => {
     if (!spread || nextStep < 0 || nextStep > maxStep || nextStep === spreadStep) return;
     onPageDirty(nextStep > 0);
-    if (reduced || isCompactViewport) {
+    if (reduced) {
       setSpreadStep(nextStep);
       setFlip(null);
       return;
@@ -342,12 +329,6 @@ function FolderDesk({ project, assetNumber, lang, paper, spread, dragReset, page
     setSpreadStep(nextStep);
   };
 
-  const turnMobilePage = (nextPage: number) => {
-    if (!spread || nextPage < 0 || nextPage >= pages.length || nextPage === mobilePage) return;
-    onPageDirty(nextPage > 0);
-    setMobilePage(nextPage);
-  };
-
   const settledLeftStep = flip ? (flip.dir === "forward" ? flip.fromStep : flip.toStep) : spreadStep;
   const visibleRightStep = flip ? (flip.dir === "forward" ? flip.toStep : flip.fromStep) : spreadStep;
 
@@ -356,8 +337,7 @@ function FolderDesk({ project, assetNumber, lang, paper, spread, dragReset, page
   const spreadLeftPage = spreadLeftPageIndex !== null ? pages[spreadLeftPageIndex] : null;
   const spreadRightPage = spreadRightPageIndex !== null ? pages[spreadRightPageIndex] : null;
 
-  const mobileRightPage = pages[mobilePage] ?? pages[0];
-  const hasTurnedBook = spread && (isCompactViewport ? mobilePage > 0 : settledLeftStep > 0 || Boolean(flip));
+  const hasTurnedBook = spread && (settledLeftStep > 0 || Boolean(flip));
 
   const rightBackLeaves = Math.max(0, maxStep - visibleRightStep);
   const rightUnderlays = Math.min(2, rightBackLeaves);
@@ -367,7 +347,7 @@ function FolderDesk({ project, assetNumber, lang, paper, spread, dragReset, page
   const flipBackPage = flip ? pages[flip.leafStep * 2 + 1] : null;
 
   const notesTitle = project.details.length ? id ? "Hasil utama" : "Key outcomes" : id ? "Identitas proyek" : "Project record";
-  const sharedSheet = { desk, order, raise, reset: dragReset, onDragDirty: handleDragDirty };
+  const sharedSheet = { desk, order, raise, dragEnabled, reset: dragReset, onDragDirty: handleDragDirty };
 
   return (
     <div ref={desk} className="file-desk" data-has-turned={hasTurnedBook}>
@@ -420,7 +400,7 @@ function FolderDesk({ project, assetNumber, lang, paper, spread, dragReset, page
         </div>
       </Sheet>
 
-      {spread && !isCompactViewport && (
+      {spread && (
         <>
           {Array.from({ length: rightUnderlays }).map((_, idx) => (
             <div
@@ -518,34 +498,15 @@ function FolderDesk({ project, assetNumber, lang, paper, spread, dragReset, page
           )}
         </>
       )}
-
-      {spread && isCompactViewport && (
-        <div
-          className="file-spread-sheet"
-          data-side="right"
-          data-mobile-spread="true"
-          style={{ zIndex: mobilePage > 0 ? 20 : 4 }}
-        >
-          <div ref={rightSpreadRef} className="file-spread-scroll">
-            <SummaryPageBody
-              page={mobileRightPage}
-              totalPages={pages.length}
-              project={project}
-              assetNumber={assetNumber}
-              lang={lang}
-            />
-          </div>
-          {mobilePage > 0 && (
-            <EdgeTurnZone dir="prev" lang={lang} onTrigger={() => turnMobilePage(mobilePage - 1)} />
-          )}
-          {mobilePage < pages.length - 1 && (
-            <EdgeTurnZone dir="next" lang={lang} onTrigger={() => turnMobilePage(mobilePage + 1)} />
-          )}
-        </div>
-      )}
     </div>
   );
 }
+
+const VIRTUAL_STAGE_WIDTH = 920;
+const MOBILE_DEFAULT_FIT_RATIO = 0.86;
+const DESK_ASPECT = 1.62;
+const STAGE_PAD_TOP = 6;
+const STAGE_PAD_BOTTOM = 16;
 
 export function ArchiveFolder({
   projects,
@@ -570,6 +531,7 @@ export function ArchiveFolder({
   const id = lang === "id";
   const reduced = useReducedMotion();
   const readerRef = useRef<HTMLDivElement>(null);
+  const [stageViewportEl, setStageViewportEl] = useState<HTMLDivElement | null>(null);
   const skipRestoreRef = useRef(false);
   const [spread, setSpread] = useState(false);
   const [layoutSpread, setLayoutSpread] = useState(false);
@@ -577,9 +539,20 @@ export function ArchiveFolder({
   const [pageDirty, setPageDirty] = useState(false);
   const [dragReset, setDragReset] = useState(0);
   const [pageReset, setPageReset] = useState(0);
-  const dirty = dragDirty || pageDirty;
+  const [zoom, setZoom] = useState(1);
+  const [viewportWidth, setViewportWidth] = useState(0);
+  const dirty = dragDirty || pageDirty || zoom !== 1;
   const modeTimerRef = useRef<number | null>(null);
   const lastResetAtRef = useRef(0);
+
+  useLayoutEffect(() => {
+    if (!stageViewportEl) return;
+    const measure = () => setViewportWidth(stageViewportEl.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stageViewportEl);
+    return () => observer.disconnect();
+  }, [stageViewportEl]);
 
   useEffect(() => {
     document.body.classList.add("archive-reader-open");
@@ -602,9 +575,53 @@ export function ArchiveFolder({
     lastResetAtRef.current = performance.now();
     setDragReset((n) => n + 1);
     setPageReset((n) => n + 1);
+    setZoom(1);
+    if (stageViewportEl) stageViewportEl.scrollLeft = 0;
     setDragDirty(false);
     setPageDirty(false);
   };
+
+  const fallbackWidth = typeof window !== "undefined"
+    ? (window.innerWidth > 860
+      ? Math.min(Math.round(window.innerWidth * 0.78), 1312)
+      : Math.max(300, window.innerWidth - 32))
+    : 1120;
+  const availableWidth = viewportWidth || fallbackWidth;
+  const hasNeighbours = projects.length > 1;
+  const fitDesktop = availableWidth >= VIRTUAL_STAGE_WIDTH + (hasNeighbours ? 48 : 0);
+  const tabsPx = hasNeighbours
+    ? (fitDesktop ? Math.min(55.2, Math.max(42.4, availableWidth * 0.0348)) : 42.4)
+    : 0;
+  const stageLayoutWidth = fitDesktop
+    ? Math.floor(availableWidth - tabsPx)
+    : VIRTUAL_STAGE_WIDTH;
+  const fitScale = fitDesktop
+    ? 1
+    : Math.max(0.22, (availableWidth * MOBILE_DEFAULT_FIT_RATIO) / (VIRTUAL_STAGE_WIDTH + tabsPx));
+  const zoomSteps = fitScale < 0.72
+    ? [0.85, 1, 1.35, 1.75, 2.25, 2.85, 3.4]
+    : [0.75, 1, 1.25, 1.5, 1.75, 2];
+  const minZoom = zoomSteps[0];
+  const maxZoom = zoomSteps[zoomSteps.length - 1];
+  const canZoomOut = zoom > minZoom + 0.01;
+  const canZoomIn = zoom < maxZoom - 0.01;
+  const handleZoomOut = () => {
+    const prev = [...zoomSteps].reverse().find((step) => step < zoom - 0.01);
+    const nextZoom = prev ?? minZoom;
+    setZoom(nextZoom);
+    if (nextZoom <= 1 && stageViewportEl) stageViewportEl.scrollLeft = 0;
+  };
+  const handleZoomIn = () => {
+    const next = zoomSteps.find((step) => step > zoom + 0.01);
+    if (next !== undefined) setZoom(next);
+  };
+
+  const effectiveScale = fitScale * zoom;
+  const totalVirtualWidth = stageLayoutWidth + tabsPx;
+  const totalVirtualHeight = stageLayoutWidth / DESK_ASPECT;
+  const scaledWidth = Math.round(totalVirtualWidth * effectiveScale * 10) / 10;
+  const scaledHeight = Math.round(totalVirtualHeight * effectiveScale * 10) / 10;
+  const isHorizontallyScrollable = scaledWidth > availableWidth + 2;
 
   const switchMode = (nextSpread: boolean) => {
     if (modeTimerRef.current) {
@@ -648,11 +665,12 @@ export function ArchiveFolder({
   const next = (index + 1) % projects.length;
   const links = [
     { href: project.liveUrl, label: id ? "Lihat proyek" : "View project", badge: "Live Project" },
-    { href: project.githubUrl, label: "GitHub", badge: "Source Code" },
   ].filter(({ href }) => href);
   const heading = id ? "Arsip proyek" : "Project archive";
   const stackLabel = id ? "Mode tumpuk" : "Stack papers";
   const arrangeLabel = id ? "Rapikan dokumen" : "Arrange papers";
+  const zoomOutLabel = id ? "Perkecil tampilan" : "Zoom out";
+  const zoomInLabel = id ? "Perbesar tampilan" : "Zoom in";
   const resetLabel = id ? "Atur ulang posisi" : "Reset positions";
   const effectiveContactLabel = contactLabel ?? (id ? "Rekrut Saya" : "Contact Me");
 
@@ -739,7 +757,7 @@ export function ArchiveFolder({
                         data-active={!spread}
                         onClick={() => switchMode(false)}
                       >
-                        <Copy size={15} />
+                        <Copy size={16} />
                       </button>
                     </Tooltip>
                     <Tooltip label={arrangeLabel} side="bottom">
@@ -750,7 +768,29 @@ export function ArchiveFolder({
                         data-active={spread}
                         onClick={() => switchMode(true)}
                       >
-                        <LayoutGrid size={15} />
+                        <LayoutGrid size={16} />
+                      </button>
+                    </Tooltip>
+                  </div>
+                  <div className="file-zoom-box" role="group" aria-label={id ? "Zoom map" : "Folder zoom"}>
+                    <Tooltip label={zoomOutLabel} side="bottom">
+                      <button
+                        type="button"
+                        aria-label={zoomOutLabel}
+                        disabled={!canZoomOut}
+                        onClick={handleZoomOut}
+                      >
+                        <ZoomOut size={16} />
+                      </button>
+                    </Tooltip>
+                    <Tooltip label={zoomInLabel} side="bottom">
+                      <button
+                        type="button"
+                        aria-label={zoomInLabel}
+                        disabled={!canZoomIn}
+                        onClick={handleZoomIn}
+                      >
+                        <ZoomIn size={16} />
                       </button>
                     </Tooltip>
                   </div>
@@ -762,7 +802,7 @@ export function ArchiveFolder({
                         disabled={!dirty}
                         onClick={triggerReset}
                       >
-                        <RotateCcw size={15} />
+                        <RotateCcw size={16} />
                       </button>
                     </Tooltip>
                   </div>
@@ -805,57 +845,76 @@ export function ArchiveFolder({
               </div>
             </header>
 
-            <div className="file-stage">
-              <AnimatePresence mode="wait" initial>
-                <motion.div
-                  key={project.id}
-                  className="file-folder-frame"
-                  data-spread={layoutSpread}
-                  initial={reduced ? false : { rotate: 42, y: "58%", scale: 0.86, opacity: 0 }}
-                  animate={{ rotate: 0, y: "0%", scale: 1, opacity: 1 }}
-                  exit={reduced ? { opacity: 0 } : { y: "22%", rotate: -6, opacity: 0 }}
-                  transition={reduced ? { duration: 0 } : MOTION_SPRINGS.gentle}
+            <div ref={setStageViewportEl} className="file-stage-viewport" data-zoomed={isHorizontallyScrollable}>
+              <div
+                className="file-stage-sizer"
+                style={{
+                  width: scaledWidth,
+                  height: scaledHeight + STAGE_PAD_TOP + STAGE_PAD_BOTTOM,
+                }}
+              >
+                <div
+                  className="file-stage"
+                  style={{
+                    width: stageLayoutWidth,
+                    top: STAGE_PAD_TOP,
+                    transform: `scale(${effectiveScale})`,
+                    transformOrigin: "top left",
+                  }}
                 >
-                  <FolderDesk
-                    project={project}
-                    lang={lang}
-                    assetNumber={assetNumber}
-                    paper={paper}
-                    spread={layoutSpread}
-                    dragReset={dragReset}
-                    pageReset={pageReset}
-                    onDragDirty={() => setDragDirty(true)}
-                    onPageDirty={setPageDirty}
-                  />
-                  {projects.length > 1 && (
-                    <nav aria-label={id ? "Pindah proyek" : "Switch project"} className="file-neighbours">
-                      <button
-                        type="button"
-                        data-folder={prevColor}
-                        onClick={() => switchProject(previous)}
-                        aria-label={id ? `Proyek sebelumnya: ${projects[previous].shortTitle}` : `Previous project: ${projects[previous].shortTitle}`}
-                      >
-                        <span>{projects[previous].shortTitle}</span>
-                      </button>
-                      <span
-                        data-folder={color}
-                        aria-current="true"
-                        className="file-neighbour-current"
-                      >
-                        <span>{project.shortTitle}</span>
-                      </span>
-                      <button
-                        type="button"
-                        data-folder={nextColor}
-                        onClick={() => switchProject(next)}
-                        aria-label={id ? `Proyek berikutnya: ${projects[next].shortTitle}` : `Next project: ${projects[next].shortTitle}`}
-                      >
-                        <span>{projects[next].shortTitle}</span>
-                      </button>
-                    </nav>
-                  )}
-                </motion.div>
-              </AnimatePresence>
+                  <AnimatePresence mode="wait" initial>
+                    <motion.div
+                      key={project.id}
+                      className="file-folder-frame"
+                      data-spread={layoutSpread}
+                      initial={reduced ? false : { rotate: 42, y: "58%", scale: 0.86, opacity: 0 }}
+                      animate={{ rotate: 0, y: "0%", scale: 1, opacity: 1 }}
+                      exit={reduced ? { opacity: 0 } : { y: "22%", rotate: -6, opacity: 0 }}
+                      transition={reduced ? { duration: 0 } : MOTION_SPRINGS.gentle}
+                    >
+                      <FolderDesk
+                        project={project}
+                        lang={lang}
+                        assetNumber={assetNumber}
+                        paper={paper}
+                        spread={layoutSpread}
+                        dragEnabled={Math.abs(effectiveScale - 1) < 0.02}
+                        dragReset={dragReset}
+                        pageReset={pageReset}
+                        onDragDirty={() => setDragDirty(true)}
+                        onPageDirty={setPageDirty}
+                      />
+                      {projects.length > 1 && (
+                        <nav aria-label={id ? "Pindah proyek" : "Switch project"} className="file-neighbours">
+                          <button
+                            type="button"
+                            data-folder={prevColor}
+                            onClick={() => switchProject(previous)}
+                            aria-label={id ? `Proyek sebelumnya: ${projects[previous].shortTitle}` : `Previous project: ${projects[previous].shortTitle}`}
+                          >
+                            <span>{projects[previous].shortTitle}</span>
+                          </button>
+                          <span
+                            data-folder={color}
+                            aria-current="true"
+                            className="file-neighbour-current"
+                          >
+                            <span>{project.shortTitle}</span>
+                          </span>
+                          <button
+                            type="button"
+                            data-folder={nextColor}
+                            onClick={() => switchProject(next)}
+                            aria-label={id ? `Proyek berikutnya: ${projects[next].shortTitle}` : `Next project: ${projects[next].shortTitle}`}
+                          >
+                            <span>{projects[next].shortTitle}</span>
+                          </button>
+                        </nav>
+                      )}
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+              </div>
             </div>
           </motion.div>
         </Dialog.Content>

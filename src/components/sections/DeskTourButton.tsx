@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Info } from "lucide-react";
 import { toast } from "sonner";
+import { readStoragePreferences, tourStorageKey } from "../../lib/storagePreferences";
 
 interface DeskTourButtonProps {
   kind: "education" | "work";
@@ -11,14 +12,10 @@ interface DeskTourButtonProps {
 const mobileDeskQuery = "(width < 64rem)";
 const shownTours = new Set<DeskTourButtonProps["kind"]>();
 
-function tourStorageKey(kind: DeskTourButtonProps["kind"]) {
-  return `portfolio:desk-tour:${kind}:seen`;
-}
-
 function wasTourShown(kind: DeskTourButtonProps["kind"]) {
   if (shownTours.has(kind)) return true;
   try {
-    return localStorage.getItem(tourStorageKey(kind)) === "1";
+    return readStoragePreferences().tours && localStorage.getItem(tourStorageKey(kind)) === "1";
   } catch {
     return false;
   }
@@ -27,7 +24,7 @@ function wasTourShown(kind: DeskTourButtonProps["kind"]) {
 function rememberTour(kind: DeskTourButtonProps["kind"]) {
   shownTours.add(kind);
   try {
-    localStorage.setItem(tourStorageKey(kind), "1");
+    if (readStoragePreferences().tours) localStorage.setItem(tourStorageKey(kind), "1");
   } catch {
     // Keep it once per page visit when storage is unavailable.
   }

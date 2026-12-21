@@ -138,11 +138,11 @@
 [data-layout=rack] .cert-documents:focus-visible [aria-current] .cert-paper,
 [data-layout=rack] a:focus-visible .cert-paper { outline: 3px solid var(--ring); outline-offset: 3px; }
 @media (min-width: 640px) {
-  .cert-top { min-height: clamp(3.5rem, 8svh, 5rem); }
-  .cert-main { padding-block: clamp(1rem, 3svh, 2.25rem) 1rem; }
+  .cert-top { min-height: clamp(3.5rem, 7svh, 4.25rem); }
+  .cert-main { padding-block: clamp(.75rem, 2svh, 1.35rem) 1rem; }
   .cert-title { font-size: clamp(2.5rem, min(5.2vw, 8svh), 4.65rem); }
-  .cert-notice { margin-top: clamp(.625rem, 2svh, 1.5rem); }
-  .cert-gallery { padding-top: clamp(.5rem, 1.8svh, 1.5rem); }
+  .cert-notice { margin-top: clamp(.5rem, 1.5svh, 1.125rem); }
+  .cert-gallery { padding-top: clamp(.5rem, 1.6svh, 1.25rem); }
 }
 @media (min-width: 640px) and (max-width: 1023px) {
   [data-layout=rack] .cert-documents { --rack-height: min(77cqw, 31rem); }

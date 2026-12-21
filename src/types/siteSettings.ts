@@ -709,14 +709,19 @@ export const DEFAULT_ABOUT_PAGE_CONTENT: AboutPageContent = {
   tags: ["Akuntansi Syariah", "CTT", "Finance, Accounting & Tax"],
 };
 
+const LEGACY_BIO_ID =
+  "Menjembatani ketepatan finansial dengan teknologi web modern, membangun pengalaman digital yang cepat, patuh aturan, dan intuitif.";
+const LEGACY_BIO_EN =
+  "Bridging financial precision with modern web technologies, building performant, compliant, and intuitive digital experiences.";
+
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
-  full_name: "Muhamad Izzul Islam",
+  full_name: "Muhammad Izzul Islam",
   title_en: "Tax & Financial Analyst | Web Developer",
   title_id: "Analis Perpajakan & Keuangan | Pengembang Web",
   greeting_en: "Hello, I am",
   greeting_id: "Halo, saya",
-  bio_en: "Bridging financial precision with modern web technologies, building performant, compliant, and intuitive digital experiences.",
-  bio_id: "Menjembatani ketepatan finansial dengan teknologi web modern, membangun pengalaman digital yang cepat, patuh aturan, dan intuitif.",
+  bio_en: "This portfolio is a curated archive of Muhammad Izzul Islam's work, certifications, skills, and career journey bridging precise finance with modern web engineering.",
+  bio_id: "Portofolio ini adalah arsip kurasi karya, keahlian, lisensi sertifikasi, dan perjalanan Muhammad Izzul Islam dalam merancang solusi keuangan yang presisi serta sistem web modern.",
   availability_status: "available",
   availability_badge_text: "Available for Opportunities",
   email: "mizzulislam.id@gmail.com",
@@ -1028,6 +1033,8 @@ export function normalizeSiteSettings(raw: unknown): SiteSettings {
     if (key === "landing_content" || key === "about_page_content") return;
     const v = row[key];
     if (v !== null && v !== undefined) {
+      if (key === "bio_id" && v === LEGACY_BIO_ID) return;
+      if (key === "bio_en" && v === LEGACY_BIO_EN) return;
       (merged as any)[key] = v;
     }
   });

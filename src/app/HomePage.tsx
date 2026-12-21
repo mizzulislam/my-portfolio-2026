@@ -18,12 +18,11 @@ import { ModeVideoShowcase } from '../components/sections/ModeVideoShowcase';
 import { WorkApproachSection } from '../components/sections/WorkApproachSection';
 import { PixelTransition } from '../components/ui/PixelTransition';
 import { ProjectArchiveSection } from '../features/projects/ProjectArchiveSection';
-import { IdentityShowcase } from '../components/sections/IdentityShowcase';
-import { HobbyMap } from '../components/ui/creative-ledger/HobbyMap';
 import { SkillsOverview } from '../components/sections/SkillsOverview';
 import { CertificationSection } from "../features/certifications/CertificationSection";
 import { useCertificateCollection } from "../hooks/usePortfolioCertifications";
-import { Contact } from '../components/sections/Contact';
+import { ContactPostcard } from '../components/sections/ContactPostcard';
+import { CertificationContactTransition } from '../components/sections/CertificationContactTransition';
 
 // The desk anchors stay available while each interactive scene loads.
 const EducationDeskShowcase = lazy(() => import("../components/sections/EducationDeskShowcase")
@@ -46,23 +45,41 @@ function DeskScene({ ready, id, children, onReady }: {
 
 const workSectionId = "experience-showcase";
 const educationSectionId = "education-showcase";
-const contentSections = ["skills", "certifications", "contact"];
+const contentSections = ["skills", "certifications", "contact", "footer"];
 // Keep links saved before the 35mm section was retired working.
 const linkedSection = () => window.location.hash === "#certifications-backup"
   ? "certifications" : window.location.hash.slice(1);
-const isContentSection = (id: string) => contentSections.includes(id);
+// The old form link now opens the dialog inside the single contact section.
+const isContentSection = (id: string) => id === "contact-form" || contentSections.includes(id);
 const navEnKeys = ['mode-showcase', educationSectionId, workSectionId, 'my-projects', 'skills', 'certifications'];
+
+function getSectionTargetTop(target: HTMLElement) {
+  const freezeTrack = target.closest<HTMLElement>("[data-contact-freeze-track]");
+  if (freezeTrack) {
+    return freezeTrack.getBoundingClientRect().bottom - target.getBoundingClientRect().height;
+  }
+  const beforeTrack = target.closest<HTMLElement>("[data-cct-before-track]");
+  if (beforeTrack) {
+    return beforeTrack.getBoundingClientRect().top;
+  }
+  if (target.id === "skills") {
+    const coverStage = target.closest<HTMLElement>("[data-skills-cover-stage]");
+    if (coverStage) return coverStage.getBoundingClientRect().top;
+  }
+  return target.getBoundingClientRect().top;
+}
 
 function focusContentSection(target: HTMLElement, returnToArchiveLink: boolean) {
   const navbar = document.querySelector<HTMLElement>("nav.fixed");
   let offset = 0;
   const align = () => {
-    const top = target.getBoundingClientRect().top;
+    const top = getSectionTargetTop(target);
     // A downward correction hides the smart header. Moving up reveals it again.
     if (top > offset + 1) offset = 0;
     if (top < -1) offset = navbar?.offsetHeight ?? 0;
-    // Keep the bottom category links in view when the header reappears on return.
+    // Leave room for the last row of links when returning with the header visible.
     if (target.id === "certifications") target.style.setProperty("--cert-header-offset", offset + "px");
+    if (target.id === "contact") target.style.setProperty("--contact-header-offset", offset + "px");
     if (Math.abs(top - offset) > 1) window.scrollBy({ top: top - offset, behavior: "instant" });
   };
   align();
@@ -78,8 +95,15 @@ function focusContentSection(target: HTMLElement, returnToArchiveLink: boolean) 
     observer.disconnect();
     events.abort();
   };
-  const above = ["my-projects", ...contentSections.slice(0, contentSections.indexOf(target.id))];
-  if (target.id === "contact") above.push("identity", "hobby-map");
+  const above = [
+    "mode-showcase",
+    educationSectionId,
+    workSectionId,
+    "work-approach",
+    "my-projects",
+    ...contentSections.slice(0, contentSections.indexOf(target.id)),
+  ];
+  if (target.id === "contact" || target.id === "footer") above.push("identity", "hobby-map");
   for (const id of above) {
     const section = document.getElementById(id);
     if (section) observer.observe(section);
@@ -117,11 +141,14 @@ export default function HomePage({
 }: HomePageProps) {
   const { state } = useLocation();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [contactFormOpen, setContactFormOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [deskNavigation, setDeskNavigation] = useState<{ id: string; direct: boolean } | null>(() => {
     const id = linkedSection();
     if (isContentSection(id)) return { id, direct: true };
-    return id === "my-projects" || id === "project-carousel" ? { id: "my-projects", direct: true } : null;
+    return id === "mode-showcase" || id === "my-projects" || id === "project-carousel"
+      ? { id: id === "project-carousel" ? "my-projects" : id, direct: true }
+      : null;
   });
   const desksRef = useRef<HTMLDivElement>(null);
   const [introStarted, setIntroStarted] = useState(false);
@@ -141,18 +168,44 @@ export default function HomePage({
   const showBoth = otherReady || desksInView;
   const settings = useSiteSettings();
   const skills = usePortfolioSkills(t, lang);
+  const skillsPinRef = useRef<HTMLDivElement>(null);
   const certRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const pin = skillsPinRef.current;
+    if (!pin) return;
+    const syncTop = () => {
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (reduced) {
+        pin.style.removeProperty("top");
+        return;
+      }
+      const excess = Math.max(0, pin.getBoundingClientRect().height - window.innerHeight);
+      pin.style.top = `${-excess}px`;
+    };
+    syncTop();
+    const ro = new ResizeObserver(syncTop);
+    ro.observe(pin);
+    window.addEventListener("resize", syncTop, { passive: true });
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", syncTop);
+    };
+  }, []);
   const certNear = useSectionPreload(certRef, 1.5);
   const certificates = useCertificateCollection(certNear);
   const modeQuery = identityMode === "creator" ? "?mode=seni" : "";
   const { full_name, landing_content } = settings;
 
   const navigateToDesk = (id: string) => {
+    if (identityMode === "creator") {
+      setIdentityMode("analyst");
+    }
     if (isContentSection(id)) window.dispatchEvent(new Event("portfolio:navigate"));
     preloadSection(id);
     if (id === workSectionId || id === educationSectionId) {
       setSection3Slide(id === workSectionId ? "work" : "education");
-    } else if (id !== "my-projects" && !isContentSection(id)) return false;
+    } else if (id !== "mode-showcase" && id !== "my-projects" && !isContentSection(id)) return false;
     setDeskNavigation({ id, direct: false });
     return true;
   };
@@ -160,8 +213,8 @@ export default function HomePage({
   useEffect(() => {
     const openLinkedDesk = () => {
       const hash = linkedSection();
-      if (hash === "project-carousel") {
-        setDeskNavigation({ id: "my-projects", direct: true });
+      if (hash === "project-carousel" || hash === "mode-showcase") {
+        setDeskNavigation({ id: hash === "project-carousel" ? "my-projects" : hash, direct: true });
         return;
       }
       const id = hash === "experience" ? workSectionId : hash;
@@ -183,7 +236,9 @@ export default function HomePage({
 
   useEffect(() => {
     if (!deskNavigation) return;
-    const { id, direct } = deskNavigation;
+    const { direct } = deskNavigation;
+    const openForm = deskNavigation.id === "contact-form";
+    const id = openForm ? "contact" : deskNavigation.id;
     let stopAligning: (() => void) | undefined;
     const frame = requestAnimationFrame(() => {
       const target = document.getElementById(id);
@@ -195,6 +250,7 @@ export default function HomePage({
       window.history.replaceState(window.history.state, "", (params.size ? "?" + params : "") + "#" + id);
       if (isContentSection(id)) {
         stopAligning = focusContentSection(target, direct && state?.focusCertificateLink);
+        setContactFormOpen(openForm);
         return;
       }
       window.scrollTo({ top: window.scrollY + target.getBoundingClientRect().top, behavior: instant ? "instant" : "smooth" });
@@ -211,26 +267,54 @@ export default function HomePage({
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const hasSeni = params.get("mode") === "seni";
+    const clearCreatorHash = identityMode === "creator" && Boolean(window.location.hash);
+    if (identityMode === "creator" && (!hasSeni || clearCreatorHash)) {
+      params.set("mode", "seni");
+    } else if (identityMode === "analyst" && hasSeni) {
+      params.delete("mode");
+    } else {
+      return;
+    }
+    const query = params.size ? `?${params}` : "";
+    const nextHash = identityMode === "creator" ? "" : window.location.hash;
+    window.history.replaceState(
+      window.history.state,
+      "",
+      window.location.pathname + query + nextHash,
+    );
+    if (identityMode === "creator") {
+      setIsMenuOpen(false);
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  }, [identityMode]);
+
+  const heroOnly = identityMode === "creator";
+
   return (
     <ReactLenis root>
       <div
         className={`min-h-screen w-full overflow-x-clip font-sans transition-colors duration-500 ${isDark ? "bg-[#020617] text-slate-200" : "bg-slate-50 text-slate-900"}`}
       >
 
-      <Sidebar
-        settings={settings}
-        isMenuOpen={isMenuOpen}
-        setIsMenuOpen={setIsMenuOpen}
-        isDark={isDark}
-        setIsDark={setIsDark}
-        lang={lang}
-        setLang={setLang}
-        toggleMusic={toggleMusic}
-        isMusicPlaying={isMusicPlaying}
-        t={t}
-        navEnKeys={navEnKeys}
-        onNavigateSection={navigateToDesk}
-      />
+      {!heroOnly && (
+        <Sidebar
+          settings={settings}
+          isMenuOpen={isMenuOpen}
+          setIsMenuOpen={setIsMenuOpen}
+          isDark={isDark}
+          setIsDark={setIsDark}
+          lang={lang}
+          setLang={setLang}
+          toggleMusic={toggleMusic}
+          isMusicPlaying={isMusicPlaying}
+          t={t}
+          navEnKeys={navEnKeys}
+          onNavigateSection={navigateToDesk}
+        />
+      )}
 
       <Navbar
         scrolled={scrolled}
@@ -244,9 +328,10 @@ export default function HomePage({
         t={t}
         navEnKeys={navEnKeys}
         onNavigateSection={navigateToDesk}
+        heroOnly={heroOnly}
       />
 
-      <main>
+      <main tabIndex={-1} className="outline-none">
         <Hero
           hero={landing_content.hero}
           isDark={isDark}
@@ -257,10 +342,12 @@ export default function HomePage({
           onIntroStart={onIntroStart}
           skipIntro={deskNavigation !== null}
         />
+        {!heroOnly && (
+          <>
         <ModeVideoShowcase settings={settings} isDark={isDark} lang={lang} skipIntro={deskNavigation !== null} prepareEarly={prepareEarly} />
         <div className="relative z-20 bg-background">
           {/* Section 3: Horizontal Carousel between Education & Work/Organization */}
-          <div ref={desksRef} className="relative w-full overflow-hidden">
+          <div ref={desksRef} className="relative z-30 w-full overflow-x-clip">
             <motion.div
               initial={false}
               animate={{ x: section3Slide === "education" ? "0%" : "-50%" }}
@@ -311,7 +398,7 @@ export default function HomePage({
               </div>
             </motion.div>
           </div>
-          <div className="relative">
+          <div className="relative z-20">
             <WorkApproachSection isDark={isDark} lang={lang} mode={identityMode} content={landing_content.work_approach} />
             <PixelTransition isDark={isDark} />
             <ProjectArchiveSection
@@ -325,23 +412,50 @@ export default function HomePage({
               contactLabel={t.contactBtn}
             />
           </div>
-        {/* Section 7 follows the project archive in both modes. */}
-        <SkillsOverview t={t} lang={lang} data={skills.data} content={landing_content.skills_overview} sectionRef={skills.overviewRef} />
-        <CertificationSection lang={lang} sectionRef={certRef} data={certificates}
-          content={landing_content.certifications_overview} modeQuery={modeQuery} />
-        {identityMode === "creator" && (
-          <>
-            <IdentityShowcase isDark={isDark} t={t} lang={lang} mode={identityMode} />
-            <section id="hobby-map" className="py-14 px-4 sm:px-6 max-w-7xl mx-auto">
-              <HobbyMap />
-            </section>
+        {/* Section 7 follows the project archive; next section slides over it like Hero -> Section 2. */}
+        <div data-skills-cover-stage className="relative">
+          <div
+            ref={skillsPinRef}
+            className="sticky top-0 z-0 motion-reduce:static"
+            onFocus={(event) => {
+              const target = event.target;
+              const stage = event.currentTarget.closest<HTMLElement>("[data-skills-cover-stage]");
+              if (!(target instanceof HTMLElement) || !target.matches(":focus-visible") || !stage) return;
+              const stageTop = stage.getBoundingClientRect().top;
+              if (stageTop < -1) window.scrollBy({ top: stageTop, behavior: "instant" });
+            }}
+          >
+            <SkillsOverview t={t} lang={lang} data={skills.data} content={landing_content.skills_overview} sectionRef={skills.overviewRef} />
+          </div>
+          <div className="relative z-10 bg-card text-foreground shadow-[0_-18px_48px_-16px_rgba(2,6,23,0.14)] dark:bg-background dark:shadow-[0_-24px_60px_-16px_rgba(0,0,0,0.65)]">
+            <CertificationContactTransition
+              isDark={isDark}
+              modeKey={identityMode}
+              beforeSection={
+                <CertificationSection lang={lang} sectionRef={certRef} data={certificates}
+                  content={landing_content.certifications_overview} modeQuery={modeQuery} />
+              }
+              contactSection={
+                <ContactPostcard lang={lang} settings={settings}
+                  formOpen={contactFormOpen} onFormOpenChange={setContactFormOpen} />
+              }
+            />
+          </div>
+        </div>
+        </div>
           </>
         )}
-        <Contact isDark={isDark} t={t} lang={lang} />
-        </div>
       </main>
 
-      <Footer isDark={isDark} />
+      {!heroOnly && (
+        <Footer
+          isDark={isDark}
+          lang={lang}
+          identityMode={identityMode}
+          settings={settings}
+          onNavigateSection={navigateToDesk}
+        />
+      )}
 
       {/* Music Notifier at Bottom Right */}
       <AnimatePresence>

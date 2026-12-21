@@ -108,13 +108,13 @@ export const translations = {
     contactSub:
       "Interested in working together? Reach out via email or the form below.",
     contactDetailsTitle: "Contact Details",
-    formName: "Full Name",
+    formName: "First Name",
     formLastName: "Last Name",
     formEmail: "Email",
     formSubject: "Subject",
     formMsg: "How can I help you?",
-    formBtn: "Submit Inquiry",
-    formLoading: "Sending...",
+    formBtn: "Send Message",
+    formLoading: "Sending…",
     formSuccess: "Message sent!",
     hardSkills: [
       { name: "Bookkeeping", category: "accounting" },
@@ -710,12 +710,14 @@ export const translations = {
     contactSub:
       "Tertarik untuk bekerja sama? Hubungi saya melalui email atau formulir di bawah.",
     contactDetailsTitle: "Detail Kontak",
-    formName: "Nama Lengkap",
+    formName: "Nama Depan",
     formLastName: "Nama Belakang",
     formEmail: "Email",
     formSubject: "Subjek",
     formMsg: "Bagaimana saya bisa membantu Anda?",
     formBtn: "Kirim Pesan",
+    formLoading: "Mengirim…",
+    formSuccess: "Pesan terkirim!",
     hardSkills: [
       { name: "Pembukuan", category: "accounting" },
       { name: "Analisis Laporan Keuangan", category: "finance" },

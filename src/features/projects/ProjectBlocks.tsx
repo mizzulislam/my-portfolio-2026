@@ -102,11 +102,11 @@ export function resolveBlockStyleCss(style?: BlockStyle, inDialog = false): CSSP
   if (typeof style.borderRadius === "number" && style.borderRadius > 0) {
     css.borderRadius = `${style.borderRadius}px`;
   }
-  if (style.fontFamily && style.fontFamily !== "inherit") {
+  if (!inDialog && style.fontFamily && style.fontFamily !== "inherit") {
     css.fontFamily = FONT_FAMILY_MAP[style.fontFamily];
   }
-  if (style.fontSize && style.fontSize !== "inherit") {
-    css.fontSize = inDialog ? DIALOG_FONT_SIZE_MAP[style.fontSize] : FONT_SIZE_MAP[style.fontSize];
+  if (!inDialog && style.fontSize && style.fontSize !== "inherit") {
+    css.fontSize = FONT_SIZE_MAP[style.fontSize];
   }
   if (typeof style.lineHeight === "number" && style.lineHeight > 0) {
     css.lineHeight = String(style.lineHeight);
@@ -214,7 +214,7 @@ export const BlockRenderer = memo(function BlockRendererImpl({
       }
       case "grid":
         return (
-          <div className={cn("grid gap-5 @lg:grid-cols-2", data.columns === 3 && "@2xl:grid-cols-3")}>
+          <div className={cn("grid gap-5", !inDialog && "@lg:grid-cols-2", !inDialog && data.columns === 3 && "@2xl:grid-cols-3")}>
             {data.items.map((item: Item, i: number) => (
               <div key={i} className="min-w-0 space-y-2 border-t pt-4">
                 <h3 className="font-display text-xl font-bold tracking-tight">{item.title}</h3>
@@ -240,8 +240,8 @@ export const BlockRenderer = memo(function BlockRendererImpl({
         );
       case "split-banner":
         return (
-          <div className={cn("grid items-center gap-4", data.mediaUrl && (inDialog ? "@sm:grid-cols-2" : "@lg:grid-cols-2"))}>
-            {data.mediaUrl && <div className={data.layout === "right" ? (inDialog ? "@sm:order-last" : "@lg:order-last") : ""}>
+          <div className={cn("grid items-center gap-4", !inDialog && data.mediaUrl && "@lg:grid-cols-2")}>
+            {data.mediaUrl && <div className={!inDialog && data.layout === "right" ? "@lg:order-last" : ""}>
               <Media measuring={measuring} lang={lang} src={data.mediaUrl} type={data.mediaType} label={data.title} inDialog={inDialog} aspectRatio={data.aspectRatio} objectFit={data.objectFit} />
             </div>}
             <div className="min-w-0 space-y-2">

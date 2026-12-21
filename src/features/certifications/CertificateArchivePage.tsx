@@ -1,9 +1,10 @@
-import { CertificateButton, GlowStroke } from "./CertificateControls";
+import { CertificateButton } from "./CertificateControls";
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, GalleryHorizontal, Layers } from "lucide-react";
 import { useReducedMotionPreference } from "../../hooks/useReducedMotionPreference";
 import { SmartEdgePanel } from "../../components/layout/SmartEdgePanel";
+import { SubpageFooter } from "../../components/layout/SubpageFooter";
 import { useSiteSettings } from "../../hooks/useSiteSettings";
 import { useCertificateCollection } from "../../hooks/usePortfolioCertifications";
 import type { PortfolioMode } from "../../types/portfolioMode";
@@ -100,10 +101,10 @@ export default function CertificateArchivePage({ mode, ...controls }: ArchivePro
   }, [category?.id, lang]);
 
   const missing = documentId && !reading && !data.loading;
-  return <div className="cert-archive min-h-dvh bg-card text-foreground dark:bg-background" lang={lang}>
+  return <div className="cert-archive flex min-h-dvh flex-col bg-card text-foreground dark:bg-background" lang={lang}>
     <a href="#certificate-archive-heading" className="sr-only focus:not-sr-only">{id ? "Ke arsip" : "Skip to archive"}</a>
     <SmartEdgePanel {...controls} contactHref={home + "#contact"} />
-    <header className="cert-top showcase-gutter flex min-h-20 items-center justify-between gap-4 border-b">
+    <header className="cert-top showcase-gutter flex min-h-16 items-center justify-between gap-4 border-b">
       <Link className="inline-flex min-h-11 items-center gap-2 text-sm font-medium" to={home + "#certifications"} state={{ focusCertificateLink: true }}>
         <ArrowLeft aria-hidden="true" size={19} /> {id ? "Kembali ke sertifikasi" : "Back to certifications"}
       </Link>
@@ -111,7 +112,7 @@ export default function CertificateArchivePage({ mode, ...controls }: ArchivePro
         {position + 1} {id ? "dari" : "of"} {items.length}
       </span>}
     </header>
-    <main className="cert-main showcase-gutter pt-9 pb-16 sm:pt-14">
+    <main className="cert-main showcase-gutter flex-1 pt-5 pb-14 sm:pt-6">
       <div className="flex flex-wrap items-end justify-between gap-6">
         <h1 className={title ? "cert-title" : "sr-only"} id="certificate-archive-heading" tabIndex={-1} ref={heading}>
           {title || (id ? "Arsip sertifikat" : "Certificate archive")}
@@ -125,7 +126,7 @@ export default function CertificateArchivePage({ mode, ...controls }: ArchivePro
           </CertificateButton>
         </div>}
       </div>
-      <div className="cert-notice mt-7 text-sm text-muted-foreground"><CertificateStatus data={data} lang={lang} /></div>
+      <div className="cert-notice mt-4 text-sm text-muted-foreground sm:mt-5"><CertificateStatus data={data} lang={lang} /></div>
       {missing && <div role="alert" className="my-6">
         <p>{id ? "Sertifikat ini tidak ditemukan." : "Certificate not found."}</p>
         <CertificateButton className="cert-action mt-3" onClick={closeDetail}>{id ? "Kembali ke arsip" : "Back to archive"}</CertificateButton>
@@ -137,7 +138,7 @@ export default function CertificateArchivePage({ mode, ...controls }: ArchivePro
       </div>}
       <span className="sr-only" role="status">{items.length} {id ? "sertifikat" : "certificates"}</span>
       {category?.description && <details key={"description-" + category.id} className="cert-description">
-        <summary className="glow-border-control -mx-3 rounded-full px-3">{id ? "Tentang kategori" : "About this category"}<GlowStroke /></summary>
+        <summary>{id ? "Tentang kategori" : "About this category"}</summary>
         <p>{category.description}</p>
       </details>}
       {active ? <CertificateGallery key={"gallery-" + (category?.id ?? "all")} items={items} position={position}
@@ -163,5 +164,6 @@ export default function CertificateArchivePage({ mode, ...controls }: ArchivePro
           opener.current = null;
         }} />}
     </main>
+    <SubpageFooter isDark={controls.isDark} lang={lang} identityMode={mode} />
   </div>;
 }

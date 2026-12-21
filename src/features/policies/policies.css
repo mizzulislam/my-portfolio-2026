@@ -1,0 +1,161 @@
+.policy-page {
+  min-height: 70svh;
+  color: var(--foreground);
+  background: var(--background);
+  padding-bottom: clamp(2.5rem, 5.5vw, 4.5rem);
+}
+.policy-page a, .storage-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: .625rem;
+  min-height: 44px;
+  font-size: .9rem;
+  font-weight: 550;
+}
+.policy-page :is(a,button,input):focus-visible {outline: 2px solid var(--ring); outline-offset: 4px}
+.policy-page a:hover {color: var(--accent-foreground)}
+.policy-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-block: .875rem;
+  border-bottom: 1px solid var(--border);
+}
+.policy-grid {
+  display: grid;
+  grid-template-columns: minmax(12rem,1fr) minmax(0, 3.1fr);
+  gap: clamp(3rem, 8vw, 9rem);
+  padding-top: clamp(.875rem, 1.75vw, 1.5rem);
+  align-items: start;
+}
+.policy-grid nav {
+  display: grid;
+  position: sticky;
+  top: 2rem;
+}
+.policy-grid nav a {
+  padding-block: 1rem;
+  color: var(--muted-foreground);
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+}
+.policy-grid nav a:is([aria-current],:hover) {color: var(--accent-foreground)}
+.policy-grid nav a[aria-current] {border-color: currentColor}
+.policy-grid nav svg {opacity: 0}
+.policy-grid nav a:is([aria-current],:hover) svg {opacity: 1}
+.policy-page h1 {
+  outline: none;
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem,5.05vw,4.6rem);
+  font-weight: 650;
+  letter-spacing: -.062em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+.policy-page h2, .storage-row strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: clamp(1.125rem,1.42vw,1.35rem);
+  color: var(--foreground);
+  line-height: 1.4;
+  font-weight: 650;
+  letter-spacing: -.032em;
+  margin-bottom: .625rem;
+}
+.policy-page article {max-width: 49rem}
+.policy-page article p, .storage-row span span {
+  line-height: 1.75;
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+}
+.policy-page article .policy-intro {
+  margin: 1.125rem 0 clamp(1.75rem,3.5vw,2.75rem);
+  font-size: clamp(1.0625rem,1.6vw,1.3rem);
+  line-height: 1.6;
+  letter-spacing: -.02em;
+}
+.policy-page section, .policy-contact, .storage-row {
+  padding-block: clamp(1.4rem, 2.6vw, 2rem);
+  border-top: 1px solid var(--border);
+}
+.policy-contact a {color: var(--accent-foreground); overflow-wrap: anywhere}
+.storage-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.25rem;
+  align-items: center;
+}
+.storage-row strong, .storage-row h2 {margin-bottom: .25rem}
+.storage-row span span, .storage-row p {font-size: .9375rem}
+.storage-required {flex: none; font-size: .8125rem; font-weight: 600; color: var(--accent-foreground)}
+label.storage-row {cursor: pointer}
+.storage-row input {
+  appearance: none;
+  cursor: pointer;
+  flex: none;
+  width: 3rem;
+  height: 1.75rem;
+  padding: .25rem;
+  border-radius: 2rem;
+  background: var(--muted-foreground);
+}
+.storage-row input:checked {background: #2563eb}
+.storage-row input::before {
+  content: "";
+  background: white;
+  border-radius: 50%;
+  width: 1.25rem;
+  display: block;
+  aspect-ratio: 1;
+}
+.storage-row input:checked::before {transform: translateX(1.25rem)}
+.storage-note {padding-top: 1.25rem; border-top: 1px solid var(--border); font-size: .875rem}
+.storage-actions {
+  display: flex;
+  justify-content: end;
+  flex-wrap: wrap;
+  gap: .75rem;
+  padding-block: 1.5rem .75rem;
+}
+.storage-actions button {
+  border-radius: 999px;
+  cursor: pointer;
+  border: 1px solid var(--muted-foreground);
+  padding: .75rem 1.25rem;
+  justify-content: center;
+}
+.storage-actions button[type=submit] {
+  color: var(--background);
+  background: var(--foreground);
+  border-color: var(--foreground);
+}
+.storage-actions button:hover {border-color: var(--accent-foreground); box-shadow: 0 0 1.25rem #4098ff38}
+.storage-settings [role=status] {min-height: 2.5rem; font-size: .875rem; text-align: right}
+.storage-settings p[data-result=saved] {color: var(--status-success-fg)}
+.storage-settings p[data-result=error] {color: var(--status-danger-fg)}
+@media (prefers-reduced-motion:no-preference) {
+  .storage-row input::before, .storage-actions button, .policy-page a {transition: transform .2s, color .2s, box-shadow .2s}
+}
+@media (width < 52rem) {
+  .policy-grid {display: block; padding-top: 0}
+  .policy-grid nav {
+    display: flex;
+    position: static;
+    justify-content: space-between;
+    margin-bottom: 1rem;
+    gap: 1rem;
+  }
+  .policy-grid nav a {text-align: center; font-size: .8125rem; line-height: 1.38; padding-block: .75rem}
+  .policy-grid nav svg {display: none}
+}
+@media (width < 32rem) {
+  .policy-grid nav {gap: .625rem}
+  .policy-grid nav a {font-size: .75rem; justify-content: center}
+  .policy-page article {font-size: .9375rem}
+  .storage-row {align-items: start; gap: .75rem}
+  .storage-actions button {width: 100%}
+  .storage-settings [role=status] {text-align: center}
+}
+@media (forced-colors:active) {
+  .storage-row input {appearance: auto}
+}

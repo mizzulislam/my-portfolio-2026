@@ -573,3 +573,231 @@ body.archive-reader-open [data-overlay-scrollbar="root"] {
     margin-left: 0;
   }
 }
+
+/* Mode Seni Hero COMING SOON looping chromatic glitch */
+.hero-glitch {
+  position: relative;
+  isolation: isolate;
+}
+
+.hero-glitch-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.hero-glitch-purple,
+.hero-glitch-pink,
+.hero-glitch-blue {
+  opacity: 0;
+  will-change: transform, opacity, clip-path;
+}
+
+.hero-glitch-purple[data-theme="dark"] {
+  filter: drop-shadow(-4px 0 0 rgba(168, 85, 247, 0.94));
+}
+
+.hero-glitch-purple[data-theme="light"] {
+  filter: drop-shadow(-4px 0 0 rgba(147, 51, 234, 0.92));
+}
+
+.hero-glitch-pink[data-theme="dark"] {
+  filter: drop-shadow(4px 0 0 rgba(236, 72, 153, 0.94));
+}
+
+.hero-glitch-pink[data-theme="light"] {
+  filter: drop-shadow(4px 0 0 rgba(219, 39, 119, 0.92));
+}
+
+.hero-glitch-blue[data-theme="dark"] {
+  filter: drop-shadow(-2px 2px 0 color-mix(in srgb, var(--primary) 94%, transparent));
+}
+
+.hero-glitch-blue[data-theme="light"] {
+  filter: drop-shadow(-2px 2px 0 color-mix(in srgb, var(--primary) 92%, transparent));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-glitch[data-glitch="true"] .hero-glitch-base {
+    animation: hero-glitch-base 3.6s steps(1, end) infinite;
+  }
+
+  .hero-glitch[data-glitch="true"] .hero-glitch-purple {
+    animation: hero-glitch-purple 3.6s steps(1, end) infinite;
+  }
+
+  .hero-glitch[data-glitch="true"] .hero-glitch-pink {
+    animation: hero-glitch-pink 3.6s steps(1, end) infinite;
+  }
+
+  .hero-glitch[data-glitch="true"] .hero-glitch-blue {
+    animation: hero-glitch-blue 3.6s steps(1, end) infinite;
+  }
+}
+
+@keyframes hero-glitch-base {
+  0%, 16%, 24%, 64%, 76%, 100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  17% {
+    transform: translate3d(-4px, 0, 0) skewX(-5deg);
+    opacity: 0.94;
+  }
+  19% {
+    transform: translate3d(5px, -1px, 0) skewX(3deg);
+    opacity: 0.88;
+  }
+  21% {
+    transform: translate3d(-2px, 1px, 0);
+    opacity: 1;
+  }
+  65% {
+    transform: translate3d(6px, 0, 0) skewX(6deg);
+    opacity: 0.9;
+  }
+  68% {
+    transform: translate3d(-5px, -1px, 0) skewX(-4deg);
+    opacity: 0.84;
+  }
+  71% {
+    transform: translate3d(3px, 1px, 0);
+    opacity: 0.96;
+  }
+  73% {
+    transform: translate3d(-2px, 0, 0) skewX(2deg);
+    opacity: 1;
+  }
+}
+
+@keyframes hero-glitch-purple {
+  0%, 16%, 25%, 64%, 77%, 100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+    clip-path: inset(0 0 100% 0);
+  }
+  17% {
+    opacity: 0.92;
+    transform: translate3d(-12px, -2px, 0);
+    clip-path: inset(10% 0 58% 0);
+  }
+  19% {
+    opacity: 0.95;
+    transform: translate3d(8px, 1px, 0);
+    clip-path: inset(52% 0 16% 0);
+  }
+  21% {
+    opacity: 0.85;
+    transform: translate3d(-9px, 0, 0);
+    clip-path: inset(28% 0 42% 0);
+  }
+  65% {
+    opacity: 0.95;
+    transform: translate3d(-14px, -2px, 0) skewX(-4deg);
+    clip-path: inset(6% 0 64% 0);
+  }
+  68% {
+    opacity: 0.9;
+    transform: translate3d(10px, 2px, 0);
+    clip-path: inset(40% 0 28% 0);
+  }
+  71% {
+    opacity: 0.95;
+    transform: translate3d(-10px, -1px, 0);
+    clip-path: inset(68% 0 8% 0);
+  }
+  74% {
+    opacity: 0.78;
+    transform: translate3d(6px, 0, 0);
+    clip-path: inset(20% 0 48% 0);
+  }
+}
+
+@keyframes hero-glitch-pink {
+  0%, 16%, 25%, 64%, 77%, 100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+    clip-path: inset(100% 0 0 0);
+  }
+  17% {
+    opacity: 0.9;
+    transform: translate3d(12px, 2px, 0);
+    clip-path: inset(48% 0 18% 0);
+  }
+  19% {
+    opacity: 0.95;
+    transform: translate3d(-10px, -2px, 0);
+    clip-path: inset(14% 0 56% 0);
+  }
+  22% {
+    opacity: 0.82;
+    transform: translate3d(7px, 1px, 0);
+    clip-path: inset(64% 0 12% 0);
+  }
+  65% {
+    opacity: 0.92;
+    transform: translate3d(14px, 2px, 0) skewX(4deg);
+    clip-path: inset(56% 0 14% 0);
+  }
+  68% {
+    opacity: 0.95;
+    transform: translate3d(-12px, -1px, 0);
+    clip-path: inset(16% 0 52% 0);
+  }
+  71% {
+    opacity: 0.88;
+    transform: translate3d(11px, 2px, 0);
+    clip-path: inset(34% 0 36% 0);
+  }
+  74% {
+    opacity: 0.75;
+    transform: translate3d(-6px, -1px, 0);
+    clip-path: inset(62% 0 10% 0);
+  }
+}
+
+@keyframes hero-glitch-blue {
+  0%, 16%, 25%, 64%, 77%, 100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+    clip-path: inset(0 0 100% 0);
+  }
+  18% {
+    opacity: 0.92;
+    transform: translate3d(9px, -2px, 0);
+    clip-path: inset(22% 0 46% 0);
+  }
+  20% {
+    opacity: 0.88;
+    transform: translate3d(-8px, 2px, 0);
+    clip-path: inset(60% 0 10% 0);
+  }
+  23% {
+    opacity: 0.84;
+    transform: translate3d(6px, 0, 0);
+    clip-path: inset(38% 0 32% 0);
+  }
+  66% {
+    opacity: 0.94;
+    transform: translate3d(-11px, 1px, 0) skewX(3deg);
+    clip-path: inset(30% 0 38% 0);
+  }
+  69% {
+    opacity: 0.9;
+    transform: translate3d(11px, -2px, 0);
+    clip-path: inset(8% 0 60% 0);
+  }
+  72% {
+    opacity: 0.92;
+    transform: translate3d(-7px, 2px, 0);
+    clip-path: inset(50% 0 22% 0);
+  }
+  74% {
+    opacity: 0.8;
+    transform: translate3d(5px, -1px, 0);
+    clip-path: inset(12% 0 58% 0);
+  }
+}

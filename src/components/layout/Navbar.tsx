@@ -17,7 +17,8 @@ export function Navbar({
   t,
   navEnKeys,
   onNavigateSection,
-}: NavbarProps) {
+  heroOnly = false,
+}: NavbarProps & { heroOnly?: boolean }) {
   const [headerOffsetY, setHeaderOffsetY] = useState(0);
   const [smoothSlide, setSmoothSlide] = useState(false);
   const [isAtHeroTop, setIsAtHeroTop] = useState(true);
@@ -149,35 +150,39 @@ export function Navbar({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-3 items-center h-full">
           {/* Left: Mobile Hamburger + Desktop Left Links (Tentang, Pendidikan, Pengalaman) */}
           <div className="flex items-center justify-start">
-            <motion.button
-              whileTap={{ scale: 0.85, rotate: 90 }}
-              onClick={() => setIsMenuOpen(true)}
-              aria-label="Open menu"
-              className={`lg:hidden p-2 rounded-xl border transition-all ${
-                isDark
-                  ? "bg-white/5 border-white/10 text-white"
-                  : "bg-slate-50 border-slate-200 text-slate-900"
-              }`}
-            >
-              <Menu size={20} />
-            </motion.button>
-
-            <div className="hidden lg:flex items-center gap-6 xl:gap-8">
-              {leftNav.map((item: string, idx: number) => (
-                <a
-                  key={leftKeys[idx] || idx}
-                  href={`#${leftKeys[idx]}`}
-                  onClick={(e) => handleSmoothNav(e, leftKeys[idx])}
-                  className={`transition-colors uppercase tracking-wider text-xs font-semibold whitespace-nowrap ${
+            {!heroOnly && (
+              <>
+                <motion.button
+                  whileTap={{ scale: 0.85, rotate: 90 }}
+                  onClick={() => setIsMenuOpen(true)}
+                  aria-label="Open menu"
+                  className={`lg:hidden p-2 rounded-xl border transition-all ${
                     isDark
-                      ? "text-slate-300 hover:text-blue-400"
-                      : "text-slate-700 hover:text-blue-600"
+                      ? "bg-white/5 border-white/10 text-white"
+                      : "bg-slate-50 border-slate-200 text-slate-900"
                   }`}
                 >
-                  {item}
-                </a>
-              ))}
-            </div>
+                  <Menu size={20} />
+                </motion.button>
+
+                <div className="hidden lg:flex items-center gap-6 xl:gap-8">
+                  {leftNav.map((item: string, idx: number) => (
+                    <a
+                      key={leftKeys[idx] || idx}
+                      href={`#${leftKeys[idx]}`}
+                      onClick={(e) => handleSmoothNav(e, leftKeys[idx])}
+                      className={`transition-colors uppercase tracking-wider text-xs font-semibold whitespace-nowrap ${
+                        isDark
+                          ? "text-slate-300 hover:text-blue-400"
+                          : "text-slate-700 hover:text-blue-600"
+                      }`}
+                    >
+                      {item}
+                    </a>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
 
           {/* Center: Brand Logo */}
@@ -202,22 +207,24 @@ export function Navbar({
 
           {/* Right: Desktop Right Links (Proyek, Keahlian, Sertifikasi) */}
           <div className="flex items-center justify-end">
-            <div className="hidden lg:flex items-center gap-6 xl:gap-8">
-              {rightNav.map((item: string, idx: number) => (
-                <a
-                  key={rightKeys[idx] || idx}
-                  href={`#${rightKeys[idx]}`}
-                  onClick={(e) => handleSmoothNav(e, rightKeys[idx])}
-                  className={`transition-colors uppercase tracking-wider text-xs font-semibold whitespace-nowrap ${
-                    isDark
-                      ? "text-slate-300 hover:text-blue-400"
-                      : "text-slate-700 hover:text-blue-600"
-                  }`}
-                >
-                  {item}
-                </a>
-              ))}
-            </div>
+            {!heroOnly && (
+              <div className="hidden lg:flex items-center gap-6 xl:gap-8">
+                {rightNav.map((item: string, idx: number) => (
+                  <a
+                    key={rightKeys[idx] || idx}
+                    href={`#${rightKeys[idx]}`}
+                    onClick={(e) => handleSmoothNav(e, rightKeys[idx])}
+                    className={`transition-colors uppercase tracking-wider text-xs font-semibold whitespace-nowrap ${
+                      isDark
+                        ? "text-slate-300 hover:text-blue-400"
+                        : "text-slate-700 hover:text-blue-600"
+                    }`}
+                  >
+                    {item}
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </nav>
@@ -232,6 +239,9 @@ export function Navbar({
         isMusicPlaying={isMusicPlaying}
         contactLabel={t.contactBtn}
         contactHref="#contact"
+        onContactClick={() => {
+          onNavigateSection("contact");
+        }}
       />
     </>
   );

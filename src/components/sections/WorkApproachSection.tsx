@@ -464,6 +464,11 @@ export function WorkApproachSection({ lang, mode, isDark, content }: WorkApproac
         aria-hidden="true"
         className="h-[clamp(56px,7.5dvh,80px)] motion-reduce:hidden"
       />
+      {/* Hold the completed composition on screen for deliberate scrolling before PixelTransition enters */}
+      <div
+        aria-hidden="true"
+        className="h-[clamp(960px,160dvh,1700px)] motion-reduce:hidden"
+      />
     </section>
   );
 }

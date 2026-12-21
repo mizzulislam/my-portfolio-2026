@@ -6,7 +6,9 @@
 import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { Routes, Route, Outlet } from "react-router-dom";
 import { MotionConfig } from 'motion/react';
-import { ProjectPage } from "./features/projects/ProjectPage";
+const ProjectPage = lazy(() =>
+  import("./features/projects/ProjectPage").then((m) => ({ default: m.ProjectPage })),
+);
 import { translations } from './constants';
 import { Toaster } from "./components/ui/sonner";
 import { OverlayScrollbar } from "./components/layout/OverlayScrollbar";
@@ -14,6 +16,7 @@ import type { PortfolioMode } from "./types/portfolioMode";
 
 import { usePortfolioCertifications } from "./hooks/usePortfolioCertifications";
 import { CertificateBoundary } from "./features/certifications/CertificateBoundary";
+import { policyPages } from "./features/policies/pages";
 
 function PublicPortfolio({ lang }: { lang: "id" | "en" }) {
   return <Outlet context={usePortfolioCertifications(translations[lang], lang)} />;
@@ -21,6 +24,7 @@ function PublicPortfolio({ lang }: { lang: "id" | "en" }) {
 
 const CertificateArchivePage = lazy(() => import("./features/certifications/CertificateArchivePage"));
 const HomePage = lazy(() => import("./app/HomePage"));
+const PolicyPage = lazy(() => import("./features/policies/PolicyPage"));
 const Login = lazy(() => import("./components/Login"));
 const Admin = lazy(() => import("./components/Admin"));
 const AboutDetailPage = lazy(() => import("./components/AboutDetailPage"));
@@ -65,6 +69,13 @@ export default function App() {
       />
       <Suspense fallback={<div className="grid min-h-screen place-items-center bg-background text-foreground" role="status">{lang === "id" ? "Memuat halaman…" : "Loading page…"}</div>}>
       <Routes>
+      {policyPages.map(({ path }) => (
+        <Route key={path} path={path} element={
+          <PolicyPage path={path} modeQuery={identityMode === "creator" ? "?mode=seni" : ""}
+            lang={lang} setLang={setLang} isDark={isDark} setIsDark={setIsDark}
+            isMusicPlaying={isMusicPlaying} toggleMusic={toggleMusic} contactLabel={t.contactBtn} />
+        } />
+      ))}
       <Route path="/login" element={<Login />} />
       <Route path="/admin" element={<Admin />} />
       <Route path="/admin/projects/edit-detail/:id" element={<Admin />} />
@@ -77,6 +88,10 @@ export default function App() {
             setIsDark={setIsDark}
             lang={lang}
             setLang={setLang}
+            toggleMusic={toggleMusic}
+            isMusicPlaying={isMusicPlaying}
+            contactLabel={t.contactBtn}
+            modeQuery={identityMode === "creator" ? "?mode=seni" : ""}
           />
         }
       />
@@ -94,6 +109,7 @@ export default function App() {
             aboutText={t.aboutText}
             stat1={t.stat1}
             stat2={t.stat2}
+            identityMode={identityMode}
           />
         }
       />

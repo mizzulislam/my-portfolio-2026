@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowUpRight, CheckCircle2, Github } from "lucide-react";
+import { ArrowUpRight, CheckCircle2 } from "lucide-react";
 import type { Project } from "@/src/types/project";
 import { ProjectBlocks, resolveBlockStyleCss } from "./ProjectBlocks";
 import { ProjectGallery, ProjectImage } from "./ProjectGallery";
@@ -35,7 +35,7 @@ export function ProjectArticle({ project, lang, content }: {
   return (
     <article lang={lang} className="@container/page bg-card text-foreground [overflow-wrap:anywhere] dark:bg-background">
       <div className={cn(projectGutter, "pb-16 sm:pb-24")}>
-        <div className={cn("grid items-center gap-8 py-10 sm:py-12 @5xl/page:gap-14", showCover && "@5xl/page:grid-cols-2")}>
+        <div className={cn("grid items-center gap-8 pt-5 pb-9 sm:pt-6 sm:pb-11 @5xl/page:gap-14", showCover && "@5xl/page:grid-cols-2")}>
           <div className="min-w-0">
             <p className="showcase-title-text max-w-full text-accent-foreground">
               <span aria-hidden="true" className="h-px w-8 shrink-0 bg-current" />
@@ -44,21 +44,13 @@ export function ProjectArticle({ project, lang, content }: {
             <h1 className={cn("mt-5 max-w-[24ch] font-display text-[clamp(1.875rem,4.2cqw,3.5rem)] leading-[1.12] font-extrabold tracking-[-0.045em] text-balance",
               !showCover && "max-w-[27ch]")}>{title}</h1>
             {description && <p className="mt-5 max-w-[65ch] text-base leading-relaxed text-pretty text-muted-foreground @5xl/page:text-lg">{description}</p>}
-            {(project.live_url || project.github_url) && (
+            {project.live_url && (
               <div className="mt-6 flex flex-wrap items-center gap-3">
-                {project.live_url && (
-                  <a className={`${projectAction} border-transparent bg-foreground px-5 text-background`} href={project.live_url} target="_blank" rel="noopener noreferrer">
-                    <span aria-hidden="true" className="glow-border-stroke" />
-                    {id ? "Buka demo" : "Live demo"}
-                    <ArrowUpRight aria-hidden="true" className="motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5" />
-                  </a>
-                )}
-                {project.github_url && (
-                  <a className={`${projectAction} border-input px-5`} href={project.github_url} target="_blank" rel="noopener noreferrer">
-                    <span aria-hidden="true" className="glow-border-stroke" />
-                    <Github aria-hidden="true" />GitHub
-                  </a>
-                )}
+                <a className={`${projectAction} border-transparent bg-foreground px-5 text-background`} href={project.live_url} target="_blank" rel="noopener noreferrer">
+                  <span aria-hidden="true" className="glow-border-stroke" />
+                  {id ? "Buka demo" : "Live demo"}
+                  <ArrowUpRight aria-hidden="true" className="motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5" />
+                </a>
               </div>
             )}
           </div>

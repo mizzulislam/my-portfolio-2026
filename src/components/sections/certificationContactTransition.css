@@ -1,0 +1,110 @@
+.cct-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+  overflow: clip;
+  opacity: 0;
+  visibility: hidden;
+  contain: layout style;
+}
+
+.cct-overlay[data-active="true"] {
+  visibility: visible;
+}
+
+.cct-overlay svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Soft ambient glow layer radiating outward over the curtain in the exit phase */
+.cct-radial-bloom {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 150vmax;
+  height: 150vmax;
+  transform: translate3d(-50%, -50%, 0) scale(0.08);
+  transform-origin: center;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.cct-overlay[data-theme="light"] .cct-radial-bloom {
+  mix-blend-mode: screen;
+  background: radial-gradient(
+    closest-side circle at 50% 50%,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(224, 242, 254, 0.88) 15%,
+    rgba(96, 165, 250, 0.5) 36%,
+    rgba(59, 130, 246, 0.18) 60%,
+    rgba(37, 99, 235, 0.04) 82%,
+    rgba(37, 99, 235, 0) 100%
+  );
+}
+
+.cct-overlay[data-theme="dark"] .cct-radial-bloom {
+  mix-blend-mode: normal;
+  background: radial-gradient(
+    closest-side circle at 50% 50%,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(219, 234, 254, 0.9) 14%,
+    rgba(96, 165, 250, 0.58) 36%,
+    rgba(37, 99, 235, 0.24) 62%,
+    rgba(37, 99, 235, 0.05) 84%,
+    rgba(37, 99, 235, 0) 100%
+  );
+}
+
+/* Crisp atmospheric flash right at the breakthrough moment */
+.cct-breakthrough-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+}
+
+.cct-overlay[data-theme="light"] .cct-breakthrough-veil {
+  background: radial-gradient(
+    closest-side ellipse at 50% 50%,
+    rgba(248, 250, 252, 0.96) 0%,
+    rgba(191, 219, 254, 0.7) 48%,
+    rgba(37, 99, 235, 0.12) 84%,
+    transparent 100%
+  );
+}
+
+.cct-overlay[data-theme="dark"] .cct-breakthrough-veil {
+  background: radial-gradient(
+    closest-side ellipse at 50% 50%,
+    rgba(224, 242, 254, 0.9) 0%,
+    rgba(96, 165, 250, 0.52) 48%,
+    rgba(37, 99, 235, 0.14) 84%,
+    transparent 100%
+  );
+}
+
+.cct-behind-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  will-change: opacity;
+}
+
+.cct-behind-scrim[data-active="true"] {
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cct-overlay,
+  .cct-behind-scrim {
+    display: none;
+  }
+}

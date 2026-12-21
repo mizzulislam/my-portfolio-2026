@@ -59,6 +59,7 @@ export function Hero({
   const [step, setStep] = useState<number>(() => {
     if (typeof window !== "undefined") {
       if (
+        mode === "creator" ||
         window.scrollY > 40 ||
         (window.location.hash && window.location.hash !== "#hero")
       ) {
@@ -67,6 +68,12 @@ export function Hero({
     }
     return 0;
   });
+
+  useEffect(() => {
+    if (mode === "creator" && step < maxStep) {
+      setStep(maxStep);
+    }
+  }, [mode, step, maxStep]);
   const [kickerIndex, setKickerIndex] = useState<0 | 1>(0);
   const scrollAccumRef = useRef<number>(0);
   const lastStepTimeRef = useRef<number>(0);
@@ -120,14 +127,14 @@ export function Hero({
     [step, shrinkStep, dividerStep, maxStep],
   );
 
-  // Alternate Row 1 text every 3.5s once greeting has shrunk
+  // Alternate Row 1 text every 3.5s once greeting has shrunk (FAT mode only)
   useEffect(() => {
-    if (!visible || step < shrinkStep) return;
+    if (!visible || step < shrinkStep || mode === "creator") return;
     const timer = window.setInterval(() => {
       setKickerIndex((prev) => (prev === 0 ? 1 : 0));
     }, 3500);
     return () => window.clearInterval(timer);
-  }, [step, shrinkStep, visible]);
+  }, [step, shrinkStep, visible, mode]);
 
   // Lock page scroll completely while Hero sequence hasn't reached maxStep
   // Prevents trackpad sub-pixel inertia (0 < deltaY <= 2) from leaking to Lenis/native scroll
@@ -229,7 +236,10 @@ export function Hero({
           src={backdropUrl}
           fetchPriority="high"
           alt=""
-          className="w-full h-full object-cover object-bottom opacity-75 dark:opacity-55"
+          className={cn(
+            "w-full h-full object-cover object-bottom opacity-75 dark:opacity-55 transition-[filter] duration-500",
+            mode === "creator" && "grayscale",
+          )}
         />
         <div className="absolute inset-0 bg-gradient-to-b from-background/55 via-background/25 to-background/80" />
       </div>
@@ -238,111 +248,184 @@ export function Hero({
       <div className="h-1" />
 
       {/* Center Stage with pre-allocated slots & equal vertical spacing */}
-      <div className="max-w-7xl mx-auto text-center relative z-10 flex flex-col items-center justify-center gap-4 sm:gap-8 w-full -mt-6 sm:-mt-10">
-        {/* Row 1: Greeting -> continuously shrinks directly into its final slot */}
-        <div className="h-8 sm:h-16 flex items-center justify-center w-full">
-          <motion.div
-            animate={{
-              y: isShrunk ? 0 : "var(--hero-greeting-offset)",
-              scale: isShrunk
-                ? "var(--hero-kicker-scale)"
-                : "var(--hero-greeting-scale)",
-            }}
-            transition={{ duration: 1.85, ease: [0.42, 0, 0.2, 1] }}
-            style={{ transformOrigin: "center center" }}
-            className="flex items-center justify-center w-full [--hero-greeting-offset:65px] [--hero-greeting-scale:1] [--hero-kicker-scale:0.7] sm:[--hero-greeting-offset:148px] sm:[--hero-greeting-scale:1] sm:[--hero-kicker-scale:0.42]"
-          >
-            {!isShrunk ? (
-              <p className="font-display font-light leading-none whitespace-nowrap text-[clamp(1.2rem,5.4vw,4.25rem)] sm:text-[clamp(1.6rem,4.4vw,4.25rem)] tracking-tight text-foreground">
-                {words.map((word, idx) => {
-                  const isVisible = idx < visibleWordCount;
-                  return (
-                    <motion.span
-                      key={`${lang}-word-${idx}`}
-                      initial={{
-                        opacity: idx === 0 ? 1 : 0,
-                        y: idx === 0 ? 0 : 12,
-                      }}
-                      animate={{
-                        opacity: isVisible ? 1 : 0,
-                        y: isVisible ? 0 : 12,
-                      }}
-                      transition={{ duration: 0.7, ease: "easeOut" }}
-                      className="inline-block font-light"
-                    >
-                      {word}
-                      {idx < words.length - 1 ? "\u00A0" : ""}
-                    </motion.span>
-                  );
-                })}
-              </p>
-            ) : (
-              <div className="relative flex h-full w-full items-center justify-center overflow-visible">
-                <AnimatePresence initial={false} mode="wait">
-                  {kickerIndex === 1 ? (
-                    <motion.p
-                      key="kicker-presents"
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.65, ease: "easeOut" }}
-                      className="absolute font-display font-light leading-none whitespace-nowrap text-[clamp(1.2rem,5.4vw,4.25rem)] sm:text-[clamp(1.6rem,4.4vw,4.25rem)] tracking-tight text-muted-foreground"
-                    >
-                      {presentsText}
-                    </motion.p>
-                  ) : (
-                    <motion.p
-                      key="kicker-greeting-static"
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.65, ease: "easeOut" }}
-                      className="absolute font-display font-light leading-none whitespace-nowrap text-[clamp(1.2rem,5.4vw,4.25rem)] sm:text-[clamp(1.6rem,4.4vw,4.25rem)] tracking-tight text-muted-foreground"
-                    >
-                      {introText}
-                    </motion.p>
-                  )}
-                </AnimatePresence>
-              </div>
-            )}
-          </motion.div>
-        </div>
+      <div className={cn(
+        "mx-auto text-center relative z-10 flex flex-col items-center justify-center w-full -mt-6 sm:-mt-10",
+        mode === "creator" ? "gap-5 sm:gap-7" : "max-w-7xl gap-4 sm:gap-8",
+      )}>
+        {/* Row 1: Greeting -> continuously shrinks directly into its final slot (omitted in Mode Seni) */}
+        {mode !== "creator" && (
+          <div className="h-8 sm:h-16 flex items-center justify-center w-full">
+            <motion.div
+              animate={{
+                y: isShrunk ? 0 : "var(--hero-greeting-offset)",
+                scale: isShrunk
+                  ? "var(--hero-kicker-scale)"
+                  : "var(--hero-greeting-scale)",
+              }}
+              transition={{ duration: 1.85, ease: [0.42, 0, 0.2, 1] }}
+              style={{ transformOrigin: "center center" }}
+              className="flex items-center justify-center w-full [--hero-greeting-offset:65px] [--hero-greeting-scale:1] [--hero-kicker-scale:0.7] sm:[--hero-greeting-offset:148px] sm:[--hero-greeting-scale:1] sm:[--hero-kicker-scale:0.42]"
+            >
+              {!isShrunk ? (
+                <p className="font-display font-light leading-none whitespace-nowrap text-[clamp(1.2rem,5.4vw,4.25rem)] sm:text-[clamp(1.6rem,4.4vw,4.25rem)] tracking-tight text-foreground">
+                  {words.map((word, idx) => {
+                    const isVisible = idx < visibleWordCount;
+                    return (
+                      <motion.span
+                        key={`${lang}-word-${idx}`}
+                        initial={{
+                          opacity: idx === 0 ? 1 : 0,
+                          y: idx === 0 ? 0 : 12,
+                        }}
+                        animate={{
+                          opacity: isVisible ? 1 : 0,
+                          y: isVisible ? 0 : 12,
+                        }}
+                        transition={{ duration: 0.7, ease: "easeOut" }}
+                        className="inline-block font-light"
+                      >
+                        {word}
+                        {idx < words.length - 1 ? "\u00A0" : ""}
+                      </motion.span>
+                    );
+                  })}
+                </p>
+              ) : (
+                <div className="relative flex h-full w-full items-center justify-center overflow-visible">
+                  <AnimatePresence initial={false} mode="wait">
+                    {kickerIndex === 1 ? (
+                      <motion.p
+                        key="kicker-presents"
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -8 }}
+                        transition={{ duration: 0.65, ease: "easeOut" }}
+                        className="absolute font-display font-light leading-none whitespace-nowrap text-[clamp(1.2rem,5.4vw,4.25rem)] sm:text-[clamp(1.6rem,4.4vw,4.25rem)] tracking-tight text-muted-foreground"
+                      >
+                        {presentsText}
+                      </motion.p>
+                    ) : (
+                      <motion.p
+                        key="kicker-greeting-static"
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -8 }}
+                        transition={{ duration: 0.65, ease: "easeOut" }}
+                        className="absolute font-display font-light leading-none whitespace-nowrap text-[clamp(1.2rem,5.4vw,4.25rem)] sm:text-[clamp(1.6rem,4.4vw,4.25rem)] tracking-tight text-muted-foreground"
+                      >
+                        {introText}
+                      </motion.p>
+                    )}
+                  </AnimatePresence>
+                </div>
+              )}
+            </motion.div>
+          </div>
+        )}
 
-        {/* Row 2: Giant "PORTOFOLIO" (scroll-triggered letter-by-letter blur + fade-in) */}
-        <div className="h-16 sm:h-32 md:h-40 flex items-center justify-center w-full">
-          <h1
-            aria-label={portfolioWord}
-            className={cn(
-              "font-display whitespace-nowrap text-[clamp(2.65rem,12vw,9.25rem)] sm:text-8xl md:text-[7.5rem] lg:text-[9.25rem] font-extrabold tracking-tight leading-none text-foreground uppercase",
-              !showPortfolio && "opacity-0",
-            )}
-          >
-            {portfolioLetters.map((letter, idx) => {
-              const isVisible = idx < visibleLetterCount;
-              return (
-                <span
-                  key={`${lang}-letter-${idx}`}
-                  className="inline-block [transform:translateZ(0)] [backface-visibility:hidden]"
-                >
-                  <motion.span
-                    initial={{ opacity: 0, y: 16 }}
-                    animate={{ opacity: isVisible ? 1 : 0, y: isVisible ? 0 : 16 }}
-                    transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
-                    className="inline-block will-change-transform"
+        {/* Row 2: Giant "PORTOFOLIO" in Mode FAT, or oversized glitch COMING SOON artwork in Mode Seni */}
+        <div className={cn(
+          "flex items-center justify-center w-full",
+          mode === "creator" ? "py-1 sm:py-2" : "h-16 sm:h-32 md:h-40",
+        )}>
+          {mode === "creator" ? (
+            <>
+              <h1 className="sr-only">COMING SOON</h1>
+              <motion.div
+                key={isDark ? "coming-soon-white" : "coming-soon-black"}
+                data-glitch={visible ? "true" : "false"}
+                initial={{ opacity: 0, y: 14, filter: "blur(10px)" }}
+                animate={{
+                  opacity: showPortfolio ? 1 : 0,
+                  y: showPortfolio ? 0 : 14,
+                  filter: showPortfolio ? "blur(0px)" : "blur(10px)",
+                }}
+                transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+                className="hero-glitch w-[min(calc(100vw-2.5rem),calc(42svh*4.0089))] sm:w-[min(calc(100vw-3.25rem),calc(46svh*4.0089),88rem)] aspect-[1800/449] select-none"
+              >
+                <img
+                  src={
+                    isDark
+                      ? "/assets/creative-ledger/hero/coming-soon-white.png"
+                      : "/assets/creative-ledger/hero/coming-soon-black.png"
+                  }
+                  alt="COMING SOON"
+                  className="hero-glitch-img hero-glitch-base"
+                  draggable={false}
+                />
+                <img
+                  src={
+                    isDark
+                      ? "/assets/creative-ledger/hero/coming-soon-white.png"
+                      : "/assets/creative-ledger/hero/coming-soon-black.png"
+                  }
+                  alt=""
+                  aria-hidden="true"
+                  className="hero-glitch-img hero-glitch-purple"
+                  data-theme={isDark ? "dark" : "light"}
+                  draggable={false}
+                />
+                <img
+                  src={
+                    isDark
+                      ? "/assets/creative-ledger/hero/coming-soon-white.png"
+                      : "/assets/creative-ledger/hero/coming-soon-black.png"
+                  }
+                  alt=""
+                  aria-hidden="true"
+                  className="hero-glitch-img hero-glitch-pink"
+                  data-theme={isDark ? "dark" : "light"}
+                  draggable={false}
+                />
+                <img
+                  src={
+                    isDark
+                      ? "/assets/creative-ledger/hero/coming-soon-white.png"
+                      : "/assets/creative-ledger/hero/coming-soon-black.png"
+                  }
+                  alt=""
+                  aria-hidden="true"
+                  className="hero-glitch-img hero-glitch-blue"
+                  data-theme={isDark ? "dark" : "light"}
+                  draggable={false}
+                />
+              </motion.div>
+            </>
+          ) : (
+            <h1
+              aria-label={portfolioWord}
+              className={cn(
+                "font-display whitespace-nowrap text-[clamp(2.65rem,12vw,9.25rem)] sm:text-8xl md:text-[7.5rem] lg:text-[9.25rem] font-extrabold tracking-tight leading-none text-foreground uppercase",
+                !showPortfolio && "opacity-0",
+              )}
+            >
+              {portfolioLetters.map((letter, idx) => {
+                const isVisible = idx < visibleLetterCount;
+                return (
+                  <span
+                    key={`${lang}-letter-${idx}`}
+                    className="inline-block [transform:translateZ(0)] [backface-visibility:hidden]"
                   >
                     <motion.span
-                      initial={{ filter: "blur(12px)" }}
-                      animate={{ filter: isVisible ? "blur(0px)" : "blur(12px)" }}
+                      initial={{ opacity: 0, y: 16 }}
+                      animate={{ opacity: isVisible ? 1 : 0, y: isVisible ? 0 : 16 }}
                       transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
-                      className="inline-block will-change-[filter]"
+                      className="inline-block will-change-transform"
                     >
-                      {letter}
+                      <motion.span
+                        initial={{ filter: "blur(12px)" }}
+                        animate={{ filter: isVisible ? "blur(0px)" : "blur(12px)" }}
+                        transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
+                        className="inline-block will-change-[filter]"
+                      >
+                        {letter}
+                      </motion.span>
                     </motion.span>
-                  </motion.span>
-                </span>
-              );
-            })}
-          </h1>
+                  </span>
+                );
+              })}
+            </h1>
+          )}
         </div>
 
         {/* Row 3: "|" divider -> "Mode FAT" (right-to-left) -> "Mode Seni" (left-to-right) */}
@@ -410,7 +493,7 @@ export function Hero({
         </div>
       </div>
 
-      {/* Bottom Slot: Scroll hint before final step, Floating Scroll Down Button at final step */}
+      {/* Bottom Slot: Scroll hint before final step, Floating Scroll Down Button at final step (FAT mode only) */}
       <div className="relative z-10 h-11 flex items-center justify-center">
         {!showScrollBtn ? (
           <motion.span
@@ -420,7 +503,7 @@ export function Hero({
           >
             {scrollHint}
           </motion.span>
-        ) : (
+        ) : mode !== "creator" ? (
           <motion.a
             href="#mode-showcase"
             onClick={(e) => {
@@ -452,7 +535,7 @@ export function Hero({
           >
             <ArrowDown className="size-4" />
           </motion.a>
-        )}
+        ) : null}
       </div>
     </section>
     </>

@@ -1,0 +1,70 @@
+.contact-section,
+.portfolio-footer {
+  --contact-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --contact-edge: calc(4 * var(--spacing) + 1px);
+  position: relative;
+}
+
+/* Match Section 7 & 8 chapter hairlines while leaving room for SmartEdgePanel. */
+.contact-section::before {
+  content: "";
+  position: absolute;
+  inset-inline: var(--contact-edge);
+  top: 0;
+  height: 1px;
+  background: var(--border);
+  pointer-events: none;
+}
+
+.contact-airmail-trim {
+  height: 5px;
+  width: 100%;
+  background: repeating-linear-gradient(
+    135deg,
+    #2563eb 0px,
+    #2563eb 14px,
+    transparent 14px,
+    transparent 22px,
+    #10b981 22px,
+    #10b981 36px,
+    transparent 36px,
+    transparent 44px
+  );
+  opacity: 0.85;
+}
+
+.contact-channel-row {
+  position: relative;
+}
+
+.contact-channel-row::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: var(--primary);
+  transform: scaleX(0);
+  transform-origin: left;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .contact-channel-row::after,
+  .contact-arrow-cue {
+    transition: transform 240ms var(--contact-ease);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .contact-channel-row:hover::after,
+  .contact-channel-row:focus-within::after {
+    transform: scaleX(1);
+  }
+
+  .contact-channel-link:hover .contact-arrow-cue,
+  .contact-channel-link:focus-visible .contact-arrow-cue {
+    transform: translate(3px, -3px);
+  }
+}
+
+

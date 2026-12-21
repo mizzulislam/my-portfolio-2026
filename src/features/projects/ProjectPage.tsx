@@ -1,6 +1,8 @@
 import { lazy, Suspense, useLayoutEffect } from "react";
-import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Moon, Sun } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
+import { SmartEdgePanel } from "@/src/components/layout/SmartEdgePanel";
+import { SubpageFooter } from "@/src/components/layout/SubpageFooter";
 
 const ProjectDetail = lazy(() => import("@/src/components/ProjectDetail"));
 
@@ -11,7 +13,7 @@ export const projectAction = "glow-border-control group inline-flex h-11 cursor-
 export function ProjectLoading({ lang }: { lang: ProjectLanguage }) {
   return (
     <div role="status" className={projectGutter}>
-      <div className="grid items-center gap-8 border-b py-10 sm:py-12 lg:grid-cols-2 lg:gap-14">
+      <div className="grid items-center gap-8 border-b pt-5 pb-9 sm:pt-6 sm:pb-11 lg:grid-cols-2 lg:gap-14">
         <div>
           <p className="showcase-title-text text-muted-foreground">
             <span className="size-2 rounded-full bg-primary motion-safe:animate-pulse" />
@@ -32,17 +34,30 @@ export function ProjectLoading({ lang }: { lang: ProjectLanguage }) {
   );
 }
 
-export function ProjectPage({ isDark, setIsDark, lang, setLang }: {
+export function ProjectPage({
+  isDark,
+  setIsDark,
+  lang,
+  setLang,
+  toggleMusic,
+  isMusicPlaying,
+  contactLabel,
+  modeQuery = "",
+}: {
   isDark: boolean;
   setIsDark: (dark: boolean) => void;
   lang: ProjectLanguage;
   setLang: (lang: ProjectLanguage) => void;
+  toggleMusic: () => void;
+  isMusicPlaying: boolean;
+  contactLabel: string;
+  modeQuery?: string;
 }) {
   const { id } = useParams();
-  const backTo = "/#my-projects";
+  const navigate = useNavigate();
+  const backTo = `/${modeQuery}#my-projects`;
   const idLang = lang === "id";
-  const themeTitle = idLang ? (isDark ? "Gunakan tema terang" : "Gunakan tema gelap")
-    : (isDark ? "Use light theme" : "Use dark theme");
+  const identityMode = modeQuery === "?mode=seni" ? "creator" : "analyst";
 
   useLayoutEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -50,11 +65,22 @@ export function ProjectPage({ isDark, setIsDark, lang, setLang }: {
   }, [id]);
 
   return (
-    <div lang={lang} className="min-h-screen bg-card text-foreground dark:bg-background">
-      <header className="sticky top-0 z-40 border-b bg-card/95 backdrop-blur-md dark:bg-background/95">
-        <nav className={`${projectGutter} flex min-h-16 items-center justify-between gap-2 sm:min-h-20`}>
+    <div lang={lang} className="flex min-h-screen flex-col bg-card text-foreground dark:bg-background">
+      <SmartEdgePanel
+        isDark={isDark}
+        setIsDark={setIsDark}
+        lang={lang}
+        setLang={setLang}
+        toggleMusic={toggleMusic}
+        isMusicPlaying={isMusicPlaying}
+        contactLabel={contactLabel}
+        contactHref={`/${modeQuery}#contact`}
+        onContactClick={() => navigate(`/${modeQuery}#contact`)}
+      />
+      <header className="relative z-40 border-b bg-card/95 backdrop-blur-md dark:bg-background/95">
+        <nav className={`${projectGutter} flex min-h-14 items-center justify-between gap-2 sm:min-h-16`}>
           <div className="flex items-center gap-3 sm:gap-6">
-            <Link to="/" aria-label={idLang ? "Beranda" : "Home"} className="hidden size-11 place-items-center focus-visible:outline-2 focus-visible:outline-ring min-[380px]:grid">
+            <Link to={`/${modeQuery}`} aria-label={idLang ? "Beranda" : "Home"} className="hidden size-11 place-items-center focus-visible:outline-2 focus-visible:outline-ring min-[380px]:grid">
               <img src={`/assets/creative-ledger/brand/${isDark ? "dark" : "light"}-mode-logo.svg`} className="w-10" alt="" />
             </Link>
             <span aria-hidden="true" className="hidden h-6 w-px bg-border min-[380px]:block" />
@@ -64,23 +90,14 @@ export function ProjectPage({ isDark, setIsDark, lang, setLang }: {
               {idLang ? "Proyek Saya" : "My Projects"}
             </Link>
           </div>
-          <div className="flex items-center gap-2">
-            <button type="button" className={`${projectAction} w-11 border-input`} aria-label={idLang ? "Switch to English" : "Ganti ke bahasa Indonesia"} onClick={() => setLang(idLang ? "en" : "id")}>
-              <span aria-hidden="true" className="glow-border-stroke" />
-              {lang.toUpperCase()}
-            </button>
-            <button type="button" className={`${projectAction} w-11 border-input`} title={themeTitle} aria-label={themeTitle} onClick={() => setIsDark(!isDark)}>
-              <span aria-hidden="true" className="glow-border-stroke" />
-              {isDark ? <Sun /> : <Moon />}
-            </button>
-          </div>
         </nav>
       </header>
-      <main id="project-main" tabIndex={-1} className="outline-none">
+      <main id="project-main" tabIndex={-1} className="flex-1 outline-none">
         <Suspense fallback={<ProjectLoading lang={lang} />}>
           <ProjectDetail key={id} id={id} lang={lang} />
         </Suspense>
       </main>
+      <SubpageFooter isDark={isDark} lang={lang} identityMode={identityMode} />
     </div>
   );
 }
