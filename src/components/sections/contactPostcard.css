@@ -17,6 +17,8 @@
   padding-block: clamp(34px, 6svh, 72px);
 }
 
+.postcard-scene[data-art="false"] { grid-template-columns: minmax(0, 1fr); }
+.postcard-scene[data-art="false"] .postcard-intro { width: min(100%, 48rem); margin-inline: auto; }
 .postcard-intro {
   position: relative;
   z-index: 1;
@@ -24,6 +26,7 @@
   animation: postcard-enter var(--headline-time) var(--entrance-ease) both;
 }
 
+.postcard-intro h3, .postcard-summary { white-space: pre-line; overflow-wrap: anywhere; }
 .postcard-intro h3 {
   font: 500 clamp(3.75rem, min(7.15vw, 13.8svh), 5.8rem)/1.035 var(--font-display);
   letter-spacing: -.049em;
@@ -75,7 +78,9 @@
   justify-content: space-between;
   padding-inline: 16px;
   text-align: left;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-block: 5px;
 }
 
 @container (max-width: 465px) {
@@ -232,6 +237,7 @@
   letter-spacing: -.03em;
 }
 
+.postcard-paper img.postcard-signature { width: 34%; height: 30%; }
 .postcard-signature {
   position: absolute;
   left: 3.4cqw;
@@ -392,6 +398,8 @@
 .postcard-topics button[aria-pressed="true"] { background: var(--accent); }
 
 .postcard-compose-footer {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   padding-block: 16px;
   justify-content: flex-end;
   border-top: 1px solid var(--border);

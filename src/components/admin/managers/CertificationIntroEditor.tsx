@@ -15,7 +15,7 @@ export function CertificationIntroEditor({ certificates, categories, disabled }:
   const [saving, setSaving] = useState(false);
   const collection = useMemo(() => localizeCollection({ certificates, categories }, [], "id"), [certificates, categories]);
   useEffect(() => {
-    siteSettingsApi.get().then(setSettings).catch(() => toast.error("Gagal memuat teks sertifikasi."));
+    siteSettingsApi.getForEditing().then(setSettings).catch(() => toast.error("Gagal memuat teks sertifikasi."));
   }, []);
   if (!settings) return null;
   const content = settings.landing_content.certifications_overview;
@@ -60,6 +60,7 @@ export function CertificationIntroEditor({ certificates, categories, disabled }:
         {certificateSummary(content.summary.id, collection.items.length, collection.categories.length, "id")}
       </p>}
       {field("cta", "Teks tautan arsip")}
+      {field("empty", "Saat daftar sertifikat kosong")}
       <details className="min-w-0 rounded-xl border p-4">
         <summary className="cursor-pointer text-sm font-medium">Teks halaman arsip</summary>
         <div className="mt-4 grid gap-4">

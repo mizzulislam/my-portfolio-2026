@@ -1,4 +1,6 @@
 import { AdminDraftActions, translateDraftFields } from "../AdminDraftActions";
+import { WorkDeskImageField } from "./WorkDeskContentEditor";
+import { mediaUrl } from "@/src/types/portfolioContent";
 import { BilingualInput } from "../AdminBilingualInput";
 import { Button } from "@/src/components/ui/button";
 import { AdminListSearch, matchesListSearch } from "../AdminListControls";
@@ -32,7 +34,7 @@ function SkillsOverviewContentEditor() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    void siteSettingsApi.get().then((value) => {
+    void siteSettingsApi.getForEditing().then((value) => {
       setSettings(value);
       setForm(value.landing_content.skills_overview);
     }).catch(() => toast.error("Gagal memuat konten Section 7"));
@@ -47,17 +49,21 @@ function SkillsOverviewContentEditor() {
 
   const save = async () => {
     if (!settings) return;
+    if (Object.values(form.illustrations).some(url => url.trim() && !mediaUrl(url))) {
+      toast.error("Periksa alamat ilustrasi. Gunakan URL HTTP(S) atau jalur lokal yang diawali /.");
+      return;
+    }
     setSaving(true);
     try {
       const saved = await siteSettingsApi.update({
         ...settings,
         landing_content: { ...settings.landing_content, skills_overview: form },
-      }, "Konten Section 7 Keahlian diperbarui.");
+      }, "Konten Section 7 Keahlian diperbarui.", "skills_overview");
       setSettings(saved);
       setForm(saved.landing_content.skills_overview);
       toast.success("Konten Section 7 berhasil disimpan");
-    } catch {
-      toast.error("Gagal menyimpan konten Section 7");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gagal menyimpan konten Section 7");
     } finally {
       setSaving(false);
     }
@@ -66,22 +72,25 @@ function SkillsOverviewContentEditor() {
   return (
     <AdminCard
       title="Konten Section 7"
-      description="Edit judul, deskripsi, label, dan contoh penerapan yang tampil di accordion."
+      description="Kosongkan judul grup untuk menyembunyikan grup dalam bahasa tersebut. Grup tanpa item juga disembunyikan."
       compactHeader
       footer={<AdminBtn onClick={save} disabled={!settings || saving}><Save size={16} />{saving ? "Menyimpan…" : "Simpan Konten Section 7"}</AdminBtn>}
     >
-      <div className="grid gap-4">
-        <BilingualInput id="skills-overview-heading" label="Judul Section" value={form.heading} onChange={(value) => setForm((current) => ({ ...current, heading: value }))} required />
-        <BilingualInput id="skills-overview-description" label="Deskripsi Section" value={form.description} onChange={(value) => setForm((current) => ({ ...current, description: value }))} multiline rows={2} required />
+      <fieldset disabled={!settings || saving} className="grid min-w-0 gap-4">
+        <BilingualInput id="skills-overview-heading" label="Judul Section" value={form.heading} onChange={(value) => setForm((current) => ({ ...current, heading: value }))} />
+        <BilingualInput id="skills-overview-description" label="Deskripsi Section" value={form.description} onChange={(value) => setForm((current) => ({ ...current, description: value }))} multiline rows={2} />
+        <BilingualInput id="skills-empty" label="Saat daftar keahlian kosong" value={form.empty} onChange={empty => setForm(current => ({ ...current, empty }))} />
         {(Object.keys(form.groups) as Array<keyof SkillsOverviewContent["groups"]>).map((id) => (
           <div key={id} className="grid gap-4 rounded-xl border border-border bg-muted/20 p-4">
             <p className="text-xs font-bold uppercase tracking-widest text-primary">{id === "hard" ? "Keahlian Teknis" : id === "soft" ? "Keahlian Non-Teknis" : "Perangkat Kerja"}</p>
-            <BilingualInput id={`skills-${id}-title`} label="Judul Accordion" value={form.groups[id].title} onChange={(value) => updateGroup(id, "title", value)} required />
-            <BilingualInput id={`skills-${id}-label`} label="Label Konten" value={form.groups[id].label} onChange={(value) => updateGroup(id, "label", value)} required />
-            <BilingualInput id={`skills-${id}-example`} label="Teks Pendukung" value={form.groups[id].example} onChange={(value) => updateGroup(id, "example", value)} multiline rows={3} required />
+            <WorkDeskImageField id={`skills-${id}-image`} label="Ilustrasi grup" value={form.illustrations[id]}
+              onChange={url => setForm(current => ({ ...current, illustrations: { ...current.illustrations, [id]: url } }))} />
+            <BilingualInput id={`skills-${id}-title`} label="Judul Accordion" value={form.groups[id].title} onChange={(value) => updateGroup(id, "title", value)} />
+            <BilingualInput id={`skills-${id}-label`} label="Label Konten" value={form.groups[id].label} onChange={(value) => updateGroup(id, "label", value)} />
+            <BilingualInput id={`skills-${id}-example`} label="Teks Pendukung" value={form.groups[id].example} onChange={(value) => updateGroup(id, "example", value)} multiline rows={3} />
           </div>
         ))}
-      </div>
+      </fieldset>
     </AdminCard>
   );
 }

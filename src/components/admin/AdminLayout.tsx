@@ -3,6 +3,8 @@ import { User } from "@supabase/supabase-js";
 import { motion, AnimatePresence } from "motion/react";
 import {
   Folder,
+  Mail,
+  PanelBottom,
   MessageSquare,
   Award,
   Briefcase,
@@ -66,9 +68,11 @@ const MENU_GROUPS: { id: string; entries: MenuEntry[] }[] = [
         { key: "experience-org", label: "Organizational Experience", icon: Users },
       ] },
       { key: "work-approach", label: "Cara Saya Bekerja", icon: ListChecks },
-      { key: "skills", label: "Skill", icon: Zap },
       { key: "projects", label: "Proyek Saya", icon: Folder },
+      { key: "skills", label: "Skill", icon: Zap },
       { key: "certifications", label: "Certificate", icon: Award },
+      { key: "contact", label: "Kontak", icon: Mail },
+      { key: "footer", label: "Footer", icon: PanelBottom },
       { key: "about", label: "About Photos", icon: Image },
     ],
   },

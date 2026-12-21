@@ -8,12 +8,14 @@ import type { Paper } from "./ArchiveFolder";
 import { useSectionPreload } from "../../hooks/useSectionPreload";
 import { useSectionActivity } from "../../hooks/useSectionActivity";
 import { archiveArt } from "./archiveArt";
+import type { ProjectsOverview } from "../../types/portfolioContent";
 import type { Translation } from "../../types";
 import { usePortfolioProjects, type NormalizedProject } from "./usePortfolioProjects";
 import "./projectArchive.css";
 
 type Props = {
   t: Translation;
+  content: ProjectsOverview;
   isDark: boolean;
   setIsDark?: (dark: boolean) => void;
   lang: "id" | "en";
@@ -58,6 +60,7 @@ function TabShape() {
 
 export function ProjectArchiveSection({
   t,
+  content,
   isDark,
   setIsDark,
   lang,
@@ -76,10 +79,10 @@ export function ProjectArchiveSection({
   // the transition into Education, unless navigation targets this archive.
   const prepareReader = useSectionPreload(section, 1.25);
   const visible = useSectionActivity(section);
-  const { projects, loading } = usePortfolioProjects(t, lang, near || !!returningId);
+  const { projects, loading } = usePortfolioProjects(t, lang, near || !!returningId, content);
   const [reader, setReader] = useState<typeof import("./ArchiveFolder")>();
   const [loadFailed, setLoadFailed] = useState(false);
-  const intro = useProjectTitleIntro(section, !!returningId);
+  const intro = useProjectTitleIntro(section, !!returningId || !content.title[lang].trim());
   const [page, setPage] = useState(0);
   const [highlight, setHighlight] = useState<string>();
   const [mobile, setMobile] = useState(() =>
@@ -148,9 +151,9 @@ export function ProjectArchiveSection({
   const groupedRows = groupArchiveRows(rows, start, mobile);
   const activeRow = groupedRows.findIndex((group) => group.some((item) => item.project.id === highlight));
   const hasActiveRow = activeRow >= 0;
-  const heading = id ? "Arsip proyek" : "Project archive";
+  const heading = content.heading[lang].trim();
   const total = String(projects.length).padStart(2, "0");
-  const title = id ? "PROYEK SAYA" : "MY PROJECTS";
+  const title = content.title[lang].trim();
   const open = (index: number, paper: Paper, trigger: HTMLElement) => {
     setLoadFailed(false);
     origin.current = trigger;
@@ -161,14 +164,15 @@ export function ProjectArchiveSection({
   return (
     <section ref={section} id="my-projects" onClick={intro.onClick} tabIndex={-1} aria-labelledby="archive-heading"
       className="project-archive" style={near ? archiveArt : undefined} data-glow-theme={isDark ? "light" : "dark"}>
-      {near && (
+      {near && title && (
         <ProjectDockTitle sectionRef={section} sectionTitleText={title} isSectionLight={isDark}
           heroPhase={intro.ready ? "docked" : intro.phase} smoothDock={intro.smoothDock}
           showHeroOverlay={!intro.ready} showDockedTitle={intro.ready} />
       )}
       <div className="archive-index" data-ready={intro.ready} aria-busy={loading} onFocusCapture={intro.finish}>
         <div className="archive-heading showcase-gutter">
-          <h2 id="archive-heading">{heading}<sup>{loading ? "…" : total}</sup></h2>
+          <h2 id="archive-heading">{heading ? <>{heading}<sup>{loading ? "…" : total}</sup></> :
+            <span className="sr-only">{title || (id ? "Proyek" : "Projects")}</span>}</h2>
         </div>
         {projects.length > pageSize && (
           <div className="showcase-gutter mb-5 flex items-center gap-3 font-mono text-sm">
@@ -180,7 +184,7 @@ export function ProjectArchiveSection({
           </div>
         )}
         {loading || !rows.length ? (
-          <p role="status" className="py-24 text-center">{loading ? (id ? "Memuat arsip…" : "Loading files…") : (id ? "Belum ada proyek." : "No projects yet.")}</p>
+          <p role="status" className="py-24 text-center">{loading ? (id ? "Memuat arsip…" : "Loading files…") : content.empty[lang]}</p>
         ) : (
           <ol className="archive-stack" data-open={hasActiveRow} style={{ "--rows": groupedRows.length } as CSSProperties}
             onPointerLeave={(event) => {
@@ -241,9 +245,7 @@ export function ProjectArchiveSection({
                         <p className="archive-desc">
                           {displayed.project.desc ||
                             displayed.project.details[0] ||
-                            (id
-                              ? "Dokumentasi arsip proyek, hasil penerapan, serta lampiran antarmuka dalam berkas lengkap."
-                              : "Complete project dossier covering architecture notes, key outcomes, and visual evidence.")}
+content.description[lang]}
                         </p>
                         <div className="archive-tags">
                           {displayed.project.category
@@ -255,10 +257,10 @@ export function ProjectArchiveSection({
                             ))}
                         </div>
                       </div>
-                      <span className="archive-open-cue">
-                        {id ? "Buka berkas" : "Open dossier"}
+                      {content.open[lang].trim() && <span className="archive-open-cue">
+                        {content.open[lang]}
                         <ArrowUpRight className="archive-arrow" viewBox="6 6 12 12" strokeWidth={1.9} />
-                      </span>
+                      </span>}
                     </div>
                   </div>
                 </li>

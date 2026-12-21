@@ -1,3 +1,5 @@
+import LandingEditor from "./LandingEditor";
+import { mediaUrl } from "@/src/types/portfolioContent";
 import { BilingualInput } from "../AdminBilingualInput";
 import { AdminDraftActions, translateDraftFields } from "../AdminDraftActions";
 import { AdminDraftPreview, DraftContentCard } from "../AdminDraftPreview";
@@ -114,6 +116,7 @@ const INITIAL_PROJECT_FORM: Project = {
   live_url: "",
   tags: [],
   tags_id: [],
+  gallery_images: [],
   order: 0,
 };
 
@@ -227,6 +230,10 @@ export default function ProjectManager() {
 
   const handleSave = async () => {
     if (!form.title.trim()) return toast.error("Isi judul proyek di tab EN terlebih dahulu.");
+    const gallery = (form.gallery_images ?? []).map(url => url.trim()).filter(Boolean);
+    if ([form.image_url, form.github_url, form.live_url, ...gallery].some(url => url?.trim() && url.trim() !== "#" && !mediaUrl(url))) {
+      return toast.error("Periksa tautan proyek dan galeri. Gunakan URL HTTP(S) atau jalur lokal yang diawali /.");
+    }
     setIsSubmitting(true);
     try {
       const parsedTags = (form.tags ?? []).map((tag) => tag.trim()).filter(Boolean);
@@ -250,9 +257,10 @@ export default function ProjectManager() {
         desc_id,
         category: form.category ?? "",
         category_id,
-        image_url: form.image_url ?? "",
-        github_url: form.github_url?.trim() ?? "",
-        live_url: form.live_url?.trim() ?? "",
+        image_url: mediaUrl(form.image_url),
+        gallery_images: [...new Set(gallery.filter(url => mediaUrl(url)))],
+        github_url: mediaUrl(form.github_url),
+        live_url: mediaUrl(form.live_url),
         tags: parsedTags,
         tags_id,
         order: form.order,
@@ -299,6 +307,7 @@ export default function ProjectManager() {
       category: item.category ?? "",
       category_id: item.category_id ?? "",
       image_url: item.image_url ?? "",
+      gallery_images: item.gallery_images ?? [],
       github_url: item.github_url ?? "",
       live_url: item.live_url ?? "",
       tags: item.tags ?? [],
@@ -338,6 +347,10 @@ export default function ProjectManager() {
         actions={!showForm && <Button ref={addButton} onClick={openForm} disabled={isReordering || isLoading || hasError}><Plus /> Tambah proyek</Button>}
       />
 
+      <details hidden={showForm} className="min-w-0 rounded-2xl border bg-card">
+        <summary className="cursor-pointer p-4 font-semibold sm:px-6">Teks arsip, map dan halaman detail</summary>
+        <LandingEditor section="projects_overview" />
+      </details>
       {showForm ? (
         <AdminCard
           key="project-form"
@@ -350,7 +363,7 @@ export default function ProjectManager() {
               controls={
                 <ImageUpload
                   value={form.image_url}
-                  onChange={(url) => setForm({ ...form, image_url: url })}
+                  onChange={url => setForm(current => ({ ...current, image_url: url }))}
                   label="Unggah Sampul Proyek"
                   previewClassName="h-[3.875rem]"
                 />
@@ -428,6 +441,36 @@ export default function ProjectManager() {
               onChange={({ id, en }) => setForm({ ...form, category_id: id, category: en })}
             />
 
+            <div className="col-span-full">
+              <AdminFieldLabel htmlFor="project-cover">Alamat sampul</AdminFieldLabel>
+              <AdminInput id="project-cover" value={form.image_url} onChange={e => setForm({ ...form, image_url: e.target.value })} />
+            </div>
+            <div className="col-span-full grid min-w-0 gap-3 rounded-xl border p-4">
+              <h3 className="font-semibold">Galeri proyek</h3>
+              <p className="text-sm text-muted-foreground">Unggah gambar atau tambahkan alamat gambar dan video. Sampul dan media dari editor detail juga muncul di penampil galeri.</p>
+              {(form.gallery_images ?? []).map((url, index, images) =>
+                <div key={index} className="grid min-w-0 gap-2 border-t pt-3">
+                  <AdminFieldLabel htmlFor={"gallery-" + index}>Media {index + 1}</AdminFieldLabel>
+                  {mediaUrl(url) && (isProjectVideo(url)
+                    ? <video controls preload="metadata" className="h-28 w-full rounded-lg bg-muted" src={url} />
+                    : <img alt="" className="h-28 w-full rounded-lg bg-muted object-contain" src={getSafeImageUrl(url)} />)}
+                  <AdminInput id={"gallery-" + index} value={url} onChange={e =>
+                    setForm({ ...form, gallery_images: images.map((value, i) => i === index ? e.target.value : value) })} />
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <Button type="button" variant="outline" size="sm" disabled={!index}
+                      onClick={() => setForm({ ...form, gallery_images: arrayMove(images, index, index - 1) })}>Naik</Button>
+                    <Button type="button" variant="outline" size="sm" disabled={index === images.length - 1}
+                      onClick={() => setForm({ ...form, gallery_images: arrayMove(images, index, index + 1) })}>Turun</Button>
+                    <Button type="button" variant="outline" size="sm" aria-label={"Hapus media " + (index + 1)}
+                      onClick={() => setForm({ ...form, gallery_images: images.filter((_, i) => i !== index) })}><Trash2 /> Hapus</Button>
+                  </div>
+                </div>)}
+              <ImageUpload value="" label="Unggah gambar galeri" resetKey={form.gallery_images?.length ?? 0} previewClassName="h-20"
+                onChange={url => setForm(current => ({ ...current, gallery_images: [...(current.gallery_images ?? []), url] }))} />
+              <Button type="button" variant="outline" onClick={() => setForm({ ...form, gallery_images: [...(form.gallery_images ?? []), ""] })}>
+                <Plus /> Tambah alamat media
+              </Button>
+            </div>
             {/* Baris Tautan Proyek: Live Demo + GitHub */}
             <div className="col-span-full sm:col-span-1">
               <AdminFieldLabel htmlFor="project-live">Tautan demo</AdminFieldLabel>

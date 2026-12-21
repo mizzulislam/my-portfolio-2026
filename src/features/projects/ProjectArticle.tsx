@@ -1,8 +1,11 @@
+import { useSiteSettings } from "@/src/hooks/useSiteSettings";
+import { localize, mediaUrl } from "@/src/types/portfolioContent";
 import { useState } from "react";
 import { ArrowUpRight, CheckCircle2 } from "lucide-react";
 import type { Project } from "@/src/types/project";
 import { ProjectBlocks, resolveBlockStyleCss } from "./ProjectBlocks";
-import { ProjectGallery, ProjectImage } from "./ProjectGallery";
+import { ProjectGallery, ProjectGalleryContext, ProjectImage } from "./ProjectGallery";
+import { collectProjectMedia } from "./projectGalleryData";
 import { isProjectVideo, type ProjectContent } from "./projectContent";
 import { projectAction, projectGutter, type ProjectLanguage } from "./ProjectPage";
 import { useDocumentSeo, buildBreadcrumbSchema, SITE_NAME, SITE_ORIGIN } from "@/src/lib/seo";
@@ -15,6 +18,12 @@ export function ProjectArticle({ project, lang, content }: {
 }) {
   const [failedCover, setFailedCover] = useState("");
   const id = lang === "id";
+  const copy = localize(useSiteSettings().landing_content.projects_overview, lang);
+  const liveUrl = mediaUrl(project.live_url);
+  const actions = [
+    { href: liveUrl, label: copy.demo },
+    { href: mediaUrl(project.github_url), label: copy.repository },
+  ].filter(action => action.href && action.label);
   const title = (id && project.title_id) || project.title;
   const description = (id && project.desc_id) || project.description;
   const category = (id && project.category_id) || project.category;
@@ -51,7 +60,7 @@ export function ProjectArticle({ project, lang, content }: {
       ],
     },
   });
-  const gallery = project.gallery_images?.filter(Boolean) || [];
+  const gallery = project.gallery_images?.map(mediaUrl).filter(Boolean) || [];
   const { specsLayout, blocks, frame } = content;
   const frameCss = resolveBlockStyleCss(frame?.style);
   const visible = blocks.filter(({ isHidden, container, type, data }) => {
@@ -64,24 +73,27 @@ export function ProjectArticle({ project, lang, content }: {
   const showArticle = visible.length > 0 || gallery.length > 0;
 
   return (
+    <ProjectGalleryContext.Provider value={{
+      title, category, description, copy, liveUrl, media: collectProjectMedia(cover, gallery, visible),
+    }}>
     <article lang={lang} className="@container/page bg-card text-foreground [overflow-wrap:anywhere] dark:bg-background">
       <div className={cn(projectGutter, "pb-16 sm:pb-24")}>
         <div className={cn("grid items-center gap-8 pt-5 pb-9 sm:pt-6 sm:pb-11 @5xl/page:gap-14", showCover && "@5xl/page:grid-cols-2")}>
           <div className="min-w-0">
             <p className="showcase-title-text max-w-full text-accent-foreground">
               <span aria-hidden="true" className="h-px w-8 shrink-0 bg-current" />
-              {category || (id ? "Proyek" : "Project")}
+              {category || copy.category}
             </p>
             <h1 className={cn("mt-5 max-w-[24ch] font-display text-[clamp(1.875rem,4.2cqw,3.5rem)] leading-[1.12] font-extrabold tracking-[-0.045em] text-balance",
               !showCover && "max-w-[27ch]")}>{title}</h1>
             {description && <p className="mt-5 max-w-[65ch] text-base leading-relaxed text-pretty text-muted-foreground @5xl/page:text-lg">{description}</p>}
-            {project.live_url && (
+            {actions.length > 0 && (
               <div className="mt-6 flex flex-wrap items-center gap-3">
-                <a className={`${projectAction} border-transparent bg-foreground px-5 text-background`} href={project.live_url} target="_blank" rel="noopener noreferrer">
+                {actions.map(({ href, label }, index) => <a key={index} className={`${projectAction} border-transparent bg-foreground px-5 text-background`} href={href} target="_blank" rel="noopener noreferrer">
                   <span aria-hidden="true" className="glow-border-stroke" />
-                  {id ? "Buka demo" : "Live demo"}
+                  {label}
                   <ArrowUpRight aria-hidden="true" className="motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5" />
-                </a>
+                </a>)}
               </div>
             )}
           </div>
@@ -101,13 +113,13 @@ export function ProjectArticle({ project, lang, content }: {
             <div className="@container min-w-0 space-y-12">
               {visible.length > 0 && (
                 <section className="space-y-6 rounded-xl" style={frameCss}>
-                  <h2 className="showcase-title-text">{id ? "Detail proyek" : "Project details"}</h2>
+                  <h2 className="showcase-title-text">{copy.detail}</h2>
                   <ProjectBlocks blocks={visible} lang={lang} frameWidth={frame?.w} />
                 </section>
               )}
               {gallery.length > 0 && (
                 <section className="space-y-6">
-                  <h2 className="showcase-title-text">{id ? "Galeri proyek" : "Project gallery"}</h2>
+                  <h2 className="showcase-title-text">{copy.gallery}</h2>
                   <ProjectGallery images={gallery} title={title} lang={lang} />
                 </section>
               )}
@@ -115,7 +127,7 @@ export function ProjectArticle({ project, lang, content }: {
           )}
           {showSpecs && (
             <aside className={cn("min-w-0", specsLayout === "left" && "@5xl/page:order-first")}>
-              <h2 className="showcase-title-text">{id ? "Hasil utama" : "Key outcomes"}</h2>
+              <h2 className="showcase-title-text">{copy.outcomes}</h2>
               <ul className="mt-3 max-w-prose divide-y divide-border">
                 {tags.map((tag, i) => (
                   <li key={i} className="flex gap-3 py-4 text-sm leading-relaxed">
@@ -126,10 +138,11 @@ export function ProjectArticle({ project, lang, content }: {
             </aside>
           )}
           {!showArticle && !showSpecs && (
-            <p className="text-muted-foreground">{id ? "Detail proyek belum tersedia." : "Project details are not available yet."}</p>
+            <p className="text-muted-foreground">{copy.unavailable}</p>
           )}
         </div>
       </div>
     </article>
+    </ProjectGalleryContext.Provider>
   );
 }

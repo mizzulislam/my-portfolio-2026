@@ -164,7 +164,7 @@ export default function CertificateArchivePage({ mode, ...controls }: ArchivePro
           </CertificateButton>
         </div>}
       </div>
-      <div className="cert-notice mt-4 text-sm text-muted-foreground sm:mt-5"><CertificateStatus data={data} lang={lang} /></div>
+      <div className="cert-notice mt-4 text-sm text-muted-foreground sm:mt-5"><CertificateStatus empty={content.empty[lang]} data={data} lang={lang} /></div>
       {missing && <div role="alert" className="my-6">
         <p>{id ? "Sertifikat ini tidak ditemukan." : "Certificate not found."}</p>
         <CertificateButton className="cert-action mt-3" onClick={closeDetail}>{id ? "Kembali ke arsip" : "Back to archive"}</CertificateButton>

@@ -1,31 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { DEFAULT_SITE_SETTINGS, type SiteSettings } from "../../types/siteSettings";
+import { whatsappNumber, type ContactContent, type Localized } from "../../types/portfolioContent";
+import type { SiteSettings } from "../../types/siteSettings";
 import { supabase } from "../../lib/supabase";
 
 type Language = "id" | "en";
 type FieldName = "name" | "lastname" | "email" | "subject" | "message";
 
 export const MESSAGE_MAX_LENGTH = 1000;
-const FALLBACK_WHATSAPP_DISPLAY = "+62 878-0256-8095";
-const FALLBACK_WHATSAPP_DIGITS = "6287802568095";
-
-function formatWhatsappLink(raw?: string) {
-  const cleaned = raw?.trim() || "";
-  const digits = cleaned.replace(/\D/g, "");
-  // Keep real portfolio contact when settings still hold the schema's dummy sample number.
-  if (!digits || digits === "6281234567890") {
-    return {
-      display: FALLBACK_WHATSAPP_DISPLAY,
-      href: `https://wa.me/${FALLBACK_WHATSAPP_DIGITS}`,
-    };
-  }
-  const normalized = digits.startsWith("0") ? `62${digits.slice(1)}` : digits;
-  return {
-    display: cleaned.startsWith("+") ? cleaned : `+${normalized}`,
-    href: `https://wa.me/${normalized}`,
-  };
-}
+export type ContactText = Localized<ContactContent["text"]>;
 
 /**
  * Copies text to clipboard using Clipboard API with a hidden textarea fallback.
@@ -63,8 +46,12 @@ export function useContactChannels(lang: Language, site: SiteSettings) {
     if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
   }, []);
 
-  const emailAddress = site.email?.trim() || DEFAULT_SITE_SETTINGS.email;
-  const whatsapp = formatWhatsappLink(site.whatsapp_number);
+  const emailAddress = site.email.trim();
+  const number = whatsappNumber(site.whatsapp_number);
+  const whatsapp = {
+    href: number ? "https://wa.me/" + number : "",
+    display: number === "6287802568095" ? "+62 878-0256-8095" : "+" + number,
+  };
 
   const handleCopyEmail = async () => {
     if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
@@ -88,7 +75,7 @@ export function useContactChannels(lang: Language, site: SiteSettings) {
   return { emailAddress, whatsapp, copyStatus, handleCopyEmail };
 }
 
-export function useContactForm(lang: Language) {
+export function useContactForm(lang: Language, content: ContactContent) {
   const [formData, setFormData] = useState({
     name: "",
     lastname: "",
@@ -112,10 +99,7 @@ export function useContactForm(lang: Language) {
   const emailRef = useRef<HTMLInputElement>(null);
   const subjectRef = useRef<HTMLInputElement>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
-  const topicOptions =
-    lang === "id"
-      ? ["FAT & Perpajakan", "Sistem Web", "Proyek Kreatif", "Diskusi Umum"]
-      : ["FAT & Taxation", "Web Engineering", "Creative Project", "General Inquiry"];
+  const topicOptions = [...new Set(content.topics.map(topic => topic.label[lang].trim()).filter(Boolean))];
 
   const getFieldError = (field: FieldName, value: string): string => {
     const trimmed = value.trim();
@@ -255,10 +239,8 @@ export function useContactForm(lang: Language) {
         message: false,
       });
     } catch {
-      const fallbackMsg =
-        lang === "id"
-          ? "Pesan gagal terkirim. Periksa koneksi Anda lalu coba lagi, atau hubungi langsung lewat email/WhatsApp."
-          : "Message could not be sent. Check your connection and try again, or reach out directly via email or WhatsApp.";
+      const fallbackMsg = content.text.failure[lang].trim() ||
+        (lang === "id" ? "Pesan gagal terkirim." : "Message could not be sent.");
       setStatus("error");
       setSubmitError(fallbackMsg);
     }

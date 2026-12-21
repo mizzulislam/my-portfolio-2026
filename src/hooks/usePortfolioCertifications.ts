@@ -1,3 +1,4 @@
+import { subscribeToChanges } from "../lib/api/contentEvents";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import type { CertificateRows, Translation } from "../types";
@@ -36,9 +37,13 @@ export function usePortfolioCertifications(t: Translation, lang: "id" | "en") {
 
   useEffect(() => {
     if (!requested) return;
+    const unsubscribe = subscribeToChanges("certifications", retry);
     const onFocus = () => { if (!pending) retry(); };
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    return () => {
+      unsubscribe();
+      window.removeEventListener("focus", onFocus);
+    };
   }, [requested, pending, retry]);
 
   const collection = useMemo<ReturnType<typeof localizeCollection>>(() => rows === undefined ? { items: [], categories: [] }

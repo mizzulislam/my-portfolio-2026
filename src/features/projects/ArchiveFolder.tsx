@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowUpRight, Copy, LayoutGrid, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
@@ -8,7 +8,9 @@ import { Tooltip } from "../../components/ui/Tooltip";
 import { OverlayScrollbar } from "../../components/layout/OverlayScrollbar";
 import { SmartEdgePanel } from "../../components/layout/SmartEdgePanel";
 import type { NormalizedProject } from "./usePortfolioProjects";
-import { ProjectGallery } from "./ProjectGallery";
+import { ProjectGallery, ProjectGalleryContext } from "./ProjectGallery";
+import { collectProjectMedia } from "./projectGalleryData";
+import { readProjectContent } from "./projectContent";
 import { BlockRenderer } from "./ProjectBlocks";
 import type { SummaryPage } from "./paginateSummaryBlocks";
 import { SummaryIntro, useFolderPagination } from "./FolderPagination";
@@ -269,7 +271,16 @@ function FolderDesk({ project, assetNumber, lang, paper, spread, dragEnabled, dr
     onDragDirty();
   }, [onDragDirty]);
 
-  const images = [...new Set([project.image, ...project.gallery].filter(Boolean))];
+  const gallery = useMemo(() => ({
+    title: project.title,
+    category: project.category,
+    description: project.desc,
+    detailId: project.isDbProject ? project.id : undefined,
+    liveUrl: project.liveUrl,
+    copy: project.copy,
+    media: collectProjectMedia(project.image, project.gallery, readProjectContent(project.detailedContent).blocks),
+  }), [project]);
+  const media = gallery.media;
   const raise = (sheetId: SheetId) => {
     // Keep the visible fan and the next sheet mounted as each page is lifted.
     if (sheetId.startsWith("summary-")) {
@@ -352,10 +363,11 @@ function FolderDesk({ project, assetNumber, lang, paper, spread, dragEnabled, dr
   const flipFrontPage = flip ? pages[flip.leafStep * 2] : null;
   const flipBackPage = flip ? pages[flip.leafStep * 2 + 1] : null;
 
-  const notesTitle = project.details.length ? id ? "Hasil utama" : "Key outcomes" : id ? "Identitas proyek" : "Project record";
+  const notesTitle = project.details.length ? project.copy.outcomes : project.copy.record;
   const sharedSheet = { desk, order, raise, dragEnabled, reset: dragReset, onDragDirty: handleDragDirty };
 
   return (
+    <ProjectGalleryContext.Provider value={gallery}>
     <div ref={desk} className="file-desk" data-has-turned={hasTurnedBook}>
       {measurement}
       {!spread && ready && pages.slice(0, visibleSheets).map((page, idx) => (
@@ -390,12 +402,12 @@ function FolderDesk({ project, assetNumber, lang, paper, spread, dragEnabled, dr
       <Sheet {...sharedSheet} id="cover" paperKind="cover" locked={spread} label={id ? "Pratinjau proyek" : "Project preview"}>
         <div className="file-proof-card">
           <div className="file-proof-head">
-            <h3>{images.length ? (id ? "Lampiran Galeri" : "Gallery Proof") : id ? "Pratinjau" : "Preview"}</h3>
-            <span className="file-ticket-id">{images.length > 1 ? `${images.length} ${id ? "MEDIA" : "FILES"}` : `${assetNumber} / C`}</span>
+            <h3>{media.length ? project.copy.attachment : project.copy.preview}</h3>
+            <span className="file-ticket-id">{media.length > 1 ? `${media.length} ${id ? "MEDIA" : "FILES"}` : `${assetNumber} / C`}</span>
           </div>
           <div className="file-proof-media">
-            {images.length ? (
-              <ProjectGallery images={images} title={project.title} lang={lang} compact />
+            {media.length ? (
+              <ProjectGallery images={[media[0].src]} title={project.title} lang={lang} compact />
             ) : (
               <div className="file-proof-empty">
                 <span>{project.category}</span>
@@ -447,7 +459,7 @@ function FolderDesk({ project, assetNumber, lang, paper, spread, dragEnabled, dr
             </div>
           ) : (
             <div className="file-spread-endcover" aria-hidden="true" style={{ zIndex: 12 }}>
-              <span>{id ? "Akhir ringkasan" : "End of dossier"}</span>
+              <span>{project.copy.end}</span>
             </div>
           )}
 
@@ -505,6 +517,7 @@ function FolderDesk({ project, assetNumber, lang, paper, spread, dragEnabled, dr
         </>
       )}
     </div>
+    </ProjectGalleryContext.Provider>
   );
 }
 
@@ -669,10 +682,12 @@ export function ArchiveFolder({
   const project = projects[index];
   const previous = (index + projects.length - 1) % projects.length;
   const next = (index + 1) % projects.length;
+  const { copy } = project;
   const links = [
-    { href: project.liveUrl, label: id ? "Lihat proyek" : "View project", badge: "Live Project" },
-  ].filter(({ href }) => href);
-  const heading = id ? "Arsip proyek" : "Project archive";
+    { href: project.liveUrl, label: copy.view },
+    { href: project.githubUrl, label: copy.repository },
+  ].filter(({ href, label }) => href && label);
+  const heading = copy.heading;
   const stackLabel = id ? "Mode tumpuk" : "Stack papers";
   const arrangeLabel = id ? "Rapikan dokumen" : "Arrange papers";
   const zoomOutLabel = id ? "Perkecil tampilan" : "Zoom out";
@@ -749,7 +764,7 @@ export function ArchiveFolder({
                     </li>
                     <li aria-current="page">
                       <span aria-hidden="true">/</span>
-                      {id ? "Map" : "Folder"} {assetNumber}
+                      {copy.folder} {assetNumber}
                     </li>
                   </ol>
                 </nav>
@@ -820,27 +835,25 @@ export function ArchiveFolder({
               <div className="file-title-group">
                 <div className="file-badges">
                   <span className="file-badge">{project.category}</span>
-                  {links.map(({ badge }) => <span key={badge} className="file-badge">{badge}</span>)}
+                  {project.liveUrl && copy.badge && <span className="file-badge">{copy.badge}</span>}
                 </div>
                 <Dialog.Title aria-live="polite">{project.title}</Dialog.Title>
               </div>
               <div className="file-info">
                 <Dialog.Description>
-                  {spread
-                    ? (id ? "Arahkan kursor ke tepi kanan/kiri kertas putih lalu klik untuk membalik halaman." : "Hover and click the right or left paper edge to turn pages.")
-                    : (id ? "Seret setiap lembar satu per satu untuk membaca halaman berikutnya, atau pilih mode rapi." : "Drag stacked sheets one by one to read, or switch to arrange view.")}
+                  {spread ? copy.spread : copy.stacked}
                 </Dialog.Description>
                 <div className="file-info-actions">
-                  {project.isDbProject && (
+                  {project.isDbProject && copy.detail && (
                     <Link className="file-detail glow-border-control" to={`/project/${project.id}`}>
                       <span aria-hidden="true" className="glow-border-stroke" />
                       <span className="relative z-10 inline-flex items-center gap-1.5">
-                        {id ? "Detail proyek" : "Project details"} <ArrowUpRight size={14} />
+                        {copy.detail} <ArrowUpRight size={14} />
                       </span>
                     </Link>
                   )}
                   {links.map(({ href, label }) => (
-                    <a key={label} className="file-detail glow-border-control" href={href} target="_blank" rel="noopener noreferrer">
+                    <a key={href + label} className="file-detail glow-border-control" href={href} target="_blank" rel="noopener noreferrer">
                       <span aria-hidden="true" className="glow-border-stroke" />
                       <span className="relative z-10 inline-flex items-center gap-1.5">
                         {label} <ArrowUpRight size={14} />

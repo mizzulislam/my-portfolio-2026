@@ -12,8 +12,8 @@ const outlines: Record<string, [number, string]> = {
  M:[113,'M0 100V0H28L56.5 61L85 0H113V100H91V35L65 90H48L22 35V100Z']
 };
 
-function sampleLetters(width: number, height: number) {
-  const letters = [..."IZZUL ISLAM"];
+function sampleLetters(width: number, height: number, text: string) {
+  const letters = [...text];
   const gap = 10;
   const advance = (letter: string) => (outlines[letter]?.[0] ?? 26) + gap;
   const units = letters.reduce((sum, char) => sum + advance(char), 0) - gap;
@@ -21,11 +21,20 @@ function sampleLetters(width: number, height: number) {
   mask.width = Math.round(Math.min(36, Math.max(18, height / 4.8)) * width / height);
   mask.height = Math.round(mask.width * height / width);
   const context = mask.getContext("2d")!;
-  context.scale(mask.width / units, mask.height / 102);
-  context.translate(0, 1);
-  for (const char of letters) {
-    if (char !== " ") context.fill(new Path2D(outlines[char][1]), "evenodd");
-    context.translate(advance(char), 0);
+  if (letters.every(char => char === " " || Object.hasOwn(outlines, char))) {
+    context.scale(mask.width / units, mask.height / 102);
+    context.translate(0, 1);
+    for (const char of letters) {
+      if (char !== " ") context.fill(new Path2D(outlines[char][1]), "evenodd");
+      context.translate(advance(char), 0);
+    }
+  } else {
+    // Keep the same dot animation for names outside the original seven glyphs.
+    context.font = "900 100px Arial, sans-serif";
+    const metrics = context.measureText(text);
+    const glyphHeight = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
+    context.scale(mask.width / Math.max(1, metrics.width), mask.height / Math.max(1, glyphHeight + 2));
+    context.fillText(text, 0, metrics.actualBoundingBoxAscent + 1);
   }
   const pixels = context.getImageData(0, 0, mask.width, mask.height).data;
   const step = width / mask.width;
@@ -43,7 +52,7 @@ function sampleLetters(width: number, height: number) {
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const clamp = (t: number) => Math.max(0, Math.min(1, t));
 
-export function FooterWordmark({ dark, reduced }: { dark: boolean; reduced: boolean }) {
+export function FooterWordmark({ dark, reduced, text }: { dark: boolean; reduced: boolean; text: string }) {
   const area = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLCanvasElement>(null);
   const seen = useRef(false);
@@ -130,7 +139,7 @@ export function FooterWordmark({ dark, reduced }: { dark: boolean; reduced: bool
       canvas.width = Math.round(rect.width * ratio);
       canvas.height = Math.round(rect.height * ratio);
       ctx.setTransform(ratio, 0, 0, ratio, (rect.width - width) * ratio / 2, (rect.height - height) * ratio / 2);
-      points = sampleLetters(width, height);
+      points = sampleLetters(width, height, text);
       box.dataset.ready = "true";
       schedule();
     };
@@ -166,11 +175,11 @@ export function FooterWordmark({ dark, reduced }: { dark: boolean; reduced: bool
       canvas.removeEventListener("pointerleave", leave);
       canvas.removeEventListener("pointercancel", leave);
     };
-  }, [active, dark, reduced]);
+  }, [active, dark, reduced, text]);
 
   return (
     <div className="footer-wordmark" ref={area} aria-hidden="true">
-      <span>IZZUL ISLAM</span>
+      <span style={{ fontSize: Math.min(15, 165 / text.length) + "cqi" }}>{text}</span>
       <canvas ref={surface} />
     </div>
   );

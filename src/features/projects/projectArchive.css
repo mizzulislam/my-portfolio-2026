@@ -789,13 +789,14 @@
 }
 .file-canvas-blocks table {
   font-family: inherit;
-  font-size: inherit;
-  line-height: 1.428;
+  font-size: .8em;
+  line-height: 1.35;
   overflow-wrap: break-word;
   background: #ffffffaa;
 }
 .file-canvas-blocks :is(th, td) {
   border-color: rgba(32, 30, 35, 0.14);
+  padding: .9em 1em;
 }
 .file-canvas-blocks summary {
   font-family: inherit;

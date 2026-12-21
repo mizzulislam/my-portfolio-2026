@@ -13,6 +13,7 @@ import { isSiteEditorMode } from "./admin/managers/siteEditorScope";
 import { useDocumentSeo, SITE_NAME } from "@/src/lib/seo";
 import type { PortfolioMode } from "@/src/types/portfolioMode";
 
+const LandingEditor = lazy(() => import("./admin/managers/LandingEditor"));
 const CertificateManager = lazy(() => import("./admin/managers/CertificateManager"));
 const ExperienceManager = lazy(() => import("./admin/managers/ExperienceManager"));
 const ProjectManager = lazy(() => import("./admin/managers/ProjectManager"));
@@ -216,6 +217,7 @@ export default function Admin() {
                 />
               )}
               {activeMenu === "projects" && <ProjectManager />}
+              {(activeMenu === "contact" || activeMenu === "footer") && <LandingEditor section={activeMenu} />}
               {activeMenu === "messages" && <MessageManager />}
               {activeMenu === "certifications" && <CertificateManager />}
               {activeMenu === "education-formal" && <EducationManager kind="formal" />}

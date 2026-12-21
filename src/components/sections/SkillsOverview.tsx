@@ -17,12 +17,6 @@ type OverviewProps = {
 
 type GroupId = keyof Translation["skillsOverview"]["groups"];
 
-const illustrations: Record<GroupId, string> = {
-  hard: "/assets/creative-ledger/hero/props/ledger-calc.webp",
-  soft: "/assets/creative-ledger/work/avatars/Business Mentorship Handshake.webp",
-  tools: "/assets/creative-ledger/work/laptop-open.webp",
-};
-
 const motionStyle = {
   "--skill-ease": `cubic-bezier(${SHOWCASE_REVEAL.ease.join(",")})`,
   "--skill-fast": `${MOTION_DURATIONS.fast}s`,
@@ -104,8 +98,8 @@ function useKeepTriggerVisible(openId: GroupId | null) {
   }, [openId]);
 }
 
-function SkillFace({ id, number, title, items }: {
-  id: GroupId; number: number; title: string; items: { name: string }[];
+function SkillFace({ image, number, title, items }: {
+  image: string; number: number; title: string; items: { name: string }[];
 }) {
   const split = title.lastIndexOf(" ");
   // Keep the full names in the accordion. Only short CMS labels fit around the preview.
@@ -117,7 +111,7 @@ function SkillFace({ id, number, title, items }: {
         <span className="skill-name-full">{title}</span>
         <span className="skill-name-part">{split < 0 ? title : title.slice(0, split)}</span>
         <span className="skill-art">
-          <AssetImage defer src={illustrations[id]} alt="" width={88} height={88} />
+          <AssetImage defer src={image} alt="" width={88} height={88} />
         </span>
         {split >= 0 && <span className="skill-name-part">{title.slice(split + 1)}</span>}
       </span>
@@ -152,7 +146,7 @@ export function SkillsOverview({ sectionRef, data, t, lang, content }: OverviewP
   const copy = {
     heading: content.heading[lang],
     description: content.description[lang],
-    empty: t.skillsOverview.empty,
+    empty: content.empty[lang],
     groups: {
       hard: {
         title: content.groups.hard.title[lang],
@@ -183,10 +177,10 @@ export function SkillsOverview({ sectionRef, data, t, lang, content }: OverviewP
     { id: "soft", items: softSkills },
     { id: "tools", items: techTools },
   ] as const;
-  const visible = groups.filter(({ items }) => items.length > 0);
+  const visible = groups.filter(({ id, items }) => items.length > 0 && copy.groups[id].title.trim());
 
   return (
-    <section id="skills" ref={sectionRef} tabIndex={-1} aria-labelledby="skills-heading"
+    <section id="skills" ref={sectionRef} tabIndex={-1} aria-labelledby={copy.heading ? "skills-heading" : undefined} aria-label={!copy.heading ? t.skillsOverview.heading : undefined}
       className="skills-overview bg-card pt-10 pb-14 text-foreground outline-none transition-colors sm:pt-12 dark:bg-background">
       <div className="showcase-gutter">
         <h2 id="skills-heading" className="showcase-title-text max-w-full text-black dark:text-white">
@@ -235,7 +229,7 @@ export function SkillsOverview({ sectionRef, data, t, lang, content }: OverviewP
                     if (event.detail > 0) setFocusedId(null);
                     setOpenId(current => current === id ? null : id);
                   }}>
-                  <SkillFace id={id} title={title} number={index + 1} items={items} />
+                  <SkillFace image={content.illustrations[id]} title={title} number={index + 1} items={items} />
                   <span className="skill-divider" aria-hidden="true" />
                 </button>
               </h3>
@@ -264,7 +258,7 @@ export function SkillsOverview({ sectionRef, data, t, lang, content }: OverviewP
             </div>
           );
         })}
-        {!loading && !visible.length && <p role="status" className="showcase-gutter pb-6 text-muted-foreground">{copy.empty}</p>}
+        {!loading && !visible.length && copy.empty && <p role="status" className="showcase-gutter pb-6 text-muted-foreground">{copy.empty}</p>}
         </div>
       </div>
     </section>

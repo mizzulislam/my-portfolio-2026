@@ -184,7 +184,7 @@ export const BlockRenderer = memo(function BlockRendererImpl({
         const isPaleOnPaper =
           inDialog &&
           rawColor &&
-          /^(rgba?\(\s*255\s*,\s*255\s*,\s*255|#fff(?:fff)?(?:[0-9a-f]{2})?)$/i.test(rawColor.trim());
+          /^(rgba?\(\s*255\s*,\s*255\s*,\s*255(?:\s*,\s*[\d.]+)?\s*\)|#fff(?:fff)?(?:[0-9a-f]{2})?)$/i.test(rawColor.trim());
         const dividerColor = isPaleOnPaper ? "rgba(32, 30, 35, 0.16)" : rawColor;
         return <hr className={cn("my-3", data.style === "dashed" && "border-dashed",
           data.style === "double" && "border-t-4 border-double", data.style === "dots" && "border-dotted")}

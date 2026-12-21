@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { ArrowUpRight, Github, Instagram, Linkedin, Mail, Youtube } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { ArrowUpRight, Github, Instagram, Linkedin, Mail, MessageCircle, Youtube } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useLenis } from "lenis/react";
 import { useReducedMotionPreference } from "../../hooks/useReducedMotionPreference";
 import { useSectionActivity } from "../../hooks/useSectionActivity";
-import { DEFAULT_SITE_SETTINGS, type SiteSettings } from "../../types/siteSettings";
+import { localize, resolveLink, type LinkItem } from "../../types/portfolioContent";
+import type { SiteSettings } from "../../types/siteSettings";
 import type { PortfolioMode } from "../../types/portfolioMode";
 import { FooterWordmark } from "./FooterWordmark";
-import { policyPages } from "../../features/policies/pages";
 import "../sections/contactSection.css";
 import "./footer.css";
 
@@ -20,14 +20,15 @@ interface FooterProps {
   variant?: "landing" | "subpage";
 }
 
-const isSafeHref = (value?: string) =>
-  Boolean(value && (/^https?:\/\//i.test(value.trim()) || value.trim().startsWith("/")));
+const icons = new Map([
+  ["@linkedin", Linkedin], ["@github", Github], ["@instagram", Instagram],
+  ["@youtube", Youtube], ["@email", Mail], ["@whatsapp", MessageCircle],
+]);
 
-const jakartaTime = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
-});
-
-function LocalClock({ active }: { active: boolean }) {
+function LocalClock({ active, timeZone, location }: { active: boolean; timeZone: string; location: string }) {
+  const formatter = useMemo(() => new Intl.DateTimeFormat("en-GB", {
+    timeZone, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+  }), [timeZone]);
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -42,7 +43,7 @@ function LocalClock({ active }: { active: boolean }) {
     return () => window.clearTimeout(timer);
   }, [active]);
 
-  const time = jakartaTime.format(now);
+  const time = formatter.format(now);
   const [hours, minutes, seconds] = time.split(":").map(Number);
   const minuteAngle = 6 * minutes + seconds / 10;
   const hourAngle = 30 * (hours % 12) + minuteAngle / 12;
@@ -57,7 +58,7 @@ function LocalClock({ active }: { active: boolean }) {
         <path d="M14 16V4" strokeWidth=".95" transform={`rotate(${seconds * 6} 14 14)`} />
         <circle cx="14" cy="14" r=".9" fill="currentColor" />
       </svg>
-      <time dateTime={time} aria-label={time + " WIB"} className="inline-flex items-center gap-1 text-xs font-semibold tabular-nums">
+      <time dateTime={time} aria-label={time + " " + location} className="inline-flex items-center gap-1 text-xs font-semibold tabular-nums">
         {time.split(":").map((part, index) => (
           <span className="inline-flex items-center gap-1" key={index}>
             {index > 0 && <span className="text-muted-foreground">:</span>}
@@ -65,18 +66,9 @@ function LocalClock({ active }: { active: boolean }) {
           </span>
         ))}
       </time>
-      <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">WIB · Yogyakarta, ID</span>
+      <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">{location}</span>
     </div>
   );
-}
-
-function resolveWhatsappHref(raw?: string) {
-  const digits = raw?.trim().replace(/\D/g, "") ?? "";
-  if (!digits || digits === "6281234567890") {
-    return "https://wa.me/6287802568095";
-  }
-  const normalized = digits.startsWith("0") ? `62${digits.slice(1)}` : digits;
-  return `https://wa.me/${normalized}`;
 }
 
 export function Footer({ isDark, lang, identityMode, settings: site, onNavigateSection, variant = "landing" }: FooterProps) {
@@ -87,18 +79,10 @@ export function Footer({ isDark, lang, identityMode, settings: site, onNavigateS
   const reduced = useReducedMotionPreference();
   const id = lang === "id";
 
-  const brandName = id ? "Portofolionya Izzul" : "Izzul's Portfolio";
-  const emailAddress = site.email?.trim() || DEFAULT_SITE_SETTINGS.email;
-  const whatsappHref = resolveWhatsappHref(site.whatsapp_number);
-  const resumeHref = isSafeHref(site.resume_url) ? site.resume_url.trim() : "/CV-Muhammad-Izzul-Islam.pdf";
+  const content = site.landing_content.footer;
+  const copy = localize(content.text, lang);
+  const logo = isDark ? content.images.dark : content.images.light;
   const modeQuery = identityMode === "creator" ? "?mode=seni" : "";
-
-  const socials = [
-    { label: "LinkedIn", href: site.linkedin_url, icon: Linkedin },
-    { label: "GitHub", href: site.github_url, icon: Github },
-    { label: "Instagram", href: site.instagram_url, icon: Instagram },
-    { label: "YouTube", href: site.youtube_url, icon: Youtube },
-  ].filter((item) => isSafeHref(item.href));
 
   const focusTop = () => {
     const hero = document.getElementById("hero");
@@ -132,6 +116,7 @@ export function Footer({ isDark, lang, identityMode, settings: site, onNavigateS
   ) => {
     if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     event.preventDefault();
+    if (targetId === "hero") return scrollToTop();
     if (onNavigateSection(targetId)) return;
     const el = document.getElementById(targetId);
     if (!el) return;
@@ -146,21 +131,33 @@ export function Footer({ isDark, lang, identityMode, settings: site, onNavigateS
     window.history.replaceState(window.history.state, "", `#${targetId}`);
   };
 
-  const sectionLinks = [
-    { id: "mode-showcase", label: lang === "id" ? "Tentang" : "About" },
-    { id: "education-showcase", label: lang === "id" ? "Pendidikan" : "Education" },
-    { id: "experience-showcase", label: lang === "id" ? "Pengalaman" : "Experience" },
-    { id: "my-projects", label: lang === "id" ? "Proyek" : "Projects" },
-    { id: "skills", label: lang === "id" ? "Keahlian" : "Skills" },
-    { id: "certifications", label: lang === "id" ? "Sertifikasi" : "Certifications" },
-  ];
-
-  const bioText = identityMode === "creator"
-    ? (id
-      ? "Lewat foto, musik, dan ilustrasi, saya bercerita tentang hal-hal kecil yang saya jumpai sehari-hari."
-      : "A photograph, a song, a sketch. Different ways to tell the stories I find in everyday life.")
-    : (id ? site.bio_id?.trim() || DEFAULT_SITE_SETTINGS.bio_id
-          : site.bio_en?.trim() || DEFAULT_SITE_SETTINGS.bio_en);
+  const bioText = identityMode === "creator" ? copy.creatorBio : copy.bio;
+  const renderLinks = (items: LinkItem[]) => items.flatMap(item => {
+    const href = resolveLink(item.href, site);
+    const label = item.label[lang].trim();
+    if (!href || !label) return [];
+    const Icon = icons.get(item.href);
+    const children = <>
+      {Icon && <Icon className="footer-network-icon" aria-hidden="true" />}
+      <span>{label}</span>
+    </>;
+    if (href.startsWith("#")) {
+      return [<a key={item.id} href={isSubpage ? "/" + modeQuery + href : href}
+        onClick={event => handleAnchorClick(event, href.slice(1))}>{children}</a>];
+    }
+    if (href.startsWith("/") && item.href !== "@resume" && !/\.[a-z0-9]+(?:[?#]|$)/i.test(href)) {
+      return [<Link key={item.id} to={href + (/[?#]/.test(href) ? "" : modeQuery)}>{children}</Link>];
+    }
+    const external = !/^(mailto|tel):/i.test(href);
+    return [<a key={item.id} href={href} target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined}>
+      {children}{external && <ArrowUpRight aria-hidden="true" />}
+    </a>];
+  });
+  const policies = renderLinks(content.policies);
+  const credits = (copy.copyright || policies.length > 0) && <div className="footer-credits">
+    {copy.copyright && <p>{copy.copyright}</p>}
+    {policies.length > 0 && <nav aria-label={copy.policies || (id ? "Kebijakan situs" : "Site policies")}>{policies}</nav>}
+  </div>;
 
   return (
     <footer ref={footerRef} id="footer" tabIndex={-1} lang={lang}
@@ -168,100 +165,36 @@ export function Footer({ isDark, lang, identityMode, settings: site, onNavigateS
       <div className="showcase-gutter footer-directory pt-10 sm:pt-12">
         <div className="footer-identity flex flex-col gap-7">
           <div>
-            <a href="#hero" className="footer-brand inline-flex items-center gap-3 font-display text-sm font-bold tracking-tight"
-              onClick={event => {
-                if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-                event.preventDefault();
-                scrollToTop();
-              }}>
-              <img src={`/assets/creative-ledger/brand/${isDark ? "dark" : "light"}-mode-logo.svg`}
-                alt="" width={4480} height={2366} className="h-7 w-auto" />
-              <span>{brandName}</span>
+            {(copy.brand || logo) && <a href={isSubpage ? "/" + modeQuery : "#hero"}
+              className="footer-brand inline-flex items-center gap-3 font-display text-sm font-bold tracking-tight"
+              onClick={event => handleAnchorClick(event, "hero")}>
+              {logo && <img src={logo} alt="" width={4480} height={2366} className="h-7 w-auto max-w-28 object-contain" />}
+              <span>{copy.brand}</span>
               <span className="sr-only">{id ? "Kembali ke atas" : "Back to top"}</span>
-            </a>
-            <p className="mt-4 max-w-[38ch] text-sm leading-relaxed text-pretty text-muted-foreground">{bioText}</p>
+            </a>}
+            {bioText && <p className="mt-4 max-w-[38ch] whitespace-pre-line text-sm leading-relaxed text-pretty text-muted-foreground">{bioText}</p>}
           </div>
-          <LocalClock active={active} />
+          {content.showClock && <LocalClock active={active} timeZone={content.timeZone} location={copy.location} />}
         </div>
-        <nav aria-labelledby="footer-sections">
-          <h3 id="footer-sections">{id ? "Navigasi" : "Menu"}</h3>
-          <ul>
-            {sectionLinks.map(item => (
-              <li key={item.id}>
-                <a href={`#${item.id}`} onClick={event => handleAnchorClick(event, item.id)}>
-                  <span>{item.label}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <nav aria-labelledby="footer-archive">
-          <h3 id="footer-archive">{id ? "Arsip & Laman" : "Explore"}</h3>
-          <ul>
-            <li><Link to={`/about-me${modeQuery}`}><span>{id ? "Profil Lengkap" : "Full Story"}</span></Link></li>
-            <li><Link to={`/certifications${modeQuery}`}><span>{id ? "Arsip Sertifikat" : "Certificate Archive"}</span></Link></li>
-            <li>
-              <a href={resumeHref} target="_blank" rel="noopener noreferrer">
-                <span>{id ? "Unduh CV (PDF)" : "Resume (PDF)"}</span><ArrowUpRight aria-hidden="true" />
-              </a>
-            </li>
-            <li>
-              <a href="#contact-form" onClick={event => handleAnchorClick(event, "contact-form")}>
-                <span>{id ? "Formulir Kontak" : "Contact Form"}</span>
-              </a>
-            </li>
-          </ul>
-        </nav>
-        <nav aria-labelledby="footer-network">
-          <h3 id="footer-network">{id ? "Jejaring" : "Connect"}</h3>
-          <ul>
-            {socials.map(({ label, href, icon: Icon }) => (
-              <li key={label}>
-                <a href={href} target="_blank" rel="noopener noreferrer">
-                  <Icon className="footer-network-icon" aria-hidden="true" />
-                  <span>{label}</span><ArrowUpRight aria-hidden="true" />
-                </a>
-              </li>
-            ))}
-            <li><a href={`mailto:${emailAddress}`}>
-              <Mail className="footer-network-icon" aria-hidden="true" />
-              <span>Email</span>
-            </a></li>
-            <li><a href={whatsappHref} target="_blank" rel="noopener noreferrer">
-              <svg className="footer-network-icon" aria-hidden="true" viewBox="0 0 24 24"
-                fill="none" stroke="currentColor" strokeLinejoin="round">
-                <path d="M3.4 17.1a10 10 0 1 1 3.7 3.6L2 22z" />
-                <path fill="currentColor" stroke="none" d="M8.2 6.7h1c.3 0 .5.2.6.5l1 2.4c.1.3 0 .5-.2.8l-.9 1a8 8 0 0 0 3.5 3.1l.9-1.2c.2-.3.5-.3.8-.2l2.4 1.1c.3.1.4.4.3.8-.2 1.6-1.4 2.5-3.1 2.3-3.4-.5-7.8-4.6-7.8-8.1 0-1 .6-2 1.5-2.5Z" />
-              </svg>
-              <span>WhatsApp</span><ArrowUpRight aria-hidden="true" />
-            </a></li>
-          </ul>
-        </nav>
+        {(["navigation", "archive", "network"] as const).map(group => {
+          const links = renderLinks(content[group]);
+          if (!links.length) return null;
+          return <nav key={group} aria-labelledby={copy[group] ? "footer-" + group : undefined}>
+            {copy[group] && <h3 id={"footer-" + group}>{copy[group]}</h3>}
+            <ul>{links.map(element => <li key={element.key}>{element}</li>)}</ul>
+          </nav>;
+        })}
       </div>
       {isSubpage ? (
-        <div className="showcase-gutter footer-subpage-credits">
-          <div className="footer-credits">
-            <p lang="en">© 2026 Muhammad Izzul Islam. All Rights Reserved</p>
-            <nav aria-label={id ? "Kebijakan situs" : "Site policies"} lang="en">
-              {policyPages.map(page => (
-                <Link key={page.path} to={page.path + modeQuery}><span>{page.label}</span></Link>
-              ))}
-            </nav>
-          </div>
-        </div>
+        <div className="showcase-gutter footer-subpage-credits">{credits}</div>
       ) : (
         <div className="footer-shore">
-          <div className="footer-landscape" aria-hidden="true" />
+          {content.images.landscape && <div className="footer-landscape" aria-hidden="true">
+            <img src={content.images.landscape} alt="" loading="lazy" />
+          </div>}
           <div className="showcase-gutter">
-            <FooterWordmark dark={isDark} reduced={reduced} />
-            <div className="footer-credits">
-              <p lang="en">© 2026 Muhammad Izzul Islam. All Rights Reserved</p>
-              <nav aria-label={id ? "Kebijakan situs" : "Site policies"} lang="en">
-                {policyPages.map(page => (
-                  <Link key={page.path} to={page.path + modeQuery}><span>{page.label}</span></Link>
-                ))}
-              </nav>
-            </div>
+            {copy.wordmark && <FooterWordmark text={copy.wordmark} dark={isDark} reduced={reduced} />}
+            {credits}
           </div>
         </div>
       )}

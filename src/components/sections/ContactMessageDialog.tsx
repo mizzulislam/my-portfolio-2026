@@ -2,18 +2,21 @@ import { useEffect, useRef } from "react";
 import { CircleCheck, Loader2, MailOpen, Send, X } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "../ui/dialog";
 import { ContactFields } from "./ContactFields";
-import { useContactForm } from "./useContact";
+import type { ContactContent } from "../../types/portfolioContent";
+import { useContactForm, type ContactText } from "./useContact";
 
 interface ContactMessageDialogProps {
   lang: "id" | "en";
+  content: ContactContent;
+  copy: ContactText;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-export function ContactMessageDialog({ lang, open, onOpenChange }: ContactMessageDialogProps) {
+export function ContactMessageDialog({ lang, open, onOpenChange, content, copy }: ContactMessageDialogProps) {
   const id = lang === "id";
-  const title = id ? "Tulis pesan" : "Write a message";
-  const form = useContactForm(lang);
+  const title = copy.formTitle || (id ? "Tulis pesan" : "Write a message");
+  const form = useContactForm(lang, content);
   const { nameRef, status, setStatus, submitError, handleSubmit } = form;
   const sending = status === "loading";
   const sent = status === "success";
@@ -32,10 +35,10 @@ export function ContactMessageDialog({ lang, open, onOpenChange }: ContactMessag
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger className="postcard-button glow-border-control" data-primary>
-        <span>{id ? title : "Message"}</span> <Send aria-hidden="true" />
+      {copy.write && <DialogTrigger className="postcard-button glow-border-control" data-primary>
+        <span>{copy.write}</span> <Send aria-hidden="true" />
         <span className="glow-border-stroke" aria-hidden="true" />
-      </DialogTrigger>
+      </DialogTrigger>}
       <DialogContent
         lang={lang}
         data-lenis-prevent
@@ -67,19 +70,19 @@ export function ContactMessageDialog({ lang, open, onOpenChange }: ContactMessag
           <>
             <p role="status" className="flex items-center gap-3 px-6 py-8 text-emerald-700 dark:text-emerald-300">
               <CircleCheck aria-hidden="true" className="shrink-0" />
-              {id ? "Pesan terkirim. Terima kasih!" : "Message sent. Thank you!"}
+              {copy.success || (id ? "Pesan terkirim." : "Message sent.")}
             </p>
             <footer className="postcard-compose-footer">
-              <button type="button" className="postcard-button glow-border-control"
+              {copy.again && <button type="button" className="postcard-button glow-border-control"
                 onClick={() => {
                   composingAgain.current = true;
                   setStatus("idle");
                 }}>
-                {id ? "Kirim lagi" : "Send another"}
+                {copy.again}
                 <span className="glow-border-stroke" aria-hidden="true" />
-              </button>
+              </button>}
               <DialogClose ref={done} className="postcard-button" data-primary>
-                {id ? "Selesai" : "Done"}
+                {copy.done || (id ? "Selesai" : "Done")}
               </DialogClose>
             </footer>
           </>
@@ -87,21 +90,21 @@ export function ContactMessageDialog({ lang, open, onOpenChange }: ContactMessag
           <form noValidate onSubmit={handleSubmit}>
             <div className="postcard-compose-body">
               <fieldset disabled={sending}>
-                <ContactFields lang={lang} form={form} />
+                <ContactFields lang={lang} form={form} copy={copy} />
               </fieldset>
               {submitError && <p className="mt-3" role="alert" ref={failure}>{submitError}</p>}
             </div>
             <footer className="postcard-compose-footer">
               <span className="mr-auto hidden text-xs text-muted-foreground sm:block">
-                {id ? "Semua kolom wajib diisi." : "All fields are required."}
+                {copy.required}
               </span>
-              <DialogClose type="button" className="postcard-button glow-border-control">
-                {id ? "Batal" : "Cancel"}
+              {copy.cancel && <DialogClose type="button" className="postcard-button glow-border-control">
+                {copy.cancel}
                 <span className="glow-border-stroke" aria-hidden="true" />
-              </DialogClose>
+              </DialogClose>}
               <button type="submit" className="postcard-button glow-border-control" data-primary
                 disabled={sending} aria-busy={sending}>
-                {sending ? (id ? "Mengirim…" : "Sending…") : (id ? "Kirim pesan" : "Send message")}
+                {sending ? copy.sending : copy.submit || (id ? "Kirim pesan" : "Send message")}
                 {sending ? <Loader2 aria-hidden="true" className="motion-safe:animate-spin" /> : <Send aria-hidden="true" />}
                 <span className="glow-border-stroke" aria-hidden="true" />
               </button>

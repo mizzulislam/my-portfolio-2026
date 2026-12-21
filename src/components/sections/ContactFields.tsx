@@ -1,14 +1,15 @@
 import { translations } from "../../constants";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
-import { MESSAGE_MAX_LENGTH, type useContactForm } from "./useContact";
+import { MESSAGE_MAX_LENGTH, type ContactText, type useContactForm } from "./useContact";
 
 interface ContactFieldsProps {
   lang: "id" | "en";
   form: ReturnType<typeof useContactForm>;
+  copy: ContactText;
 }
 
-export function ContactFields({ lang, form }: ContactFieldsProps) {
+export function ContactFields({ lang, form, copy }: ContactFieldsProps) {
   const t = translations[lang];
   const id = lang === "id";
   const { formData, handleBlur, handleChange, messageError } = form;
@@ -46,7 +47,7 @@ export function ContactFields({ lang, form }: ContactFieldsProps) {
         {error && (
           <p id={`${fieldId}-error`} role="alert" className="px-1 text-xs text-destructive">{error}</p>
         )}
-        {name === "subject" && (
+        {name === "subject" && form.topicOptions.length > 0 && (
           <div className="postcard-topics" role="group" aria-label={id ? "Pilih topik cepat (opsional)" : "Quick topics (optional)"}>
             {form.topicOptions.map(topic => (
               <button
@@ -67,17 +68,15 @@ export function ContactFields({ lang, form }: ContactFieldsProps) {
   return (
     <>
       <div className="contact-names grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {textField("name", t.formName, "given-name", id ? "contoh: Budi…" : "e.g. Alex…", 100)}
-        {textField("lastname", t.formLastName, "family-name", id ? "contoh: Santoso…" : "e.g. Morgan…", 100)}
+        {textField("name", copy.firstName || t.formName, "given-name", copy.firstHint, 100)}
+        {textField("lastname", copy.lastName || t.formLastName, "family-name", copy.lastHint, 100)}
       </div>
-      {textField("email", t.formEmail, "email", id ? "nama@perusahaan.com…" : "name@company.com…", 254)}
-      {textField("subject", t.formSubject, "off", id
-        ? "contoh: Konsultasi audit pajak / proyek web…"
-        : "e.g. Tax compliance support / web build…", 180)}
+      {textField("email", copy.address || t.formEmail, "email", copy.emailHint, 254)}
+      {textField("subject", copy.subject || t.formSubject, "off", copy.subjectHint, 180)}
       <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex items-baseline justify-between gap-2">
           <label htmlFor={messageId} className="text-xs font-medium text-foreground">
-            {id ? "Pesan" : "Message"}
+            {copy.message || (id ? "Pesan" : "Message")}
           </label>
           <span id={counterId} className="text-xs font-medium tabular-nums text-muted-foreground">
             {formData.message.length} / {MESSAGE_MAX_LENGTH}
@@ -92,9 +91,7 @@ export function ContactFields({ lang, form }: ContactFieldsProps) {
           rows={4}
           maxLength={MESSAGE_MAX_LENGTH}
           value={formData.message}
-          placeholder={id
-            ? "Ceritakan kebutuhan, linimasa, atau konteks kolaborasi Anda…"
-            : "Share your goals, timeline, or collaboration context…"}
+          placeholder={copy.messageHint}
           aria-invalid={!!messageError}
           aria-describedby={messageError ? `${counterId} ${messageId}-error` : counterId}
           className="min-h-[120px] scroll-mt-24 resize-y bg-card text-base sm:text-sm dark:bg-field-bg"

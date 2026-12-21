@@ -198,15 +198,12 @@ export default function HomePage({
   const modeQuery = identityMode === "creator" ? "?mode=seni" : "";
   const { full_name, landing_content } = settings;
   const displayName = full_name?.trim() || SITE_NAME;
-  const homeTitle =
-    lang === "en"
-      ? `${displayName} — Official Portfolio | Tax (CTT) & Web Developer`
-      : `${displayName} — Portofolio Resmi | Pajak (CTT) & Web Developer`;
+  const homeTitle = `${displayName}, Tax (CTT) & Web Developer`;
   const homeDesc =
     (lang === "en" ? settings.bio_en : settings.bio_id)?.trim() ||
     (lang === "en"
-      ? `Official portfolio of ${displayName} (Izzul Islam) — Sharia Accounting graduate, Certified Tax Technician (CTT), and Web Developer.`
-      : `Portofolio resmi ${displayName} (Izzul Islam / mizzulislam) — Sarjana Akuntansi Syariah UIN Sunan Kalijaga, Teknisi Pajak Bersertifikat (CTT), & Web Developer.`);
+      ? `${displayName}, Tax (CTT) & Web Developer — Sharia Accounting graduate (UIN Sunan Kalijaga) & Certified Tax Technician (CTT).`
+      : `${displayName}, Tax (CTT) & Web Developer — Sarjana Akuntansi Syariah UIN Sunan Kalijaga Yogyakarta & Teknisi Pajak Bersertifikat.`);
   const sameAs = [settings.linkedin_url, settings.github_url, settings.instagram_url, settings.youtube_url]
     .map((u) => u?.trim())
     .filter((u): u is string => Boolean(u && /^https?:\/\//i.test(u)));
@@ -269,7 +266,7 @@ export default function HomePage({
   useEffect(() => {
     const openLinkedDesk = () => {
       const hash = linkedSection();
-      if (hash === "project-carousel" || hash === "mode-showcase") {
+      if (hash === "my-projects" || hash === "project-carousel" || hash === "mode-showcase") {
         setDeskNavigation({ id: hash === "project-carousel" ? "my-projects" : hash, direct: true });
         return;
       }
@@ -465,7 +462,8 @@ export default function HomePage({
               setLang={setLang}
               isMusicPlaying={isMusicPlaying}
               toggleMusic={toggleMusic}
-              contactLabel={t.contactBtn}
+              content={landing_content.projects_overview}
+              contactLabel={landing_content.projects_overview.contact[lang] || t.contactBtn}
             />
           </div>
         {/* Section 7 follows the project archive; next section slides over it like Hero -> Section 2. */}

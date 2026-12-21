@@ -1,6 +1,11 @@
 import { DEFAULT_WORK_DESK, normalizeWorkDeskContent, workImageUrl, type WorkDeskContent } from "@/src/features/work-experience/workDeskContent";
 import { DEFAULT_WORK_APPROACH, type WorkApproachContent, type WorkApproachModeContent } from "./workApproachContent";
 
+import {
+  defaultContact, defaultFooter, projectCopy, normalizeContact, normalizeCopy, normalizeFooter, mediaUrl,
+  type ContactContent, type FooterContent, type ProjectsOverview,
+} from "./portfolioContent";
+
 export type Bilingual = { id: string; en: string };
 
 /** Editable content for the landing page Hero (Section 1). */
@@ -32,6 +37,8 @@ export interface ShowcaseContent {
 }
 
 export interface SkillsOverviewContent {
+  empty: Bilingual;
+  illustrations: Record<"hard" | "soft" | "tools", string>;
   heading: Bilingual;
   description: Bilingual;
   groups: {
@@ -85,6 +92,7 @@ export interface NonFormalCertEntry {
 }
 
 export interface CertificationOverview {
+  empty: Bilingual;
   heading: Bilingual;
   summary: Bilingual;
   cta: Bilingual;
@@ -98,6 +106,9 @@ export interface CertificationOverview {
 }
 
 export interface LandingContent {
+  projects_overview: ProjectsOverview;
+  contact: ContactContent;
+  footer: FooterContent;
   hero: HeroContent;
   showcase: ShowcaseContent;
   skills_overview: SkillsOverviewContent;
@@ -323,6 +334,9 @@ export interface SiteSettings {
 }
 
 export const DEFAULT_LANDING_CONTENT: LandingContent = {
+  projects_overview: projectCopy,
+  contact: defaultContact,
+  footer: defaultFooter,
   work_desk: DEFAULT_WORK_DESK,
   work_approach: DEFAULT_WORK_APPROACH,
   hero: {
@@ -355,6 +369,7 @@ export const DEFAULT_LANDING_CONTENT: LandingContent = {
     cv_label: { id: "Lihat CV (PDF)", en: "View Resume (PDF)" },
   },
   certifications_overview: {
+    empty: { id: "Belum ada sertifikat yang dipublikasikan.", en: "No certificates published yet." },
     heading: { id: "Lisensi & Sertifikasi", en: "Licenses & Certifications" },
     summary: { id: "{count} sertifikat dalam {categories} kategori", en: "{count} certificates in {categories} categories" },
     cta: { id: "Jelajahi arsip sertifikat", en: "Browse my certificates" },
@@ -365,6 +380,12 @@ export const DEFAULT_LANDING_CONTENT: LandingContent = {
     trailIds: null,
   },
   skills_overview: {
+    illustrations: {
+      hard: "/assets/creative-ledger/hero/props/ledger-calc.webp",
+      soft: "/assets/creative-ledger/work/avatars/Business Mentorship Handshake.webp",
+      tools: "/assets/creative-ledger/work/laptop-open.webp",
+    },
+    empty: { id: "Belum ada keahlian untuk ditampilkan.", en: "No skills to display yet." },
     heading: { id: "Keahlian Saya", en: "My Skills" },
     description: {
       id: "Keterampilan dan perangkat yang saya gunakan dalam akuntansi dan perpajakan.",
@@ -720,8 +741,8 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   title_id: "Analis Perpajakan & Keuangan | Pengembang Web",
   greeting_en: "Hello, I am",
   greeting_id: "Halo, saya",
-  bio_en: "This portfolio is a curated archive of Muhammad Izzul Islam's work, certifications, skills, and career journey bridging precise finance with modern web engineering.",
-  bio_id: "Portofolio ini adalah arsip kurasi karya, keahlian, lisensi sertifikasi, dan perjalanan Muhammad Izzul Islam dalam merancang solusi keuangan yang presisi serta sistem web modern.",
+  bio_en: "Muhammad Izzul Islam, Tax (CTT) & Web Developer — Sharia Accounting graduate (UIN Sunan Kalijaga) & Certified Tax Technician (CTT).",
+  bio_id: "Muhammad Izzul Islam, Tax (CTT) & Web Developer — Sarjana Akuntansi Syariah UIN Sunan Kalijaga Yogyakarta & Teknisi Pajak Bersertifikat.",
   availability_status: "available",
   availability_badge_text: "Available for Opportunities",
   email: "mizzulislam.id@gmail.com",
@@ -780,9 +801,12 @@ function normalizeWorkApproach(raw: unknown): WorkApproachContent {
 }
 
 /** Deep-merges a (possibly partial / legacy) landing_content payload with defaults. */
-export function normalizeLandingContent(raw: unknown): LandingContent {
+export function normalizeLandingContent(raw: unknown, bio: Bilingual = { id: DEFAULT_SITE_SETTINGS.bio_id, en: DEFAULT_SITE_SETTINGS.bio_en }): LandingContent {
   const d = DEFAULT_LANDING_CONTENT;
   const src = (raw ?? {}) as {
+    projects_overview?: unknown;
+    contact?: unknown;
+    footer?: unknown;
     hero?: any;
     showcase?: any;
     skills_overview?: any;
@@ -930,6 +954,9 @@ export function normalizeLandingContent(raw: unknown): LandingContent {
     DEFAULT_NON_FORMAL_PROMPT_TEMPLATE,
   );
   return {
+    projects_overview: normalizeCopy(src.projects_overview, projectCopy),
+    contact: normalizeContact(src.contact),
+    footer: normalizeFooter(src.footer, bio),
     hero: {
       intro: pickBilingual(h.intro, d.hero.intro),
       presents: pickBilingual(h.presents, d.hero.presents),
@@ -948,6 +975,7 @@ export function normalizeLandingContent(raw: unknown): LandingContent {
       cv_label: pickBilingual(s.cv_label, d.showcase.cv_label),
     },
     certifications_overview: {
+      empty: pickBilingual(cert?.empty, certDefaults.empty),
       heading: pickBilingual(cert?.heading, certDefaults.heading),
       summary: pickBilingual(cert?.summary, certDefaults.summary),
       cta: pickBilingual(cert?.cta, certDefaults.cta),
@@ -958,6 +986,12 @@ export function normalizeLandingContent(raw: unknown): LandingContent {
       trailIds: imageIds(cert?.trailIds),
     },
     skills_overview: {
+      illustrations: {
+        hard: mediaUrl(pickString(sk.illustrations?.hard, d.skills_overview.illustrations.hard)),
+        soft: mediaUrl(pickString(sk.illustrations?.soft, d.skills_overview.illustrations.soft)),
+        tools: mediaUrl(pickString(sk.illustrations?.tools, d.skills_overview.illustrations.tools)),
+      },
+      empty: pickBilingual(sk.empty, d.skills_overview.empty),
       heading: pickBilingual(sk.heading, d.skills_overview.heading),
       description: pickBilingual(sk.description, d.skills_overview.description),
       groups: {
@@ -1040,7 +1074,7 @@ export function normalizeSiteSettings(raw: unknown): SiteSettings {
   });
   if (row.id) merged.id = row.id;
   if (row.updated_at) merged.updated_at = row.updated_at;
-  merged.landing_content = normalizeLandingContent(row.landing_content);
+  merged.landing_content = normalizeLandingContent(row.landing_content, { id: merged.bio_id, en: merged.bio_en });
   merged.about_page_content = normalizeAboutPageContent(row.about_page_content);
   return merged;
 }

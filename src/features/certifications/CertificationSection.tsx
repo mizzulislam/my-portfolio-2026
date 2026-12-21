@@ -143,7 +143,7 @@ function Invitation({ data, lang, modeQuery, content, sectionRef }: SectionProps
             strokeLinejoin="round" aria-hidden="true"><path d="M6 42 41 7M8 7H41V40" /></svg>
         </Link>
         {(data.loading || data.failed || !count) && <div className="cert-status text-sm text-muted-foreground">
-          <CertificateStatus lang={lang} data={data} />
+          <CertificateStatus empty={content.empty[lang]} lang={lang} data={data} />
         </div>}
       </div>
     </motion.div>

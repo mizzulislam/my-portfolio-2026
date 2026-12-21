@@ -1,7 +1,7 @@
 import { CertificateButton } from "./CertificateControls";
 import type { PortfolioCertificates } from "../../hooks/usePortfolioCertifications";
 
-export function CertificateStatus({ data, lang }: { data: PortfolioCertificates; lang: "id" | "en" }) {
+export function CertificateStatus({ data, lang, empty }: { data: PortfolioCertificates; lang: "id" | "en"; empty: string }) {
   const id = lang === "id";
   if (data.loading) return <p role="status">{id ? "Memuat sertifikat…" : "Loading certificates…"}</p>;
   if (data.failed) return (
@@ -15,6 +15,6 @@ export function CertificateStatus({ data, lang }: { data: PortfolioCertificates;
       </CertificateButton>
     </div>
   );
-  if (!data.items.length) return <p role="status">{id ? "Belum ada sertifikat yang dipublikasikan." : "No certificates published yet."}</p>;
+  if (!data.items.length) return <p role="status">{empty}</p>;
   return null;
 }

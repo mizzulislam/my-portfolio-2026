@@ -38,15 +38,15 @@ export function SummaryIntro({
   project: NormalizedProject;
   lang: "id" | "en";
 }) {
-  const id = lang === "id";
+  const { copy } = project;
   return (
     <>
-      <h3 className="file-sheet-title">{id ? "Ringkasan" : "Overview"}</h3>
+      <h3 className="file-sheet-title">{copy.summary}</h3>
       <div className="file-category">{project.category}</div>
       <p className="file-summary-desc">{project.desc || project.title}</p>
-      {project.liveUrl && (
+      {project.liveUrl && copy.visit && (
         <a className="file-link" target="_blank" rel="noopener noreferrer" href={project.liveUrl}>
-          {id ? "Kunjungi proyek" : "Visit project"}
+          {copy.visit}
           <ArrowUpRight size={16} />
         </a>
       )}

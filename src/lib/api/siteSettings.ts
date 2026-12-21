@@ -37,24 +37,20 @@ export const siteSettingsApi = {
     return normalizeSiteSettings(null);
   },
 
+  getForEditing: async (): Promise<SiteSettings> => {
+    const { data, error } = await supabase.from("site_settings").select("*").limit(1).maybeSingle();
+    if (error) throw error;
+    if (data) writeCache(data);
+    return normalizeSiteSettings(data);
+  },
+
   get: async (): Promise<SiteSettings> => {
     try {
-      // select("*") so the site keeps working even before new columns are migrated
-      const { data, error } = await supabase
-        .from("site_settings")
-        .select("*")
-        .limit(1)
-        .maybeSingle();
-
-      if (!error && data) {
-        writeCache(data);
-        return normalizeSiteSettings(data);
-      }
+      return await siteSettingsApi.getForEditing();
     } catch (e) {
       console.warn("Gagal memuat site_settings dari Supabase, beralih ke cache lokal:", e);
+      return siteSettingsApi.getCached();
     }
-
-    return siteSettingsApi.getCached();
   },
 
   update: async (
@@ -63,40 +59,35 @@ export const siteSettingsApi = {
     landingKey?: keyof SiteSettings["landing_content"],
   ): Promise<SiteSettings> => {
     const updated: SiteSettings = {
-      ...normalizeSiteSettings({ ...DEFAULT_SITE_SETTINGS, ...settings }),
+      ...normalizeSiteSettings(settings),
       updated_at: new Date().toISOString(),
     };
     const { id: _ignoredId, ...payload } = updated;
 
-    const source = supabase.from("site_settings");
-    const check = landingKey
-      ? source.select("id, updated_at, landing_content")
-      : source.select("id, updated_at");
-    const { data: existing, error: fetchError } = await check.limit(1).maybeSingle();
+    const { data: existing, error: fetchError } = await supabase.from("site_settings")
+      .select("id, updated_at, landing_content").limit(1).maybeSingle();
 
     if (fetchError) {
       if (isMissingColumnError(fetchError)) throw new Error(MIGRATION_HINT);
       throw new Error("Gagal memeriksa konfigurasi situs di database.");
     }
 
-    if (existing && (settings.id !== existing.id || (settings.updated_at ?? null) !== existing.updated_at)) {
+    if (settings.id !== existing?.id || (settings.updated_at ?? null) !== (existing?.updated_at ?? null)) {
       throw new Error("Pengaturan sudah berubah sejak dibuka. Salin draft yang ingin dipertahankan, lalu muat ulang CMS.");
     }
 
     // Preserve the raw JSON for other sections, including fields this editor doesn't know about.
-    const storedLanding = existing && "landing_content" in existing ? existing.landing_content : undefined;
-    if (landingKey && existing && (!storedLanding || typeof storedLanding !== "object" || Array.isArray(storedLanding))) {
+    const storedLanding = existing?.landing_content ?? {};
+    if (typeof storedLanding !== "object" || Array.isArray(storedLanding)) {
       throw new Error("Konten beranda tidak valid. Periksa pengaturan situs sebelum menyimpan.");
     }
-    const changes = landingKey && existing
+    const changes = landingKey
       ? {
           updated_at: updated.updated_at,
-          landing_content: {
-            ...(typeof storedLanding === "object" ? storedLanding : {}),
-            [landingKey]: updated.landing_content[landingKey],
-          },
+          ...(landingKey === "contact" && { email: updated.email.trim(), whatsapp_number: updated.whatsapp_number.trim() }),
+          landing_content: { ...storedLanding, [landingKey]: updated.landing_content[landingKey] },
         }
-      : payload;
+      : { ...payload, landing_content: { ...storedLanding, ...payload.landing_content } };
     const table = supabase.from("site_settings");
     let mutation = existing?.id ? table.update(changes).eq("id", existing.id) : table.insert(payload);
     if (existing) {
@@ -107,6 +98,7 @@ export const siteSettingsApi = {
     const { data, error } = await mutation.select().single();
     if (error || !data) {
       if (isMissingColumnError(error)) throw new Error(MIGRATION_HINT);
+      if (error?.code === "PGRST116") throw new Error("Data telah berubah. Muat ulang CMS sebelum menyimpan kembali.");
       throw new Error("Gagal menyimpan perubahan pengaturan situs ke database.");
     }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, FileQuestion, RefreshCw } from "lucide-react";
+import { subscribeToChanges } from "@/src/lib/api/contentEvents";
 import { projectsApi } from "@/src/lib/api/projects";
 import type { Project } from "@/src/types/project";
 import { Button } from "./ui/button";
@@ -39,7 +40,8 @@ export default function ProjectDetail({ id, lang }: { id?: string; lang: Project
       }
     };
     void load();
-    return () => controller.abort();
+    const unsubscribe = subscribeToChanges("projects", () => setAttempt(n => n + 1));
+    return () => { controller.abort(); unsubscribe(); };
   }, [id, attempt]);
 
   if (status === "loading") return <ProjectLoading lang={lang} />;
@@ -65,6 +67,6 @@ export default function ProjectDetail({ id, lang }: { id?: string; lang: Project
     );
   }
 
-  const raw = (idLang && project.detailed_content_id?.trim()) || project.detailed_content;
+  const raw = (idLang && project.detailed_content_id?.trim()) || project.detailed_content?.trim() || project.detailed_content_id;
   return <ProjectArticle project={project} lang={lang} content={readProjectContent(raw)} />;
 }

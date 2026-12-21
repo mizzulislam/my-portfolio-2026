@@ -900,7 +900,7 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
           <SectionCard
             icon={IdCard}
             title="Identitas & Kontak"
-            description="Data profil umum yang disimpan di pengaturan situs."
+            description="Email dan WhatsApp juga digunakan di Kontak dan Footer. Kosongkan untuk menyembunyikan tautannya."
           >
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <TextInput
@@ -914,7 +914,6 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
                 id="site-email"
                 label="Email Utama"
                 type="email"
-                required
                 value={form.email}
                 onChange={(v) => setField("email", v)}
               />
