@@ -179,7 +179,13 @@ function SummaryPageBody({
       {page.blocks.length > 0 && (
         <div className="file-canvas-blocks @container">
           {page.blocks.map((block) => (
-            <BlockRenderer key={block.id} block={block} lang={lang} inDialog />
+            <div
+              key={block.id}
+              className="file-measure-chunk"
+              data-split-part={block.id.endsWith("--split-text--0") || block.id.endsWith("--split-text") ? "text" : undefined}
+            >
+              <BlockRenderer block={block} lang={lang} inDialog />
+            </div>
           ))}
         </div>
       )}

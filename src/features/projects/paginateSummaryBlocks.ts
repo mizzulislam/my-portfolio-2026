@@ -31,31 +31,6 @@ function styleSpacingCost(block: BlockItem) {
   return extraPx / 520 + lineBoost;
 }
 
-function splitLongParagraphHtml(html: string): string[] {
-  if (typeof DOMParser === "undefined") return [html];
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  const root = doc.body.firstElementChild;
-  if (!root || root.tagName.toUpperCase() !== "P") return [html];
-  const plain = stripHtmlText(html);
-  if (countWords(plain) < 45) return [html];
-
-  const sentences = plain.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g);
-  if (!sentences || sentences.length < 2) return [html];
-
-  const chunks: string[] = [];
-  let bucket = "";
-  for (const s of sentences) {
-    if (bucket.trim() && (countWords(bucket) >= 26 || countWords(bucket) + countWords(s) > 32)) {
-      chunks.push(`<p>${bucket.trim()}</p>`);
-      bucket = s;
-    } else {
-      bucket += s;
-    }
-  }
-  if (bucket.trim()) chunks.push(`<p>${bucket.trim()}</p>`);
-  return chunks.length > 1 ? chunks : [html];
-}
-
 function expandBlock(block: BlockItem): BlockItem[] {
   if (block.type === "grid" && Array.isArray(block.data?.items) && block.data.items.length > 1) {
     const items = block.data.items;
@@ -73,44 +48,20 @@ function expandBlock(block: BlockItem): BlockItem[] {
     }));
   }
 
-  if (block.type === "table" && Array.isArray(block.data?.rows) && block.data.rows.length > 4) {
-    const rows = block.data.rows as string[][];
-    const chunks: BlockItem[] = [];
-    for (let i = 0; i < rows.length; i += 4) {
-      chunks.push({
-        ...block,
-        id: `${block.id}--tbl-${i}`,
-        style: block.style
-          ? {
-              ...block.style,
-              spaceBefore: i === 0 ? block.style.spaceBefore : 0,
-              spaceAfter: i + 4 >= rows.length ? block.style.spaceAfter : 0,
-            }
-          : undefined,
-        data: { ...block.data, rows: rows.slice(i, i + 4), rowHeights: block.data.rowHeights?.slice(i, i + 4) },
-      });
-    }
-    return chunks;
-  }
-
-  if (block.type === "accordion" && Array.isArray(block.data?.items) && block.data.items.length > 3) {
+  if (block.type === "accordion" && Array.isArray(block.data?.items) && block.data.items.length > 1) {
     const items = block.data.items;
-    const chunks: BlockItem[] = [];
-    for (let i = 0; i < items.length; i += 2) {
-      chunks.push({
-        ...block,
-        id: `${block.id}--acc-${i}`,
-        style: block.style
-          ? {
-              ...block.style,
-              spaceBefore: i === 0 ? block.style.spaceBefore : 0,
-              spaceAfter: i + 2 >= items.length ? block.style.spaceAfter : 0,
-            }
-          : undefined,
-        data: { ...block.data, items: items.slice(i, i + 2) },
-      });
-    }
-    return chunks;
+    return items.map((item: unknown, idx: number) => ({
+      ...block,
+      id: `${block.id}--acc-${idx}`,
+      style: block.style
+        ? {
+            ...block.style,
+            spaceBefore: idx === 0 ? block.style.spaceBefore : 0,
+            spaceAfter: idx === items.length - 1 ? block.style.spaceAfter : 0,
+          }
+        : undefined,
+      data: { ...block.data, items: [item] },
+    }));
   }
 
   if (block.type === "split-banner") {
@@ -134,7 +85,7 @@ function expandBlock(block: BlockItem): BlockItem[] {
       });
       const textExpanded = expandBlock({
         ...block,
-        id: `${block.id}--text`,
+        id: `${block.id}--split-text`,
         type: "text",
         style: block.style ? { ...block.style, spaceBefore: 0 } : undefined,
         data: { html: combinedHtml },
@@ -155,22 +106,9 @@ function expandBlock(block: BlockItem): BlockItem[] {
 
   const rawChunks: string[] = [];
   for (const el of children) {
-    const tag = el.tagName.toUpperCase();
-    if ((tag === "UL" || tag === "OL") && el.children.length > 5) {
-      const items = Array.from(el.children);
-      for (let i = 0; i < items.length; i += 4) {
-        const clone = el.cloneNode(false) as HTMLElement;
-        if (tag === "OL" && i > 0) clone.setAttribute("start", String(i + 1));
-        for (const item of items.slice(i, i + 4)) clone.appendChild(item.cloneNode(true));
-        rawChunks.push(clone.outerHTML);
-      }
-      continue;
-    }
     const text = stripHtmlText(el.outerHTML);
     if (!text && !el.querySelector("img, hr, table, video")) continue;
-    for (const part of splitLongParagraphHtml(el.outerHTML)) {
-      rawChunks.push(part);
-    }
+    rawChunks.push(el.outerHTML);
   }
 
   if (rawChunks.length <= 1) return [block];
@@ -180,7 +118,7 @@ function expandBlock(block: BlockItem): BlockItem[] {
     const current = rawChunks[i];
     const match = current.match(/^<([a-zA-Z0-9]+)/);
     const tag = match ? match[1].toUpperCase() : "";
-    if (isHeadingTag(tag) && i + 1 < rawChunks.length && countWords(stripHtmlText(rawChunks[i + 1])) <= 36) {
+    if (isHeadingTag(tag) && i + 1 < rawChunks.length) {
       merged.push(`${current}${rawChunks[i + 1]}`);
       i += 1;
     } else {

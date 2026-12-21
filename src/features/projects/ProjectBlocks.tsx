@@ -59,13 +59,13 @@ export function resolveBlockStyleCss(style?: BlockStyle, inDialog = false): CSSP
   if (!style) return undefined;
   const css: CSSProperties & Record<string, string> = {};
   if (typeof style.spaceBefore === "number" && style.spaceBefore !== 0) {
-    css.marginTop = `${inDialog ? Math.round(style.spaceBefore * 0.75) : style.spaceBefore}px`;
+    css.marginTop = `${style.spaceBefore}px`;
   }
   if (typeof style.spaceAfter === "number" && style.spaceAfter !== 0) {
-    css.marginBottom = `${inDialog ? Math.round(style.spaceAfter * 0.75) : style.spaceAfter}px`;
+    css.marginBottom = `${style.spaceAfter}px`;
   }
   if (typeof style.padding === "number" && style.padding > 0) {
-    css.padding = `${inDialog ? Math.round(style.padding * 0.72) : style.padding}px`;
+    css.padding = `${style.padding}px`;
   }
   if (style.backgroundColor) css.backgroundColor = style.backgroundColor;
   if (style.textColor) css.color = style.textColor;
@@ -179,10 +179,17 @@ export const BlockRenderer = memo(function BlockRendererImpl({
     switch (block.type) {
       case "text":
         return <Body html={data.html} />;
-      case "divider":
+      case "divider": {
+        const rawColor = typeof data.color === "string" ? data.color : undefined;
+        const isPaleOnPaper =
+          inDialog &&
+          rawColor &&
+          /^(rgba?\(\s*255\s*,\s*255\s*,\s*255|#fff(?:fff)?(?:[0-9a-f]{2})?)$/i.test(rawColor.trim());
+        const dividerColor = isPaleOnPaper ? "rgba(32, 30, 35, 0.16)" : rawColor;
         return <hr className={cn("my-3", data.style === "dashed" && "border-dashed",
           data.style === "double" && "border-t-4 border-double", data.style === "dots" && "border-dotted")}
-          style={{ borderColor: data.color }} />;
+          style={dividerColor ? { borderColor: dividerColor } : undefined} />;
+      }
       case "media":
         return data.url ? (
           <figure className="space-y-3">
@@ -192,13 +199,22 @@ export const BlockRenderer = memo(function BlockRendererImpl({
         ) : null;
       case "table": {
         const padding = data.cellPadding === "compact" ? "p-2" : data.cellPadding === "spacious" ? "p-6" : "p-4";
+        const refCanvasW = Math.max(320, Number(block.position?.w) || canvasWidth);
+        const resolveColWidth = (raw?: string) => {
+          if (!raw) return undefined;
+          if (!inDialog) return raw;
+          const m = raw.trim().match(/^([\d.]+)px$/i);
+          if (!m) return raw;
+          const pct = (parseFloat(m[1]) / refCanvasW) * 100;
+          return `${Math.round(pct * 10) / 10}%`;
+        };
         return (
           <div tabIndex={0} role="region" aria-label={id ? "Tabel proyek" : "Project table"}
             className="overflow-x-auto rounded-lg border focus-visible:outline-2 focus-visible:outline-ring">
-            <table className="w-full border-collapse text-left text-sm [overflow-wrap:normal]">
+            <table className={cn("w-full border-collapse text-left [overflow-wrap:normal]", !inDialog && "text-sm")}>
               <thead className="border-b bg-muted/60" style={data.headerBg ? { backgroundColor: data.headerBg } : undefined}>
                 <tr>{data.headers.map((header: string, i: number) => (
-                  <th key={i} scope="col" className={padding} style={{ width: data.columnWidths?.[i] }}>{header}</th>
+                  <th key={i} scope="col" className={padding} style={{ width: resolveColWidth(data.columnWidths?.[i]) }}>{header}</th>
                 ))}</tr>
               </thead>
               <tbody className="divide-y">
@@ -215,9 +231,9 @@ export const BlockRenderer = memo(function BlockRendererImpl({
       case "grid":
         return (
           <div className={cn("grid gap-5", !inDialog && "@lg:grid-cols-2", !inDialog && data.columns === 3 && "@2xl:grid-cols-3")}>
-            {data.items.map((item: Item, i: number) => (
-              <div key={i} className="min-w-0 space-y-2 border-t pt-4">
-                <h3 className="font-display text-xl font-bold tracking-tight">{item.title}</h3>
+            {data.items.map((item: Item & { continuation?: boolean }, i: number) => (
+              <div key={i} className={cn("min-w-0 space-y-2", !item.continuation && "border-t pt-4")}>
+                {item.title && <h3 className="font-display text-xl font-bold tracking-tight">{item.title}</h3>}
                 <Body html={item.content} />
               </div>
             ))}

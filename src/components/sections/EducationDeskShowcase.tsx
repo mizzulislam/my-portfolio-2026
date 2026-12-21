@@ -356,7 +356,7 @@ export function EducationDeskShowcase({
       ref={sectionRef}
       id="education-showcase"
       {...touch.sectionHandlers}
-      className="h-screen min-h-[640px] w-full min-w-0 flex flex-col lg:block pt-8 sm:pt-10 pb-0 px-6 sm:px-10 md:px-14 relative z-20 overflow-x-clip bg-background shadow-[0_-24px_60px_rgba(0,0,0,0.28)]"
+      className="h-screen min-h-[640px] w-full min-w-0 flex flex-col pt-8 sm:pt-10 pb-0 px-6 sm:px-10 md:px-14 relative z-20 overflow-x-clip bg-background shadow-[0_-24px_60px_rgba(0,0,0,0.28)]"
     >
       <InteractiveGrid isDark={isDark} />
 
@@ -521,7 +521,7 @@ export function EducationDeskShowcase({
         </h2>
       </div>
 
-      <div className="w-full min-w-0 max-w-7xl mx-auto relative z-10 flex flex-1 flex-col lg:flex-none">
+      <div className="w-full min-w-0 max-w-7xl mx-auto relative z-10 flex flex-1 flex-col min-h-0">
         <div className="mb-4 flex min-h-6 min-w-0 justify-end pt-2 sm:mb-6 sm:min-h-7">
           {educationItems.length > 1 && (
             <div
@@ -579,20 +579,20 @@ export function EducationDeskShowcase({
           )}
         </div>
 
-        {/* Interactive Wooden Desk Stage: 1 Book at a time */}
+        {/* Interactive Wooden Desk Stage: Keep entire desk inside #education-showcase so only the opened drawer protrudes into Section 5 */}
         <div
           ref={stageRef}
-          className="relative max-lg:w-[140%] max-lg:left-1/2 max-lg:-translate-x-1/2 max-lg:translate-y-[-8px] max-lg:mx-0 w-full min-w-0 max-w-[980px] mx-auto mt-auto lg:mt-3 px-0 lg:px-12 sm:px-16 -mb-[12px] flex items-center justify-center select-none [overflow-anchor:none]"
+          className="relative max-lg:w-[140%] max-lg:left-1/2 max-lg:-translate-x-1/2 max-lg:mx-0 w-full min-w-0 max-w-[980px] lg:max-w-[min(980px,calc((max(100vh,640px)-8rem)*1.48+6rem))] mx-auto mt-auto px-0 lg:px-12 sm:px-16 mb-0 flex items-center justify-center select-none [overflow-anchor:none]"
         >
 
           {/* Desk + Centered Book + Interactive Bottom Drawer */}
           <div className="relative flex-1 min-w-0">
             <div className="relative">
-            {/* Grounded floor contact shadow under desk (shifted slightly left away from right window) */}
+            {/* Grounded floor contact shadow under desk (kept inside desk footprint so Section 5 stays untouched when drawer is closed) */}
             <div
               aria-hidden="true"
               className={cn(
-                "pointer-events-none absolute -bottom-2 left-[2%] right-[7%] h-8 sm:h-10 rounded-[100%] blur-xl transition-colors duration-300",
+                "pointer-events-none absolute bottom-1 left-[2%] right-[7%] h-7 sm:h-9 rounded-[100%] blur-lg transition-colors duration-300",
                 isDark ? "bg-black/75" : "bg-amber-950/35",
               )}
             />
