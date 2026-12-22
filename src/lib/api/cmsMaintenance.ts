@@ -26,7 +26,7 @@ const contentTables = {
   certifications: "certifications",
   categories: "cert_categories",
   experience: "experience",
-  education: "education",
+  // Education desk entries are stored in site_settings.landing_content.
   skills: "skills",
   softSkills: "soft_skills",
   hardSkills: "hard_skills",

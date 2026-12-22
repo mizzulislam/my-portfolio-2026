@@ -8,6 +8,7 @@
     "server": "tsx server.ts",
     "build": "vite build",
     "preview": "vite preview",
+    "test:access": "node --import tsx --test scripts/portfolio-access.test.mjs",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit"
   },
@@ -57,6 +58,7 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/nodemailer": "^8.0.0",
