@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Routes, Route, Outlet, useLocation } from "react-router-dom";
 import { MotionConfig } from 'motion/react';
 const ProjectPage = lazy(() =>
@@ -13,7 +13,7 @@ import { translations } from './constants';
 import { Toaster } from "./components/ui/sonner";
 import { OverlayScrollbar } from "./components/layout/OverlayScrollbar";
 import { PageReady } from "./components/layout/PageReady";
-import { trackPublicRouteVisit } from "./lib/homeReturnState";
+import { isPublicSubpagePath, trackPublicRouteVisit } from "./lib/homeReturnState";
 import type { PortfolioMode } from "./types/portfolioMode";
 
 import { usePortfolioCertifications } from "./hooks/usePortfolioCertifications";
@@ -41,10 +41,18 @@ export default function App() {
       : "analyst",
   );
   const [section3Slide, setSection3Slide] = useState<'education' | 'work'>('education');
+  const [musicVolumePercent, setMusicVolumePercent] = useState(50);
   const { pathname } = useLocation();
   trackPublicRouteVisit(pathname);
   const audioRef = useRef<HTMLAudioElement>(null);
-  const userToggledMusicRef = useRef(false);
+  const userPausedMusicRef = useRef(false);
+  const scrollInitiatedMusicRef = useRef(false);
+  const pendingActivationAfterScrollRef = useRef(false);
+  const targetVolumeRef = useRef(0.5);
+  const introBoostRef = useRef(0);
+  const settledSection2Ref = useRef(false);
+  const prevVerticalProgressRef = useRef(0);
+  const volumeRafRef = useRef<number | null>(null);
 
   const t = translations[lang];
 
@@ -52,62 +60,171 @@ export default function App() {
     document.documentElement.classList.toggle("dark", isDark);
   }, [isDark]);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const pathname = window.location.pathname;
-    if (pathname.startsWith("/admin") || pathname.startsWith("/login")) return;
+  const clampVolume = (value: number) => Math.max(0.5, Math.min(1, value));
+
+  const syncVolumePercent = useCallback((volume: number) => {
+    const pct = Math.round(clampVolume(volume) * 100);
+    setMusicVolumePercent((prev) => (prev === pct ? prev : pct));
+  }, []);
+
+  const scheduleVolumeRamp = useCallback(() => {
     const audio = audioRef.current;
     if (!audio) return;
+    if (audio.paused) {
+      audio.volume = targetVolumeRef.current;
+      return;
+    }
+    if (volumeRafRef.current !== null) return;
 
-    let cancelled = false;
-    const events: (keyof WindowEventMap)[] = ["pointerup", "touchend", "click", "keydown"];
-
-    const cleanupListeners = () => {
-      events.forEach((evt) => window.removeEventListener(evt, handleGesture, true));
+    let lastTime = performance.now();
+    const stepRamp = (now: number) => {
+      volumeRafRef.current = null;
+      const el = audioRef.current;
+      if (!el || el.paused) return;
+      const target = targetVolumeRef.current;
+      const diff = target - el.volume;
+      if (Math.abs(diff) <= 0.004) {
+        el.volume = target;
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0.004, (now - lastTime) / 1000));
+      lastTime = now;
+      const factor = 1 - Math.exp(-12 * dt);
+      el.volume = Math.max(0, Math.min(1, el.volume + diff * factor));
+      volumeRafRef.current = window.requestAnimationFrame(stepRamp);
     };
 
-    const handleGesture = (event: Event) => {
-      if (cancelled || userToggledMusicRef.current) {
-        cleanupListeners();
+    volumeRafRef.current = window.requestAnimationFrame(stepRamp);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (volumeRafRef.current !== null) {
+        window.cancelAnimationFrame(volumeRafRef.current);
+      }
+    };
+  }, []);
+
+  const attemptScrollPlay = useCallback(() => {
+    if (typeof window === "undefined") return;
+    if (pathname.startsWith("/admin") || pathname.startsWith("/login")) return;
+    scrollInitiatedMusicRef.current = true;
+    if (userPausedMusicRef.current) return;
+    const audio = audioRef.current;
+    if (!audio || !audio.paused) return;
+
+    const initialVol = clampVolume(targetVolumeRef.current);
+    audio.volume = initialVol;
+    syncVolumePercent(initialVol);
+    audio
+      .play()
+      .then(() => {
+        pendingActivationAfterScrollRef.current = false;
+      })
+      .catch(() => {
+        // Cold desktop wheel events may wait for the next valid user gesture after scrolling starts.
+        pendingActivationAfterScrollRef.current = true;
+      });
+  }, [pathname, syncVolumePercent]);
+
+  const handleScrollMusicProgress = useCallback(
+    ({
+      introRatio,
+      verticalRatio,
+      heroOnly,
+    }: {
+      introRatio: number;
+      verticalRatio: number;
+      heroOnly: boolean;
+    }) => {
+      const clampedVertical = Math.max(0, Math.min(1, verticalRatio));
+      const clampedIntro = Math.max(0, Math.min(1, introRatio));
+
+      let nextTarget: number;
+      if (heroOnly) {
+        settledSection2Ref.current = false;
+        introBoostRef.current = Math.max(introBoostRef.current, clampedIntro * 0.5);
+        nextTarget = clampVolume(0.5 + introBoostRef.current);
+      } else {
+        if (clampedVertical >= 0.985) {
+          settledSection2Ref.current = true;
+          introBoostRef.current = 0;
+        } else if (clampedVertical < prevVerticalProgressRef.current - 0.004) {
+          introBoostRef.current = Math.min(introBoostRef.current, clampedVertical * 0.18);
+        } else if (!settledSection2Ref.current) {
+          introBoostRef.current = Math.max(introBoostRef.current, clampedIntro * 0.18);
+        }
+        prevVerticalProgressRef.current = clampedVertical;
+        const boost = settledSection2Ref.current ? 0 : introBoostRef.current;
+        nextTarget = clampVolume(0.5 + 0.5 * clampedVertical + boost * (1 - clampedVertical));
+      }
+
+      targetVolumeRef.current = nextTarget;
+      syncVolumePercent(nextTarget);
+      scheduleVolumeRamp();
+    },
+    [scheduleVolumeRamp, syncVolumePercent],
+  );
+
+  // Full 100% default volume on public subpages.
+  useEffect(() => {
+    if (!isPublicSubpagePath(pathname)) return;
+    targetVolumeRef.current = 1;
+    syncVolumePercent(1);
+    scheduleVolumeRamp();
+  }, [pathname, scheduleVolumeRamp, syncVolumePercent]);
+
+  // Only fulfill a browser-blocked play request AFTER the visitor already scrolled in Hero.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (pathname.startsWith("/admin") || pathname.startsWith("/login")) return;
+    const events: (keyof WindowEventMap)[] = ["touchend", "keydown", "pointerup", "click"];
+
+    const retryPendingPlay = (event: Event) => {
+      if (
+        !pendingActivationAfterScrollRef.current ||
+        !scrollInitiatedMusicRef.current ||
+        userPausedMusicRef.current
+      ) {
         return;
       }
       const target = event.target as Element | null;
       if (target?.closest?.("[data-music-toggle]")) return;
+      const audio = audioRef.current;
+      if (!audio || !audio.paused) {
+        pendingActivationAfterScrollRef.current = false;
+        return;
+      }
+      audio.volume = clampVolume(targetVolumeRef.current);
+      syncVolumePercent(audio.volume);
       audio
         .play()
         .then(() => {
-          if (!cancelled) cleanupListeners();
+          pendingActivationAfterScrollRef.current = false;
         })
         .catch(() => {});
     };
 
     events.forEach((evt) =>
-      window.addEventListener(evt, handleGesture, { capture: true, passive: true }),
+      window.addEventListener(evt, retryPendingPlay, { capture: true, passive: true }),
     );
-
-    audio
-      .play()
-      .then(() => {
-        if (!cancelled) cleanupListeners();
-      })
-      .catch(() => {
-        // Browsers block unmuted autoplay before a user gesture; first interaction starts it.
-      });
-
     return () => {
-      cancelled = true;
-      cleanupListeners();
+      events.forEach((evt) => window.removeEventListener(evt, retryPendingPlay, true));
     };
-  }, []);
+  }, [pathname, syncVolumePercent]);
 
   const toggleMusic = () => {
     const audio = audioRef.current;
     if (!audio) return;
-    userToggledMusicRef.current = true;
+    pendingActivationAfterScrollRef.current = false;
     if (!audio.paused) {
+      userPausedMusicRef.current = true;
       audio.pause();
       setIsMusicPlaying(false);
     } else {
+      userPausedMusicRef.current = false;
+      audio.volume = clampVolume(targetVolumeRef.current);
+      syncVolumePercent(audio.volume);
       audio
         .play()
         .then(() => setIsMusicPlaying(true))
@@ -121,7 +238,6 @@ export default function App() {
       <OverlayScrollbar isDark={isDark} />
       <audio
         ref={audioRef}
-        autoPlay
         loop
         preload="auto"
         onPlay={() => setIsMusicPlaying(true)}
@@ -193,6 +309,9 @@ export default function App() {
             setIsDark={setIsDark}
             isMusicPlaying={isMusicPlaying}
             toggleMusic={toggleMusic}
+            musicVolumePercent={musicVolumePercent}
+            onHeroScrollStart={attemptScrollPlay}
+            onScrollMusicProgress={handleScrollMusicProgress}
             identityMode={identityMode}
             setIdentityMode={setIdentityMode}
             section3Slide={section3Slide}

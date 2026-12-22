@@ -14,6 +14,8 @@ interface HeroProps extends SectionProps {
   hero: typeof DEFAULT_LANDING_CONTENT.hero;
   skipIntro?: boolean;
   onIntroStart?: () => void;
+  onScrollStart?: () => void;
+  onIntroProgress?: (progress: number) => void;
   lang?: "en" | "id";
   mode?: "analyst" | "creator";
   setMode?: (mode: "analyst" | "creator") => void;
@@ -56,6 +58,8 @@ export function Hero({
   setMode,
   skipIntro = false,
   onIntroStart,
+  onScrollStart,
+  onIntroProgress,
 }: HeroProps) {
   const d = DEFAULT_LANDING_CONTENT.hero;
   const introText = pick(hero.intro, d.intro, lang);
@@ -104,6 +108,7 @@ export function Hero({
   const scrollAccumRef = useRef<number>(0);
   const lastStepTimeRef = useRef<number>(0);
   const touchStartYRef = useRef<number | null>(null);
+  const touchScrolledRef = useRef(false);
   const lenis = useLenis();
   const heroArea = useRef<HTMLDivElement>(null);
   const visible = useSectionActivity(heroArea);
@@ -111,6 +116,10 @@ export function Hero({
   useEffect(() => {
     if (inIntro) onIntroStart?.();
   }, [inIntro, onIntroStart]);
+  useEffect(() => {
+    const progress = step <= 0 ? 0 : (step - 1) / Math.max(1, maxStep - 1);
+    onIntroProgress?.(Math.max(0, Math.min(1, progress)));
+  }, [step, maxStep, onIntroProgress]);
 
   // Safety check in case browser restores scroll position asynchronously after mount
   useEffect(() => {
@@ -179,11 +188,13 @@ export function Hero({
       e.preventDefault();
       e.stopPropagation();
       if (e.deltaY > 0) {
+        onScrollStart?.();
         advanceStep(e.deltaY);
       }
     };
 
     const handleTouchStart = (e: TouchEvent) => {
+      touchScrolledRef.current = false;
       if (e.touches[0]) {
         touchStartYRef.current = e.touches[0].clientY;
       }
@@ -195,14 +206,23 @@ export function Hero({
       if (touchStartYRef.current === null || !e.touches[0]) return;
       const diff = touchStartYRef.current - e.touches[0].clientY;
       if (diff > 2) {
+        touchScrolledRef.current = true;
+        onScrollStart?.();
         touchStartYRef.current = e.touches[0].clientY;
         advanceStep(diff * getHeroScrollConfig().touchMultiplier);
       }
     };
 
+    const handleTouchEnd = () => {
+      if (!touchScrolledRef.current) return;
+      touchScrolledRef.current = false;
+      onScrollStart?.();
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "ArrowDown" || e.key === "PageDown" || e.key === " ") {
         e.preventDefault();
+        onScrollStart?.();
         advanceStep(999);
       }
     };
@@ -220,6 +240,7 @@ export function Hero({
       passive: false,
       capture: true,
     });
+    window.addEventListener("touchend", handleTouchEnd, { passive: true });
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("hashchange", handleHashChange);
 
@@ -230,10 +251,11 @@ export function Hero({
       window.removeEventListener("touchmove", handleTouchMove, {
         capture: true,
       });
+      window.removeEventListener("touchend", handleTouchEnd);
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("hashchange", handleHashChange);
     };
-  }, [step, maxStep, advanceStep, skipIntro]);
+  }, [step, maxStep, advanceStep, skipIntro, onScrollStart]);
 
   const visibleWordCount = Math.min(step + 1, words.length);
   const isShrunk = step >= shrinkStep;
@@ -255,7 +277,7 @@ export function Hero({
         if (step < maxStep) advanceStep(999);
       }}
       className={cn(
-        "sticky top-0 z-0 h-dvh md:h-screen min-h-[640px] flex flex-col justify-between items-center overflow-hidden bg-background pt-20 pb-12 px-4 sm:px-6 select-none",
+        "sticky top-0 z-0 h-dvh md:h-screen min-h-[640px] flex flex-col justify-between items-center overflow-hidden bg-background pt-20 pb-16 sm:pb-12 px-4 sm:px-6 select-none",
         step < maxStep && "max-md:touch-none",
       )}
     >
@@ -543,6 +565,7 @@ export function Hero({
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
+              onScrollStart?.();
               const targetY = window.innerHeight;
               if (lenis) {
                 lenis.scrollTo(targetY, {

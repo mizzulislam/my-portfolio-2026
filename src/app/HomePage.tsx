@@ -350,6 +350,13 @@ interface HomePageProps {
   setIsDark: (dark: boolean) => void;
   isMusicPlaying: boolean;
   toggleMusic: () => void;
+  musicVolumePercent: number;
+  onHeroScrollStart: () => void;
+  onScrollMusicProgress: (progress: {
+    introRatio: number;
+    verticalRatio: number;
+    heroOnly: boolean;
+  }) => void;
   identityMode: "analyst" | "creator";
   setIdentityMode: (mode: "analyst" | "creator") => void;
   section3Slide: "education" | "work";
@@ -358,9 +365,12 @@ interface HomePageProps {
 
 export default function HomePage({
   t, lang, setLang, isDark, setIsDark, isMusicPlaying, toggleMusic,
+  musicVolumePercent, onHeroScrollStart, onScrollMusicProgress,
   identityMode, setIdentityMode, section3Slide, setSection3Slide,
 }: HomePageProps) {
   const { state } = useLocation();
+  const [heroIntroRatio, setHeroIntroRatio] = useState(0);
+  const heroIntroRatioRef = useRef(0);
   const [initialReturn] = useState<HomeReturnSnapshot | null>(() =>
     consumeHomeReturnSnapshot(state),
   );
@@ -638,7 +648,107 @@ export default function HomePage({
     }
   }, [identityMode]);
 
+  const handleHeroIntroProgress = useCallback((ratio: number) => {
+    heroIntroRatioRef.current = ratio;
+    setHeroIntroRatio(ratio);
+  }, []);
+
   const heroOnly = identityMode === "creator";
+
+  useEffect(() => {
+    const computeVerticalRatio = () => {
+      if (heroOnly) return 0;
+      const section2Top = getSectionDocumentTop("mode-showcase") ?? window.innerHeight;
+      const span = Math.max(1, section2Top);
+      return Math.max(0, Math.min(1, window.scrollY / span));
+    };
+
+    onScrollMusicProgress({
+      introRatio: heroIntroRatioRef.current,
+      verticalRatio: computeVerticalRatio(),
+      heroOnly,
+    });
+  }, [heroIntroRatio, heroOnly, onScrollMusicProgress]);
+
+  useEffect(() => {
+    const getVerticalRatio = () => {
+      if (heroOnly) return 0;
+      const section2Top = getSectionDocumentTop("mode-showcase") ?? window.innerHeight;
+      return Math.max(0, Math.min(1, window.scrollY / Math.max(1, section2Top)));
+    };
+
+    let touchStartY: number | null = null;
+    let touchSwiped = false;
+    const mountedAt = performance.now();
+
+    const handleScroll = () => {
+      if (
+        !isRestoringReturnRef.current &&
+        deskNavigation === null &&
+        window.scrollY > 4 &&
+        performance.now() - mountedAt > 250
+      ) {
+        onHeroScrollStart();
+      }
+      onScrollMusicProgress({
+        introRatio: heroIntroRatioRef.current,
+        verticalRatio: getVerticalRatio(),
+        heroOnly,
+      });
+    };
+
+    const handleWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) > 1) {
+        onHeroScrollStart();
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === "ArrowDown" ||
+        e.key === "PageDown" ||
+        e.key === "ArrowUp" ||
+        e.key === "PageUp" ||
+        e.key === " "
+      ) {
+        onHeroScrollStart();
+      }
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      touchSwiped = false;
+      touchStartY = e.touches[0]?.clientY ?? null;
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (touchStartY === null || !e.touches[0]) return;
+      if (Math.abs(touchStartY - e.touches[0].clientY) > 4) {
+        touchSwiped = true;
+        onHeroScrollStart();
+      }
+    };
+
+    const handleTouchEnd = () => {
+      if (!touchSwiped) return;
+      touchSwiped = false;
+      onHeroScrollStart();
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("wheel", handleWheel, { passive: true });
+    window.addEventListener("keydown", handleKeyDown, { passive: true });
+    window.addEventListener("touchstart", handleTouchStart, { passive: true });
+    window.addEventListener("touchmove", handleTouchMove, { passive: true });
+    window.addEventListener("touchend", handleTouchEnd, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("wheel", handleWheel);
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("touchstart", handleTouchStart);
+      window.removeEventListener("touchmove", handleTouchMove);
+      window.removeEventListener("touchend", handleTouchEnd);
+    };
+  }, [heroOnly, deskNavigation, onHeroScrollStart, onScrollMusicProgress]);
 
   return (
     <ReactLenis root>
@@ -687,6 +797,8 @@ export default function HomePage({
           mode={identityMode}
           setMode={setIdentityMode}
           onIntroStart={onIntroStart}
+          onScrollStart={onHeroScrollStart}
+          onIntroProgress={handleHeroIntroProgress}
           skipIntro={deskNavigation !== null || initialReturn !== null}
         />
         {!heroOnly && (
@@ -808,9 +920,20 @@ export default function HomePage({
       {/* Music Notifier at Bottom Right */}
       <AnimatePresence>
         {isMusicPlaying && (
-          <div className="fixed bottom-6 right-6 z-[100]">
-            <MusicPlayingIndicator isDark={isDark} />
-          </div>
+          <motion.div
+            initial={{ opacity: 0, y: 10, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.96 }}
+            transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+            className="fixed bottom-3 right-3 sm:bottom-6 sm:right-6 z-[100] max-w-[calc(100vw-1.5rem)]"
+          >
+            <MusicPlayingIndicator
+              isDark={isDark}
+              lang={lang}
+              volumePercent={musicVolumePercent}
+              onToggle={toggleMusic}
+            />
+          </motion.div>
         )}
       </AnimatePresence>
       </div>
@@ -823,29 +946,102 @@ export default function HomePage({
   );
 }
 
-function MusicPlayingIndicator({ isDark }: { isDark: boolean }) {
+function MusicPlayingIndicator({
+  isDark,
+  lang,
+  volumePercent,
+  onToggle,
+}: {
+  isDark: boolean;
+  lang: "id" | "en";
+  volumePercent: number;
+  onToggle: () => void;
+}) {
+  const statusLabel = lang === "id" ? "Sedang Diputar" : "Now Playing";
+  const toggleLabel =
+    lang === "id"
+      ? "Jeda musik latar: Perunggu — Gemilang"
+      : "Pause background music: Perunggu — Gemilang";
+
   return (
-    <div className={`px-5 py-3 rounded-2xl border backdrop-blur-md flex items-center gap-3 shadow-2xl ${isDark ? 'bg-slate-900/80 border-white/10' : 'bg-white/80 border-slate-200'}`}>
-      <div className="flex gap-0.5 items-end h-4">
-        {[0.4, 0.7, 0.3, 0.9, 0.5].map((h, i) => (
-          <div
+    <button
+      type="button"
+      data-music-toggle="true"
+      onClick={onToggle}
+      aria-label={toggleLabel}
+      title={toggleLabel}
+      data-glow-theme={isDark ? "dark" : "light"}
+      className={`glow-border-control group relative inline-flex min-h-11 items-center gap-2.5 sm:gap-3 rounded-full border backdrop-blur-md pl-2 pr-3.5 py-1.5 sm:pl-2.5 sm:pr-4 sm:py-1.5 text-left cursor-pointer transition-transform duration-150 ease-out active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+        isDark
+          ? "bg-card/88 border-white/15 text-foreground"
+          : "bg-card/92 border-border/90 text-foreground"
+      }`}
+    >
+      <span aria-hidden="true" className="glow-border-stroke" />
+
+      {/* Rotating Vinyl Emblem */}
+      <span
+        aria-hidden="true"
+        className={`relative z-10 flex size-7 sm:size-8 shrink-0 items-center justify-center rounded-full border ${
+          isDark
+            ? "border-white/15 bg-slate-950 text-slate-100"
+            : "border-slate-900/15 bg-slate-900 text-white"
+        }`}
+      >
+        <svg
+          viewBox="0 0 28 28"
+          className="size-full animate-[spin_7.5s_linear_infinite] motion-reduce:animate-none"
+          fill="none"
+        >
+          <circle cx="14" cy="14" r="11.5" stroke="currentColor" strokeOpacity="0.18" strokeWidth="0.9" />
+          <circle cx="14" cy="14" r="8.5" stroke="currentColor" strokeOpacity="0.16" strokeWidth="0.8" />
+          <path
+            d="M14 4.2A9.8 9.8 0 0 1 23.8 14"
+            stroke="currentColor"
+            strokeOpacity="0.48"
+            strokeWidth="1"
+            strokeLinecap="round"
+          />
+          <circle cx="14" cy="14" r="4.2" fill="var(--primary)" />
+          <circle cx="14" cy="14" r="1.35" fill="var(--card)" />
+        </svg>
+      </span>
+
+      {/* Track Metadata & Live Scroll Volume */}
+      <span className="relative z-10 flex min-w-0 flex-col">
+        <span className="flex items-center gap-1.5 text-[10px] font-medium leading-none uppercase tracking-[0.14em] text-muted-foreground">
+          <span>{statusLabel}</span>
+          <span aria-hidden="true" className="opacity-50">·</span>
+          <span className="tabular-nums font-semibold text-primary dark:text-blue-400">
+            {volumePercent}%
+          </span>
+        </span>
+        <span className="mt-1 truncate text-xs font-semibold leading-none tracking-tight text-foreground">
+          Perunggu — Gemilang
+        </span>
+      </span>
+
+      {/* Equalizer Visualizer */}
+      <span
+        aria-hidden="true"
+        className="relative z-10 ml-0.5 flex h-3.5 items-end gap-[2.5px] pl-1"
+      >
+        {[
+          { delay: "0s", peak: "100%" },
+          { delay: "0.18s", peak: "68%" },
+          { delay: "0.09s", peak: "90%" },
+          { delay: "0.26s", peak: "55%" },
+        ].map((bar, i) => (
+          <span
             key={i}
-            className="w-0.5 bg-blue-500 rounded-full animate-music-bar"
+            className="w-[2.5px] rounded-full bg-primary animate-music-bar"
             style={{
-              animationDelay: `${i * 0.1}s`,
-              height: `${h * 100}%`
+              height: bar.peak,
+              animationDelay: bar.delay,
             }}
           />
         ))}
-      </div>
-      <div className="flex flex-col">
-        <span className={`text-[8px] font-black uppercase tracking-widest opacity-50 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-          Now Playing
-        </span>
-        <span className={`text-[10px] font-bold uppercase tracking-widest ${isDark ? 'text-blue-400' : 'text-blue-600'}`}>
-          Perunggu - Gemilang
-        </span>
-      </div>
-    </div>
+      </span>
+    </button>
   );
 }
