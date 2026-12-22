@@ -1,7 +1,12 @@
-import { lazy, Suspense, useCallback, useState, useEffect, useRef } from "react";
+import { lazy, Suspense, useCallback, useLayoutEffect, useState, useEffect, useRef } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useLocation } from "react-router-dom";
-import { ReactLenis } from "lenis/react";
+import { ReactLenis, useLenis } from "lenis/react";
+import {
+  consumeHomeReturnSnapshot,
+  writeHomeReturnSnapshot,
+  type HomeReturnSnapshot,
+} from "../lib/homeReturnState";
 import { preloadSection, sectionPreloadEnabled, useIdlePreload, useSectionPreload } from "../hooks/useSectionPreload";
 import { useSiteSettings } from "../hooks/useSiteSettings";
 import { usePortfolioSkills } from "../hooks/usePortfolioSkills";
@@ -68,6 +73,221 @@ function getSectionTargetTop(target: HTMLElement) {
     if (coverStage) return coverStage.getBoundingClientRect().top;
   }
   return target.getBoundingClientRect().top;
+}
+
+function getSectionDocumentTop(id: string): number | null {
+  if (id === "hero") return 0;
+  if (id === "mode-showcase") {
+    const anchor =
+      document.querySelector<HTMLElement>("[data-mode-showcase-anchor]") ??
+      document.getElementById("mode-showcase");
+    return anchor ? Math.round(anchor.getBoundingClientRect().top + window.scrollY) : null;
+  }
+  if (id === educationSectionId || id === workSectionId) {
+    const track =
+      document.querySelector<HTMLElement>("[data-desks-track]") ??
+      document.getElementById(id);
+    return track ? Math.round(track.getBoundingClientRect().top + window.scrollY) : null;
+  }
+  const el = document.getElementById(id);
+  if (!el) return null;
+  return Math.round(getSectionTargetTop(el) + window.scrollY);
+}
+
+function captureHomeSnapshot(
+  slide: "education" | "work",
+  mode: "analyst" | "creator",
+): HomeReturnSnapshot {
+  const scrollY = Math.round(window.scrollY);
+  if (mode === "creator") {
+    return {
+      scrollY,
+      sectionId: "hero",
+      sectionOffset: Math.max(0, scrollY),
+      slide,
+      mode,
+      updatedAt: Date.now(),
+    };
+  }
+  const activeDesk = slide === "work" ? workSectionId : educationSectionId;
+  const order = [
+    "hero",
+    "mode-showcase",
+    activeDesk,
+    "work-approach",
+    "my-projects",
+    "skills",
+    "certifications",
+    "contact",
+    "footer",
+  ];
+  const footerTop = getSectionDocumentTop("footer");
+  const nearBottom =
+    scrollY + window.innerHeight >= document.documentElement.scrollHeight - 48;
+  if (
+    footerTop !== null &&
+    (footerTop <= scrollY + window.innerHeight * 0.6 || nearBottom)
+  ) {
+    return {
+      scrollY,
+      sectionId: "footer",
+      sectionOffset: Math.round(scrollY - footerTop),
+      slide,
+      mode,
+      updatedAt: Date.now(),
+    };
+  }
+  const focusY = scrollY + Math.min(220, window.innerHeight * 0.3);
+  let chosenId = "hero";
+  let chosenTop = 0;
+  for (const id of order) {
+    const top = getSectionDocumentTop(id);
+    if (top === null) continue;
+    if (top <= focusY) {
+      chosenId = id;
+      chosenTop = top;
+    }
+  }
+  return {
+    scrollY,
+    sectionId: chosenId,
+    sectionOffset:
+      chosenId === "hero" ? Math.max(0, scrollY) : Math.round(scrollY - chosenTop),
+    slide,
+    mode,
+    updatedAt: Date.now(),
+  };
+}
+
+function HomeReturnRestorer({
+  snapshot,
+  focusCertificateLink,
+  onFinish,
+}: {
+  snapshot: HomeReturnSnapshot | null;
+  focusCertificateLink: boolean;
+  onFinish: () => void;
+}) {
+  const lenis = useLenis();
+  const lenisRef = useRef(lenis);
+  lenisRef.current = lenis;
+  const doneRef = useRef(false);
+  const aligningRef = useRef(false);
+  const lastAlignedYRef = useRef<number | null>(null);
+
+  const computeTargetY = useCallback(() => {
+    if (!snapshot) return 0;
+    const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    if (snapshot.sectionId === "hero") {
+      return Math.min(Math.max(0, snapshot.scrollY), maxY);
+    }
+    const docTop = getSectionDocumentTop(snapshot.sectionId);
+    const rawY =
+      docTop !== null
+        ? Math.max(0, docTop + snapshot.sectionOffset)
+        : Math.max(0, snapshot.scrollY);
+    return Math.min(rawY, maxY);
+  }, [snapshot]);
+
+  useLayoutEffect(() => {
+    if (!snapshot || doneRef.current) return;
+
+    const applyTarget = (force: boolean) => {
+      if (doneRef.current) return;
+      const targetY = computeTargetY();
+      if (
+        !force &&
+        lastAlignedYRef.current !== null &&
+        Math.abs(targetY - lastAlignedYRef.current) <= 2
+      ) {
+        return;
+      }
+      aligningRef.current = true;
+      lastAlignedYRef.current = targetY;
+      try {
+        if (lenisRef.current) {
+          lenisRef.current.stop();
+          lenisRef.current.scrollTo(targetY, { immediate: true, force: true });
+          lenisRef.current.start();
+        }
+        if (Math.abs(window.scrollY - targetY) > 1) {
+          window.scrollTo({ top: targetY, behavior: "instant" });
+        }
+      } finally {
+        window.requestAnimationFrame(() => {
+          aligningRef.current = false;
+        });
+      }
+    };
+
+    applyTarget(true);
+
+    if (focusCertificateLink && snapshot.sectionId === "certifications") {
+      const certCta = document.querySelector<HTMLElement>("#certifications .certificate-cta");
+      certCta?.focus({ preventScroll: true });
+    }
+
+    const events = new AbortController();
+    const observer = new ResizeObserver(() => applyTarget(false));
+    const finish = () => {
+      if (doneRef.current) return;
+      doneRef.current = true;
+      aligningRef.current = false;
+      observer.disconnect();
+      events.abort();
+      window.clearTimeout(timeoutId);
+      onFinish();
+    };
+
+    const handleScroll = () => {
+      if (doneRef.current || aligningRef.current || lastAlignedYRef.current === null) return;
+      if (Math.abs(window.scrollY - lastAlignedYRef.current) > 24) {
+        finish();
+      }
+    };
+
+    const timeoutId = window.setTimeout(finish, 1400);
+    const watched = [
+      "hero",
+      "mode-showcase",
+      educationSectionId,
+      workSectionId,
+      "work-approach",
+      "my-projects",
+      "skills",
+      "certifications",
+      "contact",
+      "footer",
+    ];
+    for (const id of watched) {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el);
+    }
+    window.addEventListener("scroll", handleScroll, { passive: true, signal: events.signal });
+    window.addEventListener("portfolio:navigate", finish, { signal: events.signal });
+    for (const evt of ["wheel", "pointerdown", "touchstart", "keydown", "hashchange"]) {
+      window.addEventListener(evt, finish, { passive: true, signal: events.signal });
+    }
+
+    return () => {
+      observer.disconnect();
+      events.abort();
+      window.clearTimeout(timeoutId);
+    };
+  }, [snapshot, focusCertificateLink, computeTargetY, onFinish]);
+
+  useEffect(() => {
+    if (!snapshot || doneRef.current || !lenis) return;
+    const targetY = computeTargetY();
+    aligningRef.current = true;
+    lastAlignedYRef.current = targetY;
+    lenis.scrollTo(targetY, { immediate: true, force: true });
+    window.requestAnimationFrame(() => {
+      aligningRef.current = false;
+    });
+  }, [lenis, snapshot, computeTargetY]);
+
+  return null;
 }
 
 function focusContentSection(target: HTMLElement, returnToArchiveLink: boolean) {
@@ -141,10 +361,21 @@ export default function HomePage({
   identityMode, setIdentityMode, section3Slide, setSection3Slide,
 }: HomePageProps) {
   const { state } = useLocation();
+  const [initialReturn] = useState<HomeReturnSnapshot | null>(() =>
+    consumeHomeReturnSnapshot(state),
+  );
+  const [isRestoringReturn, setIsRestoringReturn] = useState(() => initialReturn !== null);
+  const isRestoringReturnRef = useRef(isRestoringReturn);
+  isRestoringReturnRef.current = isRestoringReturn;
+  const finishReturnRestore = useCallback(() => {
+    isRestoringReturnRef.current = false;
+    setIsRestoringReturn(false);
+  }, []);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [contactFormOpen, setContactFormOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [deskNavigation, setDeskNavigation] = useState<{ id: string; direct: boolean } | null>(() => {
+    if (initialReturn) return null;
     const id = linkedSection();
     if (isContentSection(id)) return { id, direct: true };
     return id === "mode-showcase" || id === "work-approach" || id === "my-projects" || id === "project-carousel"
@@ -160,7 +391,24 @@ export default function HomePage({
   const prepareEarly = sectionPreloadEnabled && introStarted && !saveData && !deskNavigation;
   const desksNear = useSectionPreload(desksRef, 1);
   const earlyDesk = useIdlePreload(prepareEarly && !desksNear, 300);
-  const requestedDesk = deskNavigation?.id === workSectionId || deskNavigation?.id === educationSectionId;
+  const requestedDesk =
+    deskNavigation?.id === workSectionId ||
+    deskNavigation?.id === educationSectionId ||
+    Boolean(
+      initialReturn &&
+        initialReturn.sectionId !== "hero" &&
+        initialReturn.sectionId !== "mode-showcase",
+    );
+  const returningSkipProjectIntro = Boolean(
+    initialReturn &&
+      ["my-projects", "skills", "certifications", "contact", "footer"].includes(
+        initialReturn.sectionId,
+      ),
+  );
+  const returningNearCert = Boolean(
+    initialReturn &&
+      ["certifications", "contact", "footer"].includes(initialReturn.sectionId),
+  );
   const showActive = earlyDesk || desksNear || requestedDesk || deskMounted;
   // Mount the other slide only after the active lazy module has committed.
   // Keep both in place on approach, including during the horizontal animation.
@@ -194,7 +442,7 @@ export default function HomePage({
     };
   }, []);
   const certNear = useSectionPreload(certRef, 1.5);
-  const certificates = useCertificateCollection(certNear);
+  const certificates = useCertificateCollection(certNear || returningNearCert);
   const modeQuery = identityMode === "creator" ? "?mode=seni" : "";
   const { full_name, landing_content } = settings;
   const displayName = full_name?.trim() || SITE_NAME;
@@ -263,7 +511,53 @@ export default function HomePage({
     return true;
   };
 
+  useLayoutEffect(() => {
+    if (!initialReturn) return;
+    if (initialReturn.mode !== identityMode) {
+      setIdentityMode(initialReturn.mode);
+    }
+    if (initialReturn.slide !== section3Slide) {
+      setSection3Slide(initialReturn.slide);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
+    if (window.location.pathname !== "/") return;
+    let timer: number | null = null;
+    const persistSnapshot = () => {
+      if (window.location.pathname !== "/") return;
+      if (isRestoringReturnRef.current) return;
+      writeHomeReturnSnapshot(captureHomeSnapshot(section3Slide, identityMode));
+    };
+    const handleScrollSave = () => {
+      if (timer !== null) return;
+      timer = window.setTimeout(() => {
+        timer = null;
+        persistSnapshot();
+      }, 120);
+    };
+    const handleBeforeAction = () => {
+      if (window.location.pathname !== "/") return;
+      writeHomeReturnSnapshot(captureHomeSnapshot(section3Slide, identityMode));
+    };
+
+    if (!isRestoringReturnRef.current) {
+      persistSnapshot();
+    }
+    window.addEventListener("scroll", handleScrollSave, { passive: true });
+    document.addEventListener("click", handleBeforeAction, true);
+    document.addEventListener("pointerdown", handleBeforeAction, true);
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      window.removeEventListener("scroll", handleScrollSave);
+      document.removeEventListener("click", handleBeforeAction, true);
+      document.removeEventListener("pointerdown", handleBeforeAction, true);
+    };
+  }, [section3Slide, identityMode]);
+
+  useEffect(() => {
+    if (initialReturn) return;
     const openLinkedDesk = () => {
       const hash = linkedSection();
       if (hash === "my-projects" || hash === "project-carousel" || hash === "work-approach" || hash === "mode-showcase") {
@@ -285,7 +579,7 @@ export default function HomePage({
     openLinkedDesk();
     window.addEventListener("hashchange", openLinkedDesk);
     return () => window.removeEventListener("hashchange", openLinkedDesk);
-  }, [setSection3Slide]);
+  }, [setSection3Slide, initialReturn]);
 
   useEffect(() => {
     if (!deskNavigation) return;
@@ -393,14 +687,14 @@ export default function HomePage({
           mode={identityMode}
           setMode={setIdentityMode}
           onIntroStart={onIntroStart}
-          skipIntro={deskNavigation !== null}
+          skipIntro={deskNavigation !== null || initialReturn !== null}
         />
         {!heroOnly && (
           <>
-        <ModeVideoShowcase settings={settings} isDark={isDark} lang={lang} skipIntro={deskNavigation !== null} prepareEarly={prepareEarly} />
+        <ModeVideoShowcase settings={settings} isDark={isDark} lang={lang} skipIntro={deskNavigation !== null || initialReturn !== null} prepareEarly={prepareEarly} />
         <div className="relative z-20 bg-background">
           {/* Section 3: Horizontal Carousel between Education & Work/Organization */}
-          <div ref={desksRef} className="relative z-30 w-full overflow-x-clip">
+          <div ref={desksRef} data-desks-track="true" className="relative z-30 w-full overflow-x-clip">
             <motion.div
               initial={false}
               animate={{ x: section3Slide === "education" ? "0%" : "-50%" }}
@@ -463,6 +757,7 @@ export default function HomePage({
               isMusicPlaying={isMusicPlaying}
               toggleMusic={toggleMusic}
               content={landing_content.projects_overview}
+              skipIntro={returningSkipProjectIntro}
             />
           </div>
         {/* Section 7 follows the project archive; next section slides over it like Hero -> Section 2. */}
@@ -519,6 +814,11 @@ export default function HomePage({
         )}
       </AnimatePresence>
       </div>
+      <HomeReturnRestorer
+        snapshot={initialReturn}
+        focusCertificateLink={Boolean((state as { focusCertificateLink?: boolean } | null)?.focusCertificateLink)}
+        onFinish={finishReturnRestore}
+      />
     </ReactLenis>
   );
 }

@@ -22,6 +22,7 @@ import { useAboutPhotos } from "../hooks/useAboutPhotos";
 import { useSiteSettings } from "../hooks/useSiteSettings";
 import { getSafeImageUrl } from "../lib/imageHelper";
 import { useDocumentSeo, buildBreadcrumbSchema, SITE_NAME, SITE_ORIGIN } from "../lib/seo";
+import { getSubpageReturnTarget, markReturningToHome } from "../lib/homeReturnState";
 import { cn } from "../lib/utils";
 
 const FALLBACK_PORTFOLIO_PHOTOS = [
@@ -367,6 +368,10 @@ export default function AboutDetailPage({
 
   const currentChapter = chapters[activeChapter] || chapters[0];
 
+  const homeReturn = getSubpageReturnTarget(
+    identityMode === "creator" ? "/?mode=seni" : "/",
+  );
+
   return (
     <div
       className={cn(
@@ -383,7 +388,9 @@ export default function AboutDetailPage({
         )}
       >
         <Link
-          to="/"
+          to={homeReturn.to}
+          state={homeReturn.state}
+          onClick={markReturningToHome}
           className={cn(
             "group relative inline-flex items-center gap-2 px-5 py-2 rounded-full border bg-transparent text-xs sm:text-sm font-medium italic transition-all duration-300",
             inFooter ? "pointer-events-none" : "pointer-events-auto",

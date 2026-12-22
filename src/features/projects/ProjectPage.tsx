@@ -4,6 +4,11 @@ import { ArrowLeft } from "lucide-react";
 import { SmartEdgePanel } from "@/src/components/layout/SmartEdgePanel";
 import { SubpageFooter } from "@/src/components/layout/SubpageFooter";
 import { useSiteSettings } from "@/src/hooks/useSiteSettings";
+import {
+  clearSubpageReturnState,
+  getSubpageReturnTarget,
+  markReturningToHome,
+} from "@/src/lib/homeReturnState";
 import { useDocumentSeo, SITE_NAME } from "@/src/lib/seo";
 
 const ProjectDetail = lazy(() => import("@/src/components/ProjectDetail"));
@@ -59,6 +64,8 @@ export function ProjectPage({
   const backTo = `/${modeQuery}#my-projects`;
   const idLang = lang === "id";
   const identityMode = modeQuery === "?mode=seni" ? "creator" : "analyst";
+  const logoReturn = getSubpageReturnTarget(`/${modeQuery}`);
+  const backReturn = getSubpageReturnTarget(backTo, { projectId: id });
 
   useDocumentSeo({
     title: idLang ? `Detail Proyek — ${SITE_NAME}` : `Project Details — ${SITE_NAME}`,
@@ -86,16 +93,19 @@ export function ProjectPage({
         isMusicPlaying={isMusicPlaying}
         contactLabel={copy.contact[lang].trim()}
         contactHref={`/${modeQuery}#contact`}
-        onContactClick={() => navigate(`/${modeQuery}#contact`)}
+        onContactClick={() => {
+          clearSubpageReturnState();
+          navigate(`/${modeQuery}#contact`, { state: { explicitSectionTarget: true } });
+        }}
       />
       <header className="relative z-40 border-b bg-card/95 backdrop-blur-md dark:bg-background/95">
         <nav className={`${projectGutter} flex min-h-14 items-center justify-between gap-2 sm:min-h-16`}>
           <div className="flex items-center gap-3 sm:gap-6">
-            <Link to={`/${modeQuery}`} aria-label={idLang ? "Beranda" : "Home"} className="hidden size-11 place-items-center focus-visible:outline-2 focus-visible:outline-ring min-[380px]:grid">
+            <Link to={logoReturn.to} state={logoReturn.state} onClick={markReturningToHome} aria-label={idLang ? "Beranda" : "Home"} className="hidden size-11 place-items-center focus-visible:outline-2 focus-visible:outline-ring min-[380px]:grid">
               <img src={`/assets/creative-ledger/brand/${isDark ? "dark" : "light"}-mode-logo.svg`} className="w-10" alt="" />
             </Link>
             <span aria-hidden="true" className="hidden h-6 w-px bg-border min-[380px]:block" />
-            <Link to={backTo} aria-label={copy.back[lang] || (idLang ? "Kembali" : "Back")} state={{ projectId: id }} className={`${projectAction} -ml-3 border-transparent px-3`}>
+            <Link to={backReturn.to} aria-label={copy.back[lang] || (idLang ? "Kembali" : "Back")} state={backReturn.state} onClick={markReturningToHome} className={`${projectAction} -ml-3 border-transparent px-3`}>
               <span aria-hidden="true" className="glow-border-stroke" />
               <ArrowLeft aria-hidden="true" className="motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:-translate-x-0.5" />
               {copy.back[lang]}

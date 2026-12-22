@@ -99,7 +99,10 @@ export const defaultContact = {
 export const defaultFooter = {
   text: {
     brand: pair("Portofolionya Izzul", "Izzul's Portfolio"),
-    bio: pair(""),
+    bio: pair(
+      "Portofolio ini adalah arsip kurasi karya, keahlian, lisensi sertifikasi, dan perjalanan Muhammad Izzul Islam dalam merancang solusi keuangan yang presisi serta sistem web modern.",
+      "This portfolio is a curated archive of Muhammad Izzul Islam's work, certifications, skills, and career journey bridging precise finance with modern web engineering.",
+    ),
     creatorBio: pair("Lewat foto, musik, dan ilustrasi, saya bercerita tentang hal-hal kecil yang saya jumpai sehari-hari.",
       "A photograph, a song, a sketch. Different ways to tell the stories I find in everyday life."),
     location: pair("WIB · Yogyakarta, ID"),

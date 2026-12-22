@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { motion } from "motion/react";
 import { Sun, Moon, Volume2, VolumeX, Mail, ChevronRight } from "lucide-react";
+import { clearSubpageReturnState } from "../../lib/homeReturnState";
 import { Tooltip } from "../ui/Tooltip";
 
 interface SmartEdgePanelProps {
@@ -135,6 +136,7 @@ export function SmartEdgePanel({
             <Tooltip side="right" offset={18} label="Perunggu - Gemilang">
             <button
               type="button"
+              data-music-toggle="true"
               onClick={toggleMusic}
               aria-label={lang === "id" ? "Putar atau jeda musik" : "Toggle music player"}
               className={`size-11 rounded-lg flex items-center justify-center transition-colors cursor-pointer sm:rounded-xl ${
@@ -162,6 +164,8 @@ export function SmartEdgePanel({
                     if (onContactClick) {
                       event.preventDefault();
                       onContactClick();
+                    } else if (contactHref?.includes("#")) {
+                      clearSubpageReturnState();
                     }
                   }}
                   aria-label={contactLabel}

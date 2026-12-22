@@ -6,6 +6,11 @@ import { SubpageFooter } from "../../components/layout/SubpageFooter";
 import { useSiteSettings } from "../../hooks/useSiteSettings";
 import { DEFAULT_SITE_SETTINGS } from "../../types/siteSettings";
 import { readStoragePreferences, saveStoragePreferences, type StoragePreferences } from "../../lib/storagePreferences";
+import {
+  clearSubpageReturnState,
+  getSubpageReturnTarget,
+  markReturningToHome,
+} from "../../lib/homeReturnState";
 import { useDocumentSeo, buildBreadcrumbSchema, SITE_NAME } from "../../lib/seo";
 import { documents } from "./content";
 import { policyPages, type PolicyPath } from "./pages";
@@ -110,14 +115,24 @@ export default function PolicyPage({ path, modeQuery, ...panel }: PolicyProps) {
     heading.current?.focus({ preventScroll: true });
   }, [title]);
 
+  const footerReturn = getSubpageReturnTarget(home + "#footer");
+  const logoReturn = getSubpageReturnTarget(home);
+
   return (
     <>
       <main className="policy-page" lang={lang}>
-        <SmartEdgePanel {...panel} contactHref={home + "#contact"} onContactClick={() => navigate(home + "#contact")} />
+        <SmartEdgePanel
+          {...panel}
+          contactHref={home + "#contact"}
+          onContactClick={() => {
+            clearSubpageReturnState();
+            navigate(home + "#contact", { state: { explicitSectionTarget: true } });
+          }}
+        />
         <div className="showcase-gutter">
           <header className="policy-top">
-            <Link to={home + "#footer"}><ArrowLeft aria-hidden="true" size={19} />{id ? "Kembali ke footer" : "Back to footer"}</Link>
-            <Link to={home} aria-label={id ? "Beranda" : "Home"}>
+            <Link to={footerReturn.to} state={footerReturn.state} onClick={markReturningToHome}><ArrowLeft aria-hidden="true" size={19} />{id ? "Kembali ke footer" : "Back to footer"}</Link>
+            <Link to={logoReturn.to} state={logoReturn.state} onClick={markReturningToHome} aria-label={id ? "Beranda" : "Home"}>
               <img alt="" width="48" height="25" src={`/assets/creative-ledger/brand/${isDark ? "dark" : "light"}-mode-logo.svg`} />
             </Link>
           </header>

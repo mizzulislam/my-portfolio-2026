@@ -22,6 +22,7 @@ type Props = {
   setLang?: (lang: "id" | "en") => void;
   isMusicPlaying?: boolean;
   toggleMusic?: () => void;
+  skipIntro?: boolean;
 };
 
 const pageSize = 8;
@@ -66,6 +67,7 @@ export function ProjectArchiveSection({
   setLang,
   isMusicPlaying = false,
   toggleMusic,
+  skipIntro = false,
 }: Props) {
   const id = lang === "id";
   const lenis = useLenis();
@@ -77,10 +79,10 @@ export function ProjectArchiveSection({
   // the transition into Education, unless navigation targets this archive.
   const prepareReader = useSectionPreload(section, 1.25);
   const visible = useSectionActivity(section);
-  const { projects, loading } = usePortfolioProjects(t, lang, near || !!returningId, content);
+  const { projects, loading } = usePortfolioProjects(t, lang, near || !!returningId || skipIntro, content);
   const [reader, setReader] = useState<typeof import("./ArchiveFolder")>();
   const [loadFailed, setLoadFailed] = useState(false);
-  const intro = useProjectTitleIntro(section, !!returningId || !content.title[lang].trim());
+  const intro = useProjectTitleIntro(section, skipIntro || !!returningId || !content.title[lang].trim());
   const [page, setPage] = useState(0);
   const [highlight, setHighlight] = useState<string>();
   const [mobile, setMobile] = useState(() =>

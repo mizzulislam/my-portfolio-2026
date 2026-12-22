@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } fro
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, GalleryHorizontal, Layers } from "lucide-react";
 import { useReducedMotionPreference } from "../../hooks/useReducedMotionPreference";
+import { getSubpageReturnTarget, markReturningToHome } from "../../lib/homeReturnState";
 import { useDocumentSeo, buildBreadcrumbSchema, SITE_NAME, SITE_ORIGIN } from "../../lib/seo";
 import { SmartEdgePanel } from "../../components/layout/SmartEdgePanel";
 import { SubpageFooter } from "../../components/layout/SubpageFooter";
@@ -139,11 +140,15 @@ export default function CertificateArchivePage({ mode, ...controls }: ArchivePro
     },
   });
 
+  const backReturn = getSubpageReturnTarget(home + "#certifications", {
+    focusCertificateLink: true,
+  });
+
   return <div className="cert-archive flex min-h-dvh flex-col bg-card text-foreground dark:bg-background" lang={lang}>
     <a href="#certificate-archive-heading" className="sr-only focus:not-sr-only">{id ? "Ke arsip" : "Skip to archive"}</a>
     <SmartEdgePanel {...controls} contactHref={home + "#contact"} />
     <header className="cert-top showcase-gutter flex min-h-16 items-center justify-between gap-4 border-b">
-      <Link className="inline-flex min-h-11 items-center gap-2 text-sm font-medium" to={home + "#certifications"} state={{ focusCertificateLink: true }}>
+      <Link className="inline-flex min-h-11 items-center gap-2 text-sm font-medium" to={backReturn.to} state={backReturn.state} onClick={markReturningToHome}>
         <ArrowLeft aria-hidden="true" size={19} /> {id ? "Kembali ke sertifikasi" : "Back to certifications"}
       </Link>
       {active && <span className="shrink-0 text-sm text-muted-foreground tabular-nums">

@@ -734,6 +734,14 @@ const LEGACY_BIO_ID =
   "Menjembatani ketepatan finansial dengan teknologi web modern, membangun pengalaman digital yang cepat, patuh aturan, dan intuitif.";
 const LEGACY_BIO_EN =
   "Bridging financial precision with modern web technologies, building performant, compliant, and intuitive digital experiences.";
+const SEO_TAGLINE_BIOS_ID = new Set([
+  "Muhammad Izzul Islam, Tax (CTT) & Web Developer — Sarjana Akuntansi Syariah UIN Sunan Kalijaga Yogyakarta & Teknisi Pajak Bersertifikat.",
+  "Muhammad Izzul Islam, FAT & AI Enthusiast — Sarjana Akuntansi Syariah UIN Sunan Kalijaga Yogyakarta & Teknisi Pajak Bersertifikat (CTT).",
+]);
+const SEO_TAGLINE_BIOS_EN = new Set([
+  "Muhammad Izzul Islam, Tax (CTT) & Web Developer — Sharia Accounting graduate (UIN Sunan Kalijaga) & Certified Tax Technician (CTT).",
+  "Muhammad Izzul Islam, FAT & AI Enthusiast — Sharia Accounting graduate (UIN Sunan Kalijaga) & Certified Tax Technician (CTT).",
+]);
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   full_name: "Muhammad Izzul Islam",
@@ -801,7 +809,7 @@ function normalizeWorkApproach(raw: unknown): WorkApproachContent {
 }
 
 /** Deep-merges a (possibly partial / legacy) landing_content payload with defaults. */
-export function normalizeLandingContent(raw: unknown, bio: Bilingual = { id: DEFAULT_SITE_SETTINGS.bio_id, en: DEFAULT_SITE_SETTINGS.bio_en }): LandingContent {
+export function normalizeLandingContent(raw: unknown, bio: Bilingual = defaultFooter.text.bio): LandingContent {
   const d = DEFAULT_LANDING_CONTENT;
   const src = (raw ?? {}) as {
     projects_overview?: unknown;
@@ -1078,7 +1086,23 @@ export function normalizeSiteSettings(raw: unknown): SiteSettings {
   }
   if (row.id) merged.id = row.id;
   if (row.updated_at) merged.updated_at = row.updated_at;
-  merged.landing_content = normalizeLandingContent(row.landing_content, { id: merged.bio_id, en: merged.bio_en });
+  const footerBio: Bilingual = {
+    id:
+      typeof row.bio_id === "string" &&
+      row.bio_id.trim() &&
+      row.bio_id !== LEGACY_BIO_ID &&
+      !SEO_TAGLINE_BIOS_ID.has(row.bio_id)
+        ? row.bio_id
+        : defaultFooter.text.bio.id,
+    en:
+      typeof row.bio_en === "string" &&
+      row.bio_en.trim() &&
+      row.bio_en !== LEGACY_BIO_EN &&
+      !SEO_TAGLINE_BIOS_EN.has(row.bio_en)
+        ? row.bio_en
+        : defaultFooter.text.bio.en,
+  };
+  merged.landing_content = normalizeLandingContent(row.landing_content, footerBio);
   merged.about_page_content = normalizeAboutPageContent(row.about_page_content);
   return merged;
 }

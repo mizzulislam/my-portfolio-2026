@@ -468,7 +468,7 @@ export function ModeVideoShowcase({
 
   return (
     <>
-    <div ref={anchorRef} aria-hidden="true" className="pointer-events-none h-0 w-full" />
+    <div ref={anchorRef} data-mode-showcase-anchor="true" aria-hidden="true" className="pointer-events-none h-0 w-full" />
     <section
       ref={sectionRef}
       id="mode-showcase"

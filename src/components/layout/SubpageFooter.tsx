@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { clearSubpageReturnState } from "../../lib/homeReturnState";
 import { useSiteSettings } from "../../hooks/useSiteSettings";
 import type { PortfolioMode } from "../../types/portfolioMode";
 import { Footer } from "./Footer";
@@ -27,7 +28,10 @@ export function SubpageFooter({
         settings={settings}
         variant="subpage"
         onNavigateSection={(id) => {
-          navigate(id === "hero" ? `/${modeQuery}` : `/${modeQuery}#${id}`);
+          clearSubpageReturnState();
+          navigate(id === "hero" ? `/${modeQuery}` : `/${modeQuery}#${id}`, {
+            state: { explicitSectionTarget: true },
+          });
           return true;
         }}
       />

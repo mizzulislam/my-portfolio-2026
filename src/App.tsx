@@ -4,7 +4,7 @@
  */
 
 import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
-import { Routes, Route, Outlet } from "react-router-dom";
+import { Routes, Route, Outlet, useLocation } from "react-router-dom";
 import { MotionConfig } from 'motion/react';
 const ProjectPage = lazy(() =>
   import("./features/projects/ProjectPage").then((m) => ({ default: m.ProjectPage })),
@@ -13,6 +13,7 @@ import { translations } from './constants';
 import { Toaster } from "./components/ui/sonner";
 import { OverlayScrollbar } from "./components/layout/OverlayScrollbar";
 import { PageReady } from "./components/layout/PageReady";
+import { trackPublicRouteVisit } from "./lib/homeReturnState";
 import type { PortfolioMode } from "./types/portfolioMode";
 
 import { usePortfolioCertifications } from "./hooks/usePortfolioCertifications";
@@ -40,7 +41,10 @@ export default function App() {
       : "analyst",
   );
   const [section3Slide, setSection3Slide] = useState<'education' | 'work'>('education');
+  const { pathname } = useLocation();
+  trackPublicRouteVisit(pathname);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const userToggledMusicRef = useRef(false);
 
   const t = translations[lang];
 
@@ -48,14 +52,67 @@ export default function App() {
     document.documentElement.classList.toggle("dark", isDark);
   }, [isDark]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const pathname = window.location.pathname;
+    if (pathname.startsWith("/admin") || pathname.startsWith("/login")) return;
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    let cancelled = false;
+    const events: (keyof WindowEventMap)[] = ["pointerup", "touchend", "click", "keydown"];
+
+    const cleanupListeners = () => {
+      events.forEach((evt) => window.removeEventListener(evt, handleGesture, true));
+    };
+
+    const handleGesture = (event: Event) => {
+      if (cancelled || userToggledMusicRef.current) {
+        cleanupListeners();
+        return;
+      }
+      const target = event.target as Element | null;
+      if (target?.closest?.("[data-music-toggle]")) return;
+      audio
+        .play()
+        .then(() => {
+          if (!cancelled) cleanupListeners();
+        })
+        .catch(() => {});
+    };
+
+    events.forEach((evt) =>
+      window.addEventListener(evt, handleGesture, { capture: true, passive: true }),
+    );
+
+    audio
+      .play()
+      .then(() => {
+        if (!cancelled) cleanupListeners();
+      })
+      .catch(() => {
+        // Browsers block unmuted autoplay before a user gesture; first interaction starts it.
+      });
+
+    return () => {
+      cancelled = true;
+      cleanupListeners();
+    };
+  }, []);
+
   const toggleMusic = () => {
-    if (!audioRef.current) return;
-    if (isMusicPlaying) { 
-      audioRef.current.pause(); 
-    } else { 
-      audioRef.current.play().catch(() => {}); 
+    const audio = audioRef.current;
+    if (!audio) return;
+    userToggledMusicRef.current = true;
+    if (!audio.paused) {
+      audio.pause();
+      setIsMusicPlaying(false);
+    } else {
+      audio
+        .play()
+        .then(() => setIsMusicPlaying(true))
+        .catch(() => setIsMusicPlaying(false));
     }
-    setIsMusicPlaying(!isMusicPlaying);
   };
 
   return (
@@ -64,8 +121,12 @@ export default function App() {
       <OverlayScrollbar isDark={isDark} />
       <audio
         ref={audioRef}
+        autoPlay
         loop
-        preload="none"
+        preload="auto"
+        onPlay={() => setIsMusicPlaying(true)}
+        onPause={() => setIsMusicPlaying(false)}
+        onEnded={() => setIsMusicPlaying(false)}
         src="/assets/portfolio/perunggu-gemilang.mp3"
       />
       <Suspense fallback={null}>
