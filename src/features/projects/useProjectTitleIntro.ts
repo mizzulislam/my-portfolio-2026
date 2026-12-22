@@ -5,9 +5,27 @@ import { lockPageScroll } from "../../lib/pageScrollLock";
 
 // Keep the former gallery's title gesture, ending as soon as the title docks.
 const skipIntroHashes = ["#my-projects", "#project-carousel", "#skills", "#certifications", "#certifications-backup", "#contact", "#contact-form", "#footer"];
-const HOLD = 1300;
-const TRAVEL = 350;
-const END = HOLD + TRAVEL;
+const INTRO_SCROLL_CONFIG = {
+  desktop: {
+    initialThreshold: 120,
+    hold: 1300,
+    travel: 350,
+    touchScrubMultiplier: 1.6,
+    touchEnterMultiplier: 2.2,
+  },
+  mobile: {
+    initialThreshold: 70,
+    hold: 620,
+    travel: 260,
+    touchScrubMultiplier: 2.0,
+    touchEnterMultiplier: 2.6,
+  },
+} as const;
+
+function getIntroScrollConfig() {
+  const isMobile = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
+  return isMobile ? INTRO_SCROLL_CONFIG.mobile : INTRO_SCROLL_CONFIG.desktop;
+}
 
 export function useProjectTitleIntro(section: RefObject<HTMLElement | null>, returning: boolean) {
   const lenis = useLenis();
@@ -59,9 +77,11 @@ export function useProjectTitleIntro(section: RefObject<HTMLElement | null>, ret
     let initialScroll = 0;
     const finish = () => setPhase("docked");
     const advance = (delta: number, upThreshold = 12) => {
+      const { initialThreshold, hold, travel } = getIntroScrollConfig();
+      const end = hold + travel;
       if (phase === "center" && (delta > 0 || effort.current > 1)) {
-        effort.current = Math.min(END, Math.max(0, effort.current + delta));
-        dock.set(Math.max(0, (effort.current - HOLD) / TRAVEL));
+        effort.current = Math.min(end, Math.max(0, effort.current + delta));
+        dock.set(Math.max(0, (effort.current - hold) / travel));
       } else if (delta < -upThreshold) {
         cooldown.current = Date.now() + 750;
         unlock();
@@ -71,7 +91,7 @@ export function useProjectTitleIntro(section: RefObject<HTMLElement | null>, ret
         else window.scrollTo({ top: y, behavior: "smooth" });
       } else if (delta > 0) {
         initialScroll += delta;
-        if (initialScroll >= 120) setPhase("center");
+        if (initialScroll >= initialThreshold) setPhase("center");
       }
     };
     const wheel = (e: WheelEvent) => {
@@ -89,7 +109,8 @@ export function useProjectTitleIntro(section: RefObject<HTMLElement | null>, ret
       const scrub = phase === "center" && (dy > 0 || effort.current > 1);
       if (scrub ? Math.abs(dy) <= 1 : dy <= 2 && dy >= -18) return;
       touchY.current = e.touches[0].clientY;
-      advance(dy * (scrub ? 1.6 : dy > 0 ? 2.2 : 2), 36);
+      const { touchScrubMultiplier, touchEnterMultiplier } = getIntroScrollConfig();
+      advance(dy * (scrub ? touchScrubMultiplier : dy > 0 ? touchEnterMultiplier : 2), 36);
     };
     const key = (e: KeyboardEvent) => {
       if (e.target instanceof Element && e.target.closest("input,textarea,button,a,select,[contenteditable=true]")) return;
@@ -102,7 +123,7 @@ export function useProjectTitleIntro(section: RefObject<HTMLElement | null>, ret
       }
     };
     const stop = smoothDock.on("change", value => {
-      if (effort.current >= END && value >= 0.996) finish();
+      if (dock.get() >= 0.999 && value >= 0.996) finish();
     });
     window.addEventListener("wheel", wheel, { passive: false, capture: true });
     window.addEventListener("touchstart", start, { passive: true });
@@ -126,7 +147,8 @@ export function useProjectTitleIntro(section: RefObject<HTMLElement | null>, ret
     if (ready || !pinned) return;
     if (phase === "hidden") setPhase("center");
     else {
-      effort.current = END;
+      const { hold, travel } = getIntroScrollConfig();
+      effort.current = hold + travel;
       dock.set(1);
     }
   };

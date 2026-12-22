@@ -24,6 +24,30 @@ const pick = (value: Bilingual, fallback: Bilingual, lang: "en" | "id") =>
 
 const modeButton = "min-h-11 font-bold text-muted-foreground hover:text-foreground aria-pressed:text-foreground transition-colors cursor-pointer whitespace-nowrap";
 
+const HERO_SCROLL_CONFIG = {
+  desktop: {
+    pauseThreshold: 560,
+    letterThreshold: 65,
+    stepThreshold: 380,
+    letterCooldown: 75,
+    stepCooldown: 240,
+    touchMultiplier: 2.2,
+  },
+  mobile: {
+    pauseThreshold: 240,
+    letterThreshold: 30,
+    stepThreshold: 160,
+    letterCooldown: 45,
+    stepCooldown: 135,
+    touchMultiplier: 2.8,
+  },
+} as const;
+
+function getHeroScrollConfig() {
+  const isMobile = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
+  return isMobile ? HERO_SCROLL_CONFIG.mobile : HERO_SCROLL_CONFIG.desktop;
+}
+
 export function Hero({
   hero,
   isDark,
@@ -106,17 +130,20 @@ export function Hero({
   const advanceStep = useCallback(
     (delta = 999) => {
       const now = Date.now();
+      const scrollConfig = getHeroScrollConfig();
       const isBeforePortfolio = step === shrinkStep;
       const isAfterPortfolio = step === dividerStep - 1;
       const isLetterPhase = step > shrinkStep && step < dividerStep - 1;
 
       const threshold =
         isBeforePortfolio || isAfterPortfolio
-          ? 560
+          ? scrollConfig.pauseThreshold
           : isLetterPhase
-            ? 65
-            : 380;
-      const cooldown = isLetterPhase ? 75 : 240;
+            ? scrollConfig.letterThreshold
+            : scrollConfig.stepThreshold;
+      const cooldown = isLetterPhase
+        ? scrollConfig.letterCooldown
+        : scrollConfig.stepCooldown;
 
       scrollAccumRef.current += delta;
       if (scrollAccumRef.current < threshold) return;
@@ -169,7 +196,7 @@ export function Hero({
       const diff = touchStartYRef.current - e.touches[0].clientY;
       if (diff > 2) {
         touchStartYRef.current = e.touches[0].clientY;
-        advanceStep(diff * 2.2);
+        advanceStep(diff * getHeroScrollConfig().touchMultiplier);
       }
     };
 
