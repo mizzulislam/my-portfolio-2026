@@ -147,7 +147,7 @@ export default function HomePage({
   const [deskNavigation, setDeskNavigation] = useState<{ id: string; direct: boolean } | null>(() => {
     const id = linkedSection();
     if (isContentSection(id)) return { id, direct: true };
-    return id === "mode-showcase" || id === "my-projects" || id === "project-carousel"
+    return id === "mode-showcase" || id === "work-approach" || id === "my-projects" || id === "project-carousel"
       ? { id: id === "project-carousel" ? "my-projects" : id, direct: true }
       : null;
   });
@@ -198,12 +198,12 @@ export default function HomePage({
   const modeQuery = identityMode === "creator" ? "?mode=seni" : "";
   const { full_name, landing_content } = settings;
   const displayName = full_name?.trim() || SITE_NAME;
-  const homeTitle = `${displayName}, Tax (CTT) & Web Developer`;
+  const homeTitle = `${displayName}, FAT & AI Enthusiast`;
   const homeDesc =
     (lang === "en" ? settings.bio_en : settings.bio_id)?.trim() ||
     (lang === "en"
-      ? `${displayName}, Tax (CTT) & Web Developer — Sharia Accounting graduate (UIN Sunan Kalijaga) & Certified Tax Technician (CTT).`
-      : `${displayName}, Tax (CTT) & Web Developer — Sarjana Akuntansi Syariah UIN Sunan Kalijaga Yogyakarta & Teknisi Pajak Bersertifikat.`);
+      ? `${displayName}, FAT & AI Enthusiast — Sharia Accounting graduate (UIN Sunan Kalijaga) & Certified Tax Technician (CTT).`
+      : `${displayName}, FAT & AI Enthusiast — Sarjana Akuntansi Syariah UIN Sunan Kalijaga Yogyakarta & Teknisi Pajak Bersertifikat (CTT).`);
   const sameAs = [settings.linkedin_url, settings.github_url, settings.instagram_url, settings.youtube_url]
     .map((u) => u?.trim())
     .filter((u): u is string => Boolean(u && /^https?:\/\//i.test(u)));
@@ -258,7 +258,7 @@ export default function HomePage({
     preloadSection(id);
     if (id === workSectionId || id === educationSectionId) {
       setSection3Slide(id === workSectionId ? "work" : "education");
-    } else if (id !== "mode-showcase" && id !== "my-projects" && !isContentSection(id)) return false;
+    } else if (id !== "mode-showcase" && id !== "work-approach" && id !== "my-projects" && !isContentSection(id)) return false;
     setDeskNavigation({ id, direct: false });
     return true;
   };
@@ -266,7 +266,7 @@ export default function HomePage({
   useEffect(() => {
     const openLinkedDesk = () => {
       const hash = linkedSection();
-      if (hash === "my-projects" || hash === "project-carousel" || hash === "mode-showcase") {
+      if (hash === "my-projects" || hash === "project-carousel" || hash === "work-approach" || hash === "mode-showcase") {
         setDeskNavigation({ id: hash === "project-carousel" ? "my-projects" : hash, direct: true });
         return;
       }
@@ -463,7 +463,6 @@ export default function HomePage({
               isMusicPlaying={isMusicPlaying}
               toggleMusic={toggleMusic}
               content={landing_content.projects_overview}
-              contactLabel={landing_content.projects_overview.contact[lang] || t.contactBtn}
             />
           </div>
         {/* Section 7 follows the project archive; next section slides over it like Hero -> Section 2. */}

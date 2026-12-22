@@ -20,10 +20,6 @@ export function ProjectArticle({ project, lang, content }: {
   const id = lang === "id";
   const copy = localize(useSiteSettings().landing_content.projects_overview, lang);
   const liveUrl = mediaUrl(project.live_url);
-  const actions = [
-    { href: liveUrl, label: copy.demo },
-    { href: mediaUrl(project.github_url), label: copy.repository },
-  ].filter(action => action.href && action.label);
   const title = (id && project.title_id) || project.title;
   const description = (id && project.desc_id) || project.description;
   const category = (id && project.category_id) || project.category;
@@ -87,14 +83,12 @@ export function ProjectArticle({ project, lang, content }: {
             <h1 className={cn("mt-5 max-w-[24ch] font-display text-[clamp(1.875rem,4.2cqw,3.5rem)] leading-[1.12] font-extrabold tracking-[-0.045em] text-balance",
               !showCover && "max-w-[27ch]")}>{title}</h1>
             {description && <p className="mt-5 max-w-[65ch] text-base leading-relaxed text-pretty text-muted-foreground @5xl/page:text-lg">{description}</p>}
-            {actions.length > 0 && (
-              <div className="mt-6 flex flex-wrap items-center gap-3">
-                {actions.map(({ href, label }, index) => <a key={index} className={`${projectAction} border-transparent bg-foreground px-5 text-background`} href={href} target="_blank" rel="noopener noreferrer">
-                  <span aria-hidden="true" className="glow-border-stroke" />
-                  {label}
-                  <ArrowUpRight aria-hidden="true" className="motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5" />
-                </a>)}
-              </div>
+            {liveUrl && copy.demo && (
+              <a className={`${projectAction} mt-6 border-transparent bg-foreground px-5 text-background`} href={liveUrl} target="_blank" rel="noopener noreferrer">
+                <span aria-hidden="true" className="glow-border-stroke" />
+                {copy.demo}
+                <ArrowUpRight aria-hidden="true" className="motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5" />
+              </a>
             )}
           </div>
           {showCover && (

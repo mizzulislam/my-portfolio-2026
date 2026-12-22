@@ -741,12 +741,12 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   title_id: "Analis Perpajakan & Keuangan | Pengembang Web",
   greeting_en: "Hello, I am",
   greeting_id: "Halo, saya",
-  bio_en: "Muhammad Izzul Islam, Tax (CTT) & Web Developer — Sharia Accounting graduate (UIN Sunan Kalijaga) & Certified Tax Technician (CTT).",
-  bio_id: "Muhammad Izzul Islam, Tax (CTT) & Web Developer — Sarjana Akuntansi Syariah UIN Sunan Kalijaga Yogyakarta & Teknisi Pajak Bersertifikat.",
+  bio_en: "Muhammad Izzul Islam, FAT & AI Enthusiast — Sharia Accounting graduate (UIN Sunan Kalijaga) & Certified Tax Technician (CTT).",
+  bio_id: "Muhammad Izzul Islam, FAT & AI Enthusiast — Sarjana Akuntansi Syariah UIN Sunan Kalijaga Yogyakarta & Teknisi Pajak Bersertifikat (CTT).",
   availability_status: "available",
   availability_badge_text: "Available for Opportunities",
   email: "mizzulislam.id@gmail.com",
-  whatsapp_number: "+6281234567890",
+  whatsapp_number: "+62 878-0256-8095",
   linkedin_url: "https://linkedin.com/in/mizzulislam",
   github_url: "https://github.com/mizzulislam",
   instagram_url: "https://www.instagram.com/m.izulislm/",
@@ -1072,6 +1072,10 @@ export function normalizeSiteSettings(raw: unknown): SiteSettings {
       (merged as any)[key] = v;
     }
   });
+  // Only interpret the legacy schema's sample number while importing pre-editor records.
+  if (!row.landing_content?.contact && merged.whatsapp_number.replace(/\D/g, "") === "6281234567890") {
+    merged.whatsapp_number = DEFAULT_SITE_SETTINGS.whatsapp_number;
+  }
   if (row.id) merged.id = row.id;
   if (row.updated_at) merged.updated_at = row.updated_at;
   merged.landing_content = normalizeLandingContent(row.landing_content, { id: merged.bio_id, en: merged.bio_en });

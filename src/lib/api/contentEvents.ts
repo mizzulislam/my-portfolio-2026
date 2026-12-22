@@ -1,19 +1,24 @@
 type Collection = "skills" | "certifications" | "projects" | "settings";
 
+function openChannel(name: string) {
+  try { return typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(name); }
+  catch { return null; }
+}
+
 // Broadcast only after the database confirms a write. No content is stored in the notification.
 export function publishChange(collection: Collection) {
   const name = "portfolio-" + collection + "-updated";
+  if (typeof window === "undefined") return;
   window.dispatchEvent(new Event(name));
-  if (typeof BroadcastChannel !== "undefined") {
-    const channel = new BroadcastChannel(name);
-    channel.postMessage("refresh");
-    channel.close();
-  }
+  const channel = openChannel(name);
+  try { channel?.postMessage("refresh"); }
+  catch { /* Storage restrictions must not turn a successful write into a failed save. */ }
+  finally { channel?.close(); }
 }
 
 export function subscribeToChanges(collection: Collection, refresh: () => void) {
   const name = "portfolio-" + collection + "-updated";
-  const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(name);
+  const channel = openChannel(name);
   if (channel) channel.onmessage = refresh;
   window.addEventListener(name, refresh);
   return () => {

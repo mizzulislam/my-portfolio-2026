@@ -15,7 +15,6 @@ export interface NormalizedProject {
   details: string[];
   image: string;
   liveUrl: string;
-  githubUrl: string;
   isDbProject: boolean;
   gallery: string[];
   detailedContent?: string;
@@ -78,7 +77,6 @@ export function usePortfolioProjects(t: Translation, lang: "id" | "en", enabled:
                 : [],
           image: getSafeImageUrl(p.image_url) || "",
           liveUrl: mediaUrl(p.live_url),
-          githubUrl: mediaUrl(p.github_url),
           isDbProject: true,
           gallery: (p.gallery_images ?? []).map(mediaUrl).filter(Boolean).map(getSafeImageUrl),
           detailedContent:
@@ -99,7 +97,6 @@ export function usePortfolioProjects(t: Translation, lang: "id" | "en", enabled:
       details: p.details || [],
       image: p.image?.startsWith("/src/") ? "" : p.image || "",
       liveUrl: p.link === "#" ? "" : p.link || "",
-      githubUrl: "",
       isDbProject: false,
       gallery: [],
       detailedContent: "",

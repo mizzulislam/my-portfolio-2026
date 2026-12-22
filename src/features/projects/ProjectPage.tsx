@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { SmartEdgePanel } from "@/src/components/layout/SmartEdgePanel";
 import { SubpageFooter } from "@/src/components/layout/SubpageFooter";
+import { useSiteSettings } from "@/src/hooks/useSiteSettings";
 import { useDocumentSeo, SITE_NAME } from "@/src/lib/seo";
 
 const ProjectDetail = lazy(() => import("@/src/components/ProjectDetail"));
@@ -42,7 +43,6 @@ export function ProjectPage({
   setLang,
   toggleMusic,
   isMusicPlaying,
-  contactLabel,
   modeQuery = "",
 }: {
   isDark: boolean;
@@ -51,10 +51,10 @@ export function ProjectPage({
   setLang: (lang: ProjectLanguage) => void;
   toggleMusic: () => void;
   isMusicPlaying: boolean;
-  contactLabel: string;
   modeQuery?: string;
 }) {
   const { id } = useParams();
+  const copy = useSiteSettings().landing_content.projects_overview;
   const navigate = useNavigate();
   const backTo = `/${modeQuery}#my-projects`;
   const idLang = lang === "id";
@@ -84,7 +84,7 @@ export function ProjectPage({
         setLang={setLang}
         toggleMusic={toggleMusic}
         isMusicPlaying={isMusicPlaying}
-        contactLabel={contactLabel}
+        contactLabel={copy.contact[lang].trim()}
         contactHref={`/${modeQuery}#contact`}
         onContactClick={() => navigate(`/${modeQuery}#contact`)}
       />
@@ -95,10 +95,10 @@ export function ProjectPage({
               <img src={`/assets/creative-ledger/brand/${isDark ? "dark" : "light"}-mode-logo.svg`} className="w-10" alt="" />
             </Link>
             <span aria-hidden="true" className="hidden h-6 w-px bg-border min-[380px]:block" />
-            <Link to={backTo} state={{ projectId: id }} className={`${projectAction} -ml-3 border-transparent px-3`}>
+            <Link to={backTo} aria-label={copy.back[lang] || (idLang ? "Kembali" : "Back")} state={{ projectId: id }} className={`${projectAction} -ml-3 border-transparent px-3`}>
               <span aria-hidden="true" className="glow-border-stroke" />
               <ArrowLeft aria-hidden="true" className="motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:-translate-x-0.5" />
-              {idLang ? "Proyek Saya" : "My Projects"}
+              {copy.back[lang]}
             </Link>
           </div>
         </nav>

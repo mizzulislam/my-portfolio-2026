@@ -22,6 +22,8 @@ interface HeroProps extends SectionProps {
 const pick = (value: Bilingual, fallback: Bilingual, lang: "en" | "id") =>
   value[lang]?.trim() || fallback[lang];
 
+const modeButton = "min-h-11 font-bold text-muted-foreground hover:text-foreground aria-pressed:text-foreground transition-colors cursor-pointer whitespace-nowrap";
+
 export function Hero({
   hero,
   isDark,
@@ -247,14 +249,13 @@ export function Hero({
       {/* Top Spacer */}
       <div className="h-1" />
 
-      {/* Center Stage with pre-allocated slots & equal vertical spacing */}
+      {/* Keep the FAT rows in both modes so the switch never follows the artwork's height. */}
       <div className={cn(
-        "mx-auto text-center relative z-10 flex flex-col items-center justify-center w-full -mt-6 sm:-mt-10",
-        mode === "creator" ? "gap-5 sm:gap-7" : "max-w-7xl gap-4 sm:gap-8",
+        "mx-auto text-center relative z-10 flex flex-col items-center justify-center w-full -mt-6 sm:-mt-10 gap-4 sm:gap-8",
+        mode !== "creator" && "max-w-7xl",
       )}>
-        {/* Row 1: Greeting -> continuously shrinks directly into its final slot (omitted in Mode Seni) */}
-        {mode !== "creator" && (
-          <div className="h-8 sm:h-16 flex items-center justify-center w-full">
+        <div className="h-8 sm:h-16 flex items-center justify-center w-full">
+          {mode !== "creator" && (
             <motion.div
               animate={{
                 y: isShrunk ? 0 : "var(--hero-greeting-offset)",
@@ -320,14 +321,11 @@ export function Hero({
                 </div>
               )}
             </motion.div>
-          </div>
-        )}
+          )}
+        </div>
 
-        {/* Row 2: Giant "PORTOFOLIO" in Mode FAT, or oversized glitch COMING SOON artwork in Mode Seni */}
-        <div className={cn(
-          "flex items-center justify-center w-full",
-          mode === "creator" ? "py-1 sm:py-2" : "h-16 sm:h-32 md:h-40",
-        )}>
+        {/* The artwork can extend up into the empty greeting row. */}
+        <div className="relative flex items-center justify-center w-full h-16 sm:h-32 md:h-40">
           {mode === "creator" ? (
             <>
               <h1 className="sr-only">
@@ -345,7 +343,7 @@ export function Hero({
                   filter: showPortfolio ? "blur(0px)" : "blur(10px)",
                 }}
                 transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
-                className="hero-glitch w-[min(calc(100vw-2.5rem),calc(42svh*4.0089))] sm:w-[min(calc(100vw-3.25rem),calc(46svh*4.0089),88rem)] aspect-[1800/449] select-none"
+                className="hero-glitch absolute bottom-0 w-[min(calc(100vw-2.5rem),calc(42svh*4.0089))] sm:w-[min(calc(100vw-3.25rem),calc(46svh*4.0089),88rem)] aspect-[1800/449] select-none"
               >
                 <img
                   src={
@@ -449,6 +447,7 @@ export function Hero({
               {showModeFat && (
                 <motion.button
                   type="button"
+                  aria-pressed={mode === "analyst"}
                   initial={{ opacity: 0, x: 26 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
@@ -456,12 +455,7 @@ export function Hero({
                     e.stopPropagation();
                     setMode?.("analyst");
                   }}
-                  className={cn(
-                    "bg-transparent border-0 p-0 transition-colors cursor-pointer whitespace-nowrap",
-                    mode === "analyst"
-                      ? "text-foreground font-bold"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
+                  className={modeButton}
                 >
                   {modeFatLabel}
                 </motion.button>
@@ -485,6 +479,7 @@ export function Hero({
               {showModeSeni && (
                 <motion.button
                   type="button"
+                  aria-pressed={mode === "creator"}
                   initial={{ opacity: 0, x: -26 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
@@ -492,12 +487,7 @@ export function Hero({
                     e.stopPropagation();
                     setMode?.("creator");
                   }}
-                  className={cn(
-                    "bg-transparent border-0 p-0 transition-colors cursor-pointer whitespace-nowrap",
-                    mode === "creator"
-                      ? "text-foreground font-bold"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
+                  className={modeButton}
                 >
                   {modeSeniLabel}
                 </motion.button>

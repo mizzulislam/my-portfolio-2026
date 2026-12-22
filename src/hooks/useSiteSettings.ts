@@ -1,3 +1,4 @@
+import { subscribeToChanges } from "../lib/api/contentEvents";
 import { useEffect, useState } from "react";
 import { siteSettingsApi, SITE_SETTINGS_UPDATED_EVENT } from "../lib/api/siteSettings";
 import { SiteSettings } from "../types/siteSettings";
@@ -25,16 +26,28 @@ export function useSiteSettings(): SiteSettings {
         }, 0);
       });
     }
+    let revision = 0;
     inflight.then((data) => {
-      if (active) setSettings(data);
+      if (active && revision === 0) setSettings(data);
+    });
+    // If caching is disabled, the saving tab sends a notification without the content.
+    const unsubscribe = subscribeToChanges("settings", () => {
+      const request = ++revision;
+      void siteSettingsApi.getForEditing().then(data => {
+        if (active && request === revision) setSettings(data);
+      }).catch(() => { /* Keep the last successfully loaded content. */ });
     });
 
     const onUpdated = (e: Event) => {
       const detail = (e as CustomEvent<SiteSettings>).detail;
-      if (detail) setSettings(detail);
+      if (detail) {
+        revision++;
+        setSettings(detail);
+      }
     };
     const onStorage = (e: StorageEvent) => {
       if (e.newValue && e.key?.startsWith("portfolio_site_settings_cache")) {
+        revision++;
         setSettings(siteSettingsApi.getCached());
       }
     };
@@ -42,6 +55,7 @@ export function useSiteSettings(): SiteSettings {
     window.addEventListener("storage", onStorage);
     return () => {
       active = false;
+      unsubscribe();
       window.removeEventListener(SITE_SETTINGS_UPDATED_EVENT, onUpdated);
       window.removeEventListener("storage", onStorage);
     };

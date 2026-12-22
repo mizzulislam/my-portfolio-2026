@@ -22,6 +22,7 @@ import {
   ShowcaseContent,
   NonFormalCertPos,
 } from "@/src/types/siteSettings";
+import { validateContactChannels } from "@/src/types/portfolioContent";
 import { siteSettingsApi, SITE_SETTINGS_UPDATED_EVENT } from "@/src/lib/api/siteSettings";
 import { getSafeImageUrl, uploadDocumentToSupabase } from "@/src/lib/imageHelper";
 import { translateText, TranslateLang } from "@/src/lib/translate";
@@ -431,6 +432,13 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
   };
 
   const handleSave = async () => {
+    if (mode === "settings") {
+      const channelError = validateContactChannels(scoped);
+      if (channelError) {
+        toast.error(channelError);
+        return;
+      }
+    }
     if (mode === "work-approach") {
       const { photoUrl, steps } = scoped.landing_content.work_approach[portfolioMode];
       if (photoUrl.trim() && !workImageUrl(photoUrl.trim())) {

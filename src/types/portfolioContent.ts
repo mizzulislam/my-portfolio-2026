@@ -12,6 +12,7 @@ export const projectCopy = {
     "Complete project dossier covering architecture notes, key outcomes, and visual evidence."),
   category: pair("Proyek", "Project"),
   folder: pair("Map", "Folder"),
+  back: pair("Proyek Saya", "My Projects"),
   summary: pair("Ringkasan", "Overview"),
   outcomes: pair("Hasil utama", "Key outcomes"),
   record: pair("Identitas proyek", "Project record"),
@@ -27,7 +28,6 @@ export const projectCopy = {
   visit: pair("Kunjungi proyek", "Visit project"),
   detail: pair("Detail proyek", "Project details"),
   demo: pair("Buka demo", "Live demo"),
-  repository: pair("GitHub"),
   gallery: pair("Galeri proyek", "Project gallery"),
   unavailable: pair("Detail proyek belum tersedia.", "Project details are not available yet."),
   contact: pair("Rekrut Saya", "Hire Me"),
@@ -84,6 +84,7 @@ const link = (href: string, id: string, en = id): LinkItem => ({ id: href, href,
 export const defaultContact = {
   text: contactCopy,
   images: contactImages,
+  showForm: true,
   showSignature: true,
   showArt: true,
   links: [] as LinkItem[],
@@ -183,11 +184,19 @@ export function linkTarget(raw: unknown) {
 
 export function whatsappNumber(raw: string) {
   const digits = raw.replace(/\D/g, "");
-  if (digits === "6281234567890") return "6287802568095"; // Legacy sample in site_settings.
   return digits.startsWith("0") ? "62" + digits.slice(1) : digits;
 }
 
+export function validateContactChannels({ email, whatsapp_number }: Pick<SiteSettings, "email" | "whatsapp_number">) {
+  if (email.trim() && !linkTarget("mailto:" + email.trim())) return "Periksa format email kontak.";
+  const phone = whatsapp_number.trim();
+  if (phone && (!/^\+?[\d ().-]+$/.test(phone) || !/^\d{7,15}$/.test(whatsappNumber(phone)))) {
+    return "Periksa nomor WhatsApp. Masukkan 7 sampai 15 digit, termasuk kode negara.";
+  }
+}
+
 export function resolveLink(target: string, site: SiteSettings) {
+  if (target === "#contact-form" && !site.landing_content.contact.showForm) return "";
   if (target === "@email") return site.email.trim() ? linkTarget("mailto:" + site.email.trim()) : "";
   if (target === "@whatsapp") {
     const number = whatsappNumber(site.whatsapp_number);
@@ -233,6 +242,7 @@ export function normalizeContact(raw: unknown): ContactContent {
   return {
     text: normalizeCopy(src.text, contactCopy),
     images: images(src.images, contactImages),
+    showForm: src.showForm !== false,
     showSignature: src.showSignature !== false,
     showArt: src.showArt !== false,
     links: links(src.links, []),

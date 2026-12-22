@@ -576,7 +576,6 @@ body.archive-reader-open [data-overlay-scrollbar="root"] {
 
 /* Mode Seni Hero COMING SOON looping chromatic glitch */
 .hero-glitch {
-  position: relative;
   isolation: isolate;
 }
 

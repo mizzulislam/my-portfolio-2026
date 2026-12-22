@@ -105,7 +105,8 @@ export function ContactPostcard({ lang, settings, formOpen, onFormOpenChange }: 
             {copy.title && <h3>{dot ? copy.title.slice(0, -1) : copy.title}{dot && <span>.</span>}</h3>}
             {copy.summary && <p className="postcard-summary">{copy.summary}</p>}
             <div className="postcard-actions">
-              <ContactMessageDialog content={content} copy={copy} lang={lang} open={formOpen} onOpenChange={onFormOpenChange} />
+              {content.showForm && <ContactMessageDialog content={content} copy={copy} lang={lang}
+                open={formOpen} onOpenChange={onFormOpenChange} />}
               {copy.whatsapp && whatsapp.href && <a className="postcard-button glow-border-control" href={whatsapp.href}
                 target="_blank" rel="noopener noreferrer" title={whatsapp.display} aria-label={`${copy.whatsapp} ${whatsapp.display}`}>
                 <span>{copy.whatsapp}</span> <MessageCircle aria-hidden="true" />

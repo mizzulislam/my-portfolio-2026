@@ -7,7 +7,7 @@ import { Input } from "@/src/components/ui/input";
 import { Button } from "@/src/components/ui/button";
 import type { Bilingual, SiteSettings } from "@/src/types/siteSettings";
 import {
-  anchors, destinations, linkTarget, mediaUrl, validTimeZone, whatsappNumber,
+  anchors, destinations, linkTarget, mediaUrl, validTimeZone, validateContactChannels,
   type ContactContent, type FooterContent, type LinkItem, type ProjectsOverview, type Topic,
 } from "@/src/types/portfolioContent";
 import { AdminCard, AdminPageHeader } from "../AdminSharedUI";
@@ -47,7 +47,7 @@ function projectFields(text: ProjectsOverview, update: (text: ProjectsOverview) 
     </Panel>
     <Panel label="Tautan dan halaman detail">
       {fields([["badge", "Lencana demo"], ["view", "Tombol demo di map"], ["visit", "Tautan pada ringkasan"],
-        ["detail", "Detail proyek"], ["demo", "Tombol demo di artikel"], ["repository", "Tombol repositori"],
+        ["back", "Tautan kembali ke arsip"], ["detail", "Detail proyek"], ["demo", "Tombol demo di artikel"],
         ["outcomes", "Judul hasil utama"], ["gallery", "Judul galeri"], ["unavailable", "Saat detail kosong"], ["contact", "Tombol kontak"]])}
     </Panel>
   </>;
@@ -81,7 +81,7 @@ function LinkList({ prefix, items, update, contact = false }: {
   return <Entries name="tautan" prefix={prefix} items={items} update={update}
     create={() => ({ id: crypto.randomUUID(), label: emptyLabel(), href: "" })}
     extra={(item, change) => {
-      const preset = Object.hasOwn(destinations, item.href) || anchors.includes(item.href);
+      const preset = Object.hasOwn(destinations, item.href) || (!contact && anchors.includes(item.href));
       return <>
         <label className="grid gap-2 text-sm font-medium">Tujuan tautan
           <select className="h-10 w-full rounded-xl border bg-card px-3" value={preset ? item.href : ""}
@@ -119,6 +119,8 @@ function contactFields(value: ContactContent, change: (next: ContactContent) => 
         create={() => ({ id: crypto.randomUUID(), label: emptyLabel() })} />
     </Panel>
     <Panel label="Formulir pesan">
+      <label><input type="checkbox" checked={value.showForm} onChange={e => change({ ...value, showForm: e.target.checked })} /> Tampilkan formulir di Kontak dan Footer</label>
+      <p className="text-sm text-muted-foreground">Label kolom wajib, judul dialog, status pengiriman dan tombol utama memakai teks bawaan jika kosong.</p>
       {fields([["formTitle", "Judul formulir"], ["firstName", "Label nama depan"], ["firstHint", "Contoh nama depan"],
         ["lastName", "Label nama belakang"], ["lastHint", "Contoh nama belakang"], ["address", "Label email"],
         ["emailHint", "Contoh email"], ["subject", "Label subjek"], ["subjectHint", "Contoh subjek"],
@@ -174,8 +176,8 @@ function validate(section: Section, settings: SiteSettings) {
   }
   const lists: [string, LinkItem[]][] = [];
   if (section === "contact") {
-    if (settings.email.trim() && !linkTarget("mailto:" + settings.email.trim())) return "Periksa format email kontak.";
-    if (settings.whatsapp_number.trim() && !/^\d{7,15}$/.test(whatsappNumber(settings.whatsapp_number))) return "Periksa nomor WhatsApp.";
+    const channelError = validateContactChannels(settings);
+    if (channelError) return channelError;
     const { topics, links } = settings.landing_content.contact;
     lists.push(["Kontak", links]);
     const seen = { id: new Set<string>(), en: new Set<string>() };
@@ -223,7 +225,7 @@ export default function LandingEditor({ section }: { section: Section }) {
   const title = titles[section];
   const content = draft.landing_content;
   const update = (value: SiteSettings["landing_content"][Section]) =>
-    setDraft({ ...draft, landing_content: { ...content, [section]: value } });
+    setDraft(current => current && ({ ...current, landing_content: { ...current.landing_content, [section]: value } }));
   const error = validate(section, draft);
   const save = async () => {
     if (saving || error) return;

@@ -188,6 +188,7 @@ export function Navbar({
           {/* Center: Brand Logo */}
           <div className="flex items-center justify-center">
             <a
+              data-portfolio-logo
               href="#hero"
               onClick={(e) => handleSmoothNav(e, "hero")}
               aria-label={t.badge || "Portfolio Home"}

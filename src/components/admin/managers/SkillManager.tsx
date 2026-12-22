@@ -148,6 +148,7 @@ function SoftSkillsManager({ softSkills, setSoftSkills, fetchAllSkills }: Return
       onConfirm: async () => {
         try {
           await skillsApi.delete("soft_skills", id);
+          if (editId === id) { setEditId(null); setForm({ name: "", name_id: "" }); }
           toast.success("Skill berhasil dihapus");
           fetchAllSkills();
         } catch (err) {
@@ -333,6 +334,7 @@ function HardSkillsManager({ hardSkills, setHardSkills, fetchAllSkills }: Return
       onConfirm: async () => {
         try {
           await skillsApi.delete("hard_skills", id);
+          if (editId === id) { setEditId(null); setForm({ name: "", name_id: "" }); }
           toast.success("Skill berhasil dihapus");
           fetchAllSkills();
         } catch (err) {
@@ -498,6 +500,11 @@ function TechnicalSkillsManager({ technicalSkills, setTechnicalSkills, fetchAllS
       onConfirm: async () => {
         try {
           await skillsApi.delete("skills", id);
+          if (editId === id) {
+            setForm({ name: "", category: "", logo_url: "" });
+            setEditId(null);
+            setImageResetKey(k => k + 1);
+          }
           toast.success("Tool berhasil dihapus");
           fetchAllSkills();
         } catch (err) {

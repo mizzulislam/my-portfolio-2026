@@ -1,3 +1,4 @@
+import { publishChange } from "./contentEvents";
 import { supabase } from "../supabase";
 import {
   SiteSettings,
@@ -22,8 +23,12 @@ const isMissingColumnError = (err: { code?: string; message?: string } | null) =
 
 const writeCache = (data: unknown) => {
   try {
-    if (readStoragePreferences().cache) localStorage.setItem(SITE_CACHE_KEY, JSON.stringify(data));
+    if (readStoragePreferences().cache) {
+      localStorage.setItem(SITE_CACHE_KEY, JSON.stringify(data));
+      return true;
+    }
   } catch {}
+  return false;
 };
 
 export const siteSettingsApi = {
@@ -103,7 +108,7 @@ export const siteSettingsApi = {
     }
 
     const saved = normalizeSiteSettings(data);
-    writeCache(data);
+    if (!writeCache(data)) publishChange("settings");
     if (typeof window !== "undefined") {
       window.dispatchEvent(
         new CustomEvent(SITE_SETTINGS_UPDATED_EVENT, { detail: saved }),

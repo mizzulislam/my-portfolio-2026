@@ -67,7 +67,7 @@ export function SmartEdgePanel({
             : "bg-primary text-white border-primary/80"
         }`}
       >
-        {/* Smooth Spring-Animated 4 Controls */}
+        {/* Quick controls */}
         <motion.div
           inert={!edgeOpen}
           initial={false}
@@ -147,33 +147,34 @@ export function SmartEdgePanel({
             </button>
             </Tooltip>
 
-            <div
-              className={`w-5 h-px my-0.5 ${
-                isDark ? "bg-slate-200" : "bg-white/25"
-              }`}
-            />
+            {contactLabel && <>
+              <div
+                className={`w-5 h-px my-0.5 ${
+                  isDark ? "bg-slate-200" : "bg-white/25"
+                }`}
+              />
 
-            {/* 4. Rekrut Saya / Contact */}
-            <Tooltip side="right" offset={18} label={contactLabel}>
-            <a
-              href={contactHref}
-              onClick={(event) => {
-                setEdgeOpen(false);
-                if (onContactClick) {
-                  event.preventDefault();
-                  onContactClick();
-                }
-              }}
-              aria-label={contactLabel}
-              className={`size-11 rounded-lg flex items-center justify-center shadow-sm transition-all active:scale-95 sm:rounded-xl ${
-                isDark
-                  ? "bg-primary hover:bg-primary/90 text-white"
-                  : "bg-white hover:bg-white/90 text-primary"
-              }`}
-            >
-              <Mail size={16} />
-            </a>
-            </Tooltip>
+              <Tooltip side="right" offset={18} label={contactLabel}>
+                <a
+                  href={contactHref}
+                  onClick={(event) => {
+                    setEdgeOpen(false);
+                    if (onContactClick) {
+                      event.preventDefault();
+                      onContactClick();
+                    }
+                  }}
+                  aria-label={contactLabel}
+                  className={`size-11 rounded-lg flex items-center justify-center shadow-sm transition-all active:scale-95 sm:rounded-xl ${
+                    isDark
+                      ? "bg-primary hover:bg-primary/90 text-white"
+                      : "bg-white hover:bg-white/90 text-primary"
+                  }`}
+                >
+                  <Mail size={16} />
+                </a>
+              </Tooltip>
+            </>}
           </div>
         </motion.div>
 

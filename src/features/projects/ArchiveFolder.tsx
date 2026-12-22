@@ -34,7 +34,6 @@ type Props = {
   setLang?: (lang: "id" | "en") => void;
   isMusicPlaying?: boolean;
   toggleMusic?: () => void;
-  contactLabel?: string;
   paper: Paper;
   onChange: (index: number) => void;
   onNavigateContact?: () => void;
@@ -540,7 +539,6 @@ export function ArchiveFolder({
   setLang,
   isMusicPlaying = false,
   toggleMusic,
-  contactLabel,
   paper,
   onChange,
   onNavigateContact,
@@ -683,17 +681,12 @@ export function ArchiveFolder({
   const previous = (index + projects.length - 1) % projects.length;
   const next = (index + 1) % projects.length;
   const { copy } = project;
-  const links = [
-    { href: project.liveUrl, label: copy.view },
-    { href: project.githubUrl, label: copy.repository },
-  ].filter(({ href, label }) => href && label);
   const heading = copy.heading;
   const stackLabel = id ? "Mode tumpuk" : "Stack papers";
   const arrangeLabel = id ? "Rapikan dokumen" : "Arrange papers";
   const zoomOutLabel = id ? "Perkecil tampilan" : "Zoom out";
   const zoomInLabel = id ? "Perbesar tampilan" : "Zoom in";
   const resetLabel = id ? "Atur ulang posisi" : "Reset positions";
-  const effectiveContactLabel = contactLabel ?? (id ? "Rekrut Saya" : "Contact Me");
 
   return (
     <Dialog.Root defaultOpen onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -731,7 +724,7 @@ export function ArchiveFolder({
               setLang={setLang}
               toggleMusic={toggleMusic}
               isMusicPlaying={isMusicPlaying}
-              contactLabel={effectiveContactLabel}
+              contactLabel={copy.contact}
               contactHref="#contact"
               onContactClick={() => {
                 skipRestoreRef.current = true;
@@ -757,13 +750,13 @@ export function ArchiveFolder({
               <div className="file-toolbar">
                 <nav className="file-breadcrumb" aria-label={id ? "Jejak navigasi" : "Breadcrumb"}>
                   <ol>
-                    <li>
+                    {heading && <li>
                       <a href="#my-projects" onClick={(event) => { event.preventDefault(); onClose(); }}>
                         {heading}
                       </a>
-                    </li>
+                    </li>}
                     <li aria-current="page">
-                      <span aria-hidden="true">/</span>
+                      {heading && <span aria-hidden="true">/</span>}
                       {copy.folder} {assetNumber}
                     </li>
                   </ol>
@@ -852,14 +845,14 @@ export function ArchiveFolder({
                       </span>
                     </Link>
                   )}
-                  {links.map(({ href, label }) => (
-                    <a key={href + label} className="file-detail glow-border-control" href={href} target="_blank" rel="noopener noreferrer">
+                  {project.liveUrl && copy.view && (
+                    <a className="file-detail glow-border-control" href={project.liveUrl} target="_blank" rel="noopener noreferrer">
                       <span aria-hidden="true" className="glow-border-stroke" />
                       <span className="relative z-10 inline-flex items-center gap-1.5">
-                        {label} <ArrowUpRight size={14} />
+                        {copy.view} <ArrowUpRight size={14} />
                       </span>
                     </a>
-                  ))}
+                  )}
                 </div>
               </div>
             </header>

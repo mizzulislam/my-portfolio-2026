@@ -3,6 +3,9 @@
 
 <head>
   <meta charset="UTF-8" />
+  <link rel="preload" as="image" href="/assets/creative-ledger/brand/dark-mode-logo.svg" />
+  <link rel="stylesheet" href="/src/page-loader.css" />
+  <noscript><style>#page-loader { display: none; }</style></noscript>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="preload" as="style"
     href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap"
@@ -12,13 +15,13 @@
   <!-- ============================================
          IDENTITAS DASAR & INDEXING
          ============================================ -->
-  <title>Muhammad Izzul Islam, Tax (CTT) &amp; Web Developer</title>
+  <title>Muhammad Izzul Islam, FAT &amp; AI Enthusiast</title>
   <meta name="description"
-    content="Muhammad Izzul Islam, Tax (CTT) &amp; Web Developer — Sarjana Akuntansi Syariah UIN Sunan Kalijaga Yogyakarta &amp; Teknisi Pajak Bersertifikat." />
+    content="Muhammad Izzul Islam, FAT &amp; AI Enthusiast — Sarjana Akuntansi Syariah UIN Sunan Kalijaga Yogyakarta &amp; Teknisi Pajak Bersertifikat (CTT)." />
   <meta name="author" content="Muhammad Izzul Islam" />
   <meta name="application-name" content="Muhammad Izzul Islam" />
   <meta name="keywords"
-    content="Muhammad Izzul Islam, Izzul Islam, mizzulislam, portofolio Muhammad Izzul Islam, akuntansi syariah, teknisi pajak bersertifikat, CTT, perpajakan, DJP, Web Developer Yogyakarta" />
+    content="Muhammad Izzul Islam, Izzul Islam, mizzulislam, FAT, Finance Accounting Tax, AI Enthusiast, portofolio Muhammad Izzul Islam, akuntansi syariah, teknisi pajak bersertifikat, CTT, perpajakan, DJP" />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
   <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
 
@@ -27,11 +30,11 @@
          ============================================ -->
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://mizzulislam.site/" />
-  <meta property="og:title" content="Muhammad Izzul Islam, Tax (CTT) &amp; Web Developer" />
+  <meta property="og:title" content="Muhammad Izzul Islam, FAT &amp; AI Enthusiast" />
   <meta property="og:description"
-    content="Muhammad Izzul Islam, Tax (CTT) &amp; Web Developer — Sarjana Akuntansi Syariah UIN Sunan Kalijaga Yogyakarta &amp; Teknisi Pajak Bersertifikat." />
+    content="Muhammad Izzul Islam, FAT &amp; AI Enthusiast — Sarjana Akuntansi Syariah UIN Sunan Kalijaga Yogyakarta &amp; Teknisi Pajak Bersertifikat (CTT)." />
   <meta property="og:image" content="https://mizzulislam.site/assets/og-hero.png" />
-  <meta property="og:image:alt" content="Muhammad Izzul Islam, Tax (CTT) &amp; Web Developer" />
+  <meta property="og:image:alt" content="Muhammad Izzul Islam, FAT &amp; AI Enthusiast" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:locale" content="id_ID" />
@@ -42,18 +45,20 @@
          TWITTER CARD — untuk pratinjau di Twitter/X
          ============================================ -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Muhammad Izzul Islam, Tax (CTT) &amp; Web Developer" />
+  <meta name="twitter:title" content="Muhammad Izzul Islam, FAT &amp; AI Enthusiast" />
   <meta name="twitter:description"
-    content="Muhammad Izzul Islam, Tax (CTT) &amp; Web Developer — Sarjana Akuntansi Syariah UIN Sunan Kalijaga Yogyakarta &amp; Teknisi Pajak Bersertifikat." />
+    content="Muhammad Izzul Islam, FAT &amp; AI Enthusiast — Sarjana Akuntansi Syariah UIN Sunan Kalijaga Yogyakarta &amp; Teknisi Pajak Bersertifikat (CTT)." />
   <meta name="twitter:image" content="https://mizzulislam.site/assets/og-hero.png" />
 
   <!-- ============================================
          FAVICON, MANIFEST & CANONICAL
+         - PNG/ICO berlatar gelap untuk hasil pencarian Google & PWA
+         - SVG transparan tanpa box untuk tab browser modern
          ============================================ -->
-  <link rel="icon" href="/favicon.ico" sizes="48x48" />
-  <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
   <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
+  <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any" />
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
@@ -94,8 +99,8 @@
           "url": "https://mizzulislam.site/",
           "image": "https://mizzulislam.site/assets/og-hero.png",
           "email": "mailto:mizzulislam.id@gmail.com",
-          "jobTitle": "Tax & Financial Analyst | Web Developer",
-          "description": "Sarjana Akuntansi Syariah UIN Sunan Kalijaga Yogyakarta, Teknisi Pajak Bersertifikat (CTT), dan Web Developer yang merancang solusi keuangan presisi serta sistem web modern.",
+          "jobTitle": "FAT & AI Enthusiast",
+          "description": "Sarjana Akuntansi Syariah UIN Sunan Kalijaga Yogyakarta, Teknisi Pajak Bersertifikat (CTT), dan AI Enthusiast yang merancang solusi keuangan presisi serta sistem web modern.",
           "address": {
             "@type": "PostalAddress",
             "addressLocality": "Yogyakarta",
@@ -130,7 +135,7 @@
           "@type": "ProfilePage",
           "@id": "https://mizzulislam.site/#webpage",
           "url": "https://mizzulislam.site/",
-          "name": "Muhammad Izzul Islam, Tax (CTT) & Web Developer",
+          "name": "Muhammad Izzul Islam, FAT & AI Enthusiast",
           "isPartOf": { "@id": "https://mizzulislam.site/#website" },
           "about": { "@id": "https://mizzulislam.site/#person" },
           "mainEntity": { "@id": "https://mizzulislam.site/#person" },
@@ -143,10 +148,14 @@
 </head>
 
 <body>
+  <div id="page-loader" role="status" aria-label="Memuat halaman…">
+    <span class="loader-mark"></span>
+    <span class="loader-track"></span>
+  </div>
   <div id="root"></div>
   <noscript>
     <main style="max-width:720px;margin:2rem auto;padding:1.5rem;font-family:sans-serif;line-height:1.6;">
-      <h1>Muhammad Izzul Islam, Tax (CTT) &amp; Web Developer</h1>
+      <h1>Muhammad Izzul Islam, FAT &amp; AI Enthusiast</h1>
       <p>Sarjana Akuntansi Syariah UIN Sunan Kalijaga Yogyakarta, Teknisi Pajak Bersertifikat (CTT), dan Web Developer yang merancang solusi keuangan presisi serta sistem web modern.</p>
       <ul>
         <li><a href="https://mizzulislam.site/about-me">Profil Lengkap Muhammad Izzul Islam</a></li>

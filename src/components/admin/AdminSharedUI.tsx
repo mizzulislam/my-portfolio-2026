@@ -17,6 +17,8 @@ import { cn } from "@/src/lib/utils";
 import { AdminEditorLanguage, useAdminEditorLanguage } from "./AdminEditorLanguage";
 import type { TranslateLang } from "@/src/lib/translate";
 
+const PendingUploads = React.createContext<React.Dispatch<React.SetStateAction<number>> | null>(null);
+
 export function AdminCard({
   children,
   title,
@@ -42,6 +44,7 @@ export function AdminCard({
 }) {
   const parentEditor = useAdminEditorLanguage();
   const [language, setLanguage] = useState(defaultLanguage);
+  const [pending, setPending] = useState(0);
   return (
     <AdminEditorLanguage.Provider value={parentEditor ?? (bilingual ? { language, setLanguage } : undefined)}>
     <Card className="overflow-hidden">
@@ -55,13 +58,18 @@ export function AdminCard({
         </div>
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
+      <PendingUploads.Provider value={setPending}>
       <CardContent className={cn("p-4 sm:p-6", preview && "grid gap-6 lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]")}>
         {preview ? <>
           <div className="min-w-0">{children}</div>
           <div className="min-w-0">{preview}</div>
         </> : children}
       </CardContent>
-      {footer && <CardFooter data-admin-card-footer className="flex-wrap justify-end gap-2 border-t border-border px-4 py-3 sm:px-6">{footer}</CardFooter>}
+      </PendingUploads.Provider>
+      {footer && <CardFooter data-admin-card-footer className="flex-wrap justify-end gap-2 border-t border-border px-4 py-3 sm:px-6">
+        {pending > 0 && <span role="status" className="mr-auto text-sm text-muted-foreground">Menunggu unggahan gambar…</span>}
+        <fieldset disabled={pending > 0} className="contents">{footer}</fieldset>
+      </CardFooter>}
     </Card>
     </AdminEditorLanguage.Provider>
   );
@@ -330,10 +338,16 @@ export function ImageUpload({
   light?: boolean;
 }) {
   const [uploading, setUploading] = useState(false);
-  const [preview, setPreview] = useState(value);
+  const setPending = React.useContext(PendingUploads);
+  const latest = useRef(onChange);
+  const revision = useRef(0);
+  React.useLayoutEffect(() => { latest.current = onChange; }, [onChange]);
+  React.useLayoutEffect(() => () => { revision.current++; }, [resetKey, value]);
   useEffect(() => {
-    setPreview(value);
-  }, [resetKey, value]);
+    if (!uploading || !setPending) return;
+    setPending(n => n + 1);
+    return () => setPending(n => n - 1);
+  }, [uploading, setPending]);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const emptyButtonRef = React.useRef<HTMLButtonElement>(null);
 
@@ -342,6 +356,7 @@ export function ImageUpload({
     if (!file) return;
     e.target.value = "";
 
+    const started = revision.current;
     setUploading(true);
     try {
       const compressed = await compressImageToWebP(file, {
@@ -351,8 +366,9 @@ export function ImageUpload({
       });
 
       const publicUrl = await uploadImageToSupabase(compressed.file);
-      setPreview(publicUrl);
-      onChange(publicUrl);
+      // Don't attach a completed upload to another draft after reset or switching records.
+      if (revision.current !== started) return;
+      latest.current(publicUrl);
 
       if (compressed.savedPercent > 0) {
         toast.success(
@@ -369,7 +385,6 @@ export function ImageUpload({
   };
 
   const removeImage = () => {
-    setPreview("");
     onChange("");
     requestAnimationFrame(() => emptyButtonRef.current?.focus());
   };
@@ -384,10 +399,10 @@ export function ImageUpload({
         className="hidden"
       />
 
-      {preview ? (
+      {value ? (
         <div className={cn("group/upload relative overflow-hidden rounded-2xl border border-border bg-field-bg", portraitPreview ? "w-full max-w-40 aspect-[2/3]" : "w-full h-32", previewClassName)}>
           <img
-            src={getSafeImageUrl(preview)}
+            src={getSafeImageUrl(value)}
             alt={`Pratinjau ${label}`}
             loading="lazy"
             decoding="async"

@@ -50,7 +50,7 @@ export function useContactChannels(lang: Language, site: SiteSettings) {
   const number = whatsappNumber(site.whatsapp_number);
   const whatsapp = {
     href: number ? "https://wa.me/" + number : "",
-    display: number === "6287802568095" ? "+62 878-0256-8095" : "+" + number,
+    display: site.whatsapp_number.trim().startsWith("+") ? site.whatsapp_number.trim() : "+" + number,
   };
 
   const handleCopyEmail = async () => {

@@ -12,6 +12,7 @@ const ProjectPage = lazy(() =>
 import { translations } from './constants';
 import { Toaster } from "./components/ui/sonner";
 import { OverlayScrollbar } from "./components/layout/OverlayScrollbar";
+import { PageReady } from "./components/layout/PageReady";
 import type { PortfolioMode } from "./types/portfolioMode";
 
 import { usePortfolioCertifications } from "./hooks/usePortfolioCertifications";
@@ -67,7 +68,8 @@ export default function App() {
         preload="none"
         src="/assets/portfolio/perunggu-gemilang.mp3"
       />
-      <Suspense fallback={<div className="grid min-h-screen place-items-center bg-background text-foreground" role="status">{lang === "id" ? "Memuat halaman…" : "Loading page…"}</div>}>
+      <Suspense fallback={null}>
+      <PageReady lang={lang} />
       <Routes>
       {policyPages.map(({ path }) => (
         <Route key={path} path={path} element={
@@ -90,7 +92,6 @@ export default function App() {
             setLang={setLang}
             toggleMusic={toggleMusic}
             isMusicPlaying={isMusicPlaying}
-            contactLabel={t.contactBtn}
             modeQuery={identityMode === "creator" ? "?mode=seni" : ""}
           />
         }

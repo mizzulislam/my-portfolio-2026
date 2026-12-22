@@ -22,7 +22,6 @@ type Props = {
   setLang?: (lang: "id" | "en") => void;
   isMusicPlaying?: boolean;
   toggleMusic?: () => void;
-  contactLabel?: string;
 };
 
 const pageSize = 8;
@@ -67,7 +66,6 @@ export function ProjectArchiveSection({
   setLang,
   isMusicPlaying = false,
   toggleMusic,
-  contactLabel,
 }: Props) {
   const id = lang === "id";
   const lenis = useLenis();
@@ -245,7 +243,7 @@ export function ProjectArchiveSection({
                         <p className="archive-desc">
                           {displayed.project.desc ||
                             displayed.project.details[0] ||
-content.description[lang]}
+                            content.description[lang]}
                         </p>
                         <div className="archive-tags">
                           {displayed.project.category
@@ -285,7 +283,6 @@ content.description[lang]}
         <ArchiveFolder projects={projects} index={openIndex} paper={opened.paper}
           lang={lang} setLang={setLang} light={isDark} setIsDark={setIsDark}
           isMusicPlaying={isMusicPlaying} toggleMusic={toggleMusic}
-          contactLabel={contactLabel}
           assetNumber={number(openIndex)}
           color={folderColorFor(openIndex)}
           prevColor={folderColorFor((openIndex + projects.length - 1) % projects.length)}
