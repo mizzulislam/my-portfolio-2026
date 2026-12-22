@@ -565,7 +565,7 @@ export function WorkExperienceDeskShowcase({
     <section
       id="experience-showcase"
       {...touch.sectionHandlers}
-      className="h-full min-h-dvh w-full pt-8 sm:pt-10 pb-0 relative z-20 overflow-hidden max-lg:pt-0 bg-background flex flex-col justify-between"
+      className="h-full min-h-dvh md:min-h-screen w-full pt-8 sm:pt-10 pb-0 relative z-20 overflow-hidden max-lg:pt-0 bg-background flex flex-col justify-between"
     >
       {/* Keep the heading anchored to the slide while the office scene pans. */}
       <div className="showcase-title-position">

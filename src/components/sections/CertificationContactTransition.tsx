@@ -245,6 +245,7 @@ export function CertificationContactTransition({
       if (!m || !overlay || !scaleG) return;
 
       const y = window.scrollY;
+      const isMobile = m.viewportW < 768;
       const active = y > m.s0 + 1 && y < m.s4 - 1;
 
       if (!active) {
@@ -307,8 +308,8 @@ export function CertificationContactTransition({
         const p4 = clamp01((y - m.s3) / (m.s4 - m.s3));
         const zoomProgress = easeInQuad(remap(p4, 0.02, 0.96));
         logoScaleMultiplier = Math.pow(m.clearScale, zoomProgress);
-        // Fade scrim smoothly while the blue bolt still seals the cutout so mobile GPUs never flash unrasterized tiles.
-        scrimOpacity = 1 - remap(p4, 0.06, 0.26);
+        // On mobile, fade scrim smoothly while the blue bolt still seals the cutout; PC stays unchanged.
+        scrimOpacity = isMobile ? 1 - remap(p4, 0.06, 0.26) : 0;
 
         logoBodyOpacity = 1 - easeOutQuad(remap(p4, 0.16, 0.44));
         curtainOpacity = 1 - remap(p4, 0.68, 0.95);
@@ -354,14 +355,23 @@ export function CertificationContactTransition({
       );
 
       if (curtainPathRef.current) {
-        const curtainVisible = curtainOpacity > 0.005;
-        curtainPathRef.current.style.display = curtainVisible ? "" : "none";
-        if (curtainVisible) {
-          const bounds = getBoundedCurtainBounds(m.viewportW, m.viewportH, pxScaleX, pxScaleY);
-          if (bounds.key !== lastCurtainKeyRef.current) {
-            lastCurtainKeyRef.current = bounds.key;
-            curtainPathRef.current.setAttribute("d", bounds.d);
+        if (isMobile) {
+          const curtainVisible = curtainOpacity > 0.005;
+          curtainPathRef.current.style.display = curtainVisible ? "" : "none";
+          if (curtainVisible) {
+            const bounds = getBoundedCurtainBounds(m.viewportW, m.viewportH, pxScaleX, pxScaleY);
+            if (bounds.key !== lastCurtainKeyRef.current) {
+              lastCurtainKeyRef.current = bounds.key;
+              curtainPathRef.current.setAttribute("d", bounds.d);
+            }
+            curtainPathRef.current.style.opacity = curtainOpacity.toFixed(3);
           }
+        } else {
+          curtainPathRef.current.style.display = "";
+          curtainPathRef.current.setAttribute(
+            "d",
+            getBoundedCurtainBounds(m.viewportW, m.viewportH, pxScaleX, pxScaleY).d,
+          );
           curtainPathRef.current.style.opacity = curtainOpacity.toFixed(3);
         }
       }
@@ -377,41 +387,67 @@ export function CertificationContactTransition({
         wipeRectRef.current.setAttribute("width", (halfSpread * 2).toFixed(1));
       }
 
-      const hideOversizedRaster = logoScaleMultiplier > 6;
+      if (isMobile) {
+        const hideOversizedRaster = logoScaleMultiplier > 6;
 
-      if (blueLayerRef.current) {
-        const showBlue = blueFillOpacity > 0.005;
-        blueLayerRef.current.style.display = showBlue ? "" : "none";
-        if (showBlue) blueLayerRef.current.style.opacity = blueFillOpacity.toFixed(3);
-      }
-      if (blueFillImgRef.current) {
-        blueFillImgRef.current.style.display = hideOversizedRaster ? "none" : "";
-      }
-      if (glowLayerRef.current) {
-        const showGlow = glowMixOpacity > 0.005;
-        glowLayerRef.current.style.display = showGlow ? "" : "none";
-        if (showGlow) glowLayerRef.current.style.opacity = glowMixOpacity.toFixed(3);
-      }
-      if (logoGroupRef.current) {
-        const showLogo = logoBodyOpacity > 0.005;
-        logoGroupRef.current.style.display = showLogo ? "" : "none";
-        if (showLogo) logoGroupRef.current.style.opacity = logoBodyOpacity.toFixed(3);
-      }
-      if (logoOutlineImgRef.current) {
-        logoOutlineImgRef.current.style.display = hideOversizedRaster ? "none" : "";
-      }
-      if (bloomRef.current) {
-        const showBloom = bloomOpacity > 0.005;
-        bloomRef.current.style.visibility = showBloom ? "visible" : "hidden";
-        if (showBloom) {
+        if (blueLayerRef.current) {
+          const showBlue = blueFillOpacity > 0.005;
+          blueLayerRef.current.style.display = showBlue ? "" : "none";
+          if (showBlue) blueLayerRef.current.style.opacity = blueFillOpacity.toFixed(3);
+        }
+        if (blueFillImgRef.current) {
+          blueFillImgRef.current.style.display = hideOversizedRaster ? "none" : "";
+        }
+        if (glowLayerRef.current) {
+          const showGlow = glowMixOpacity > 0.005;
+          glowLayerRef.current.style.display = showGlow ? "" : "none";
+          if (showGlow) glowLayerRef.current.style.opacity = glowMixOpacity.toFixed(3);
+        }
+        if (logoGroupRef.current) {
+          const showLogo = logoBodyOpacity > 0.005;
+          logoGroupRef.current.style.display = showLogo ? "" : "none";
+          if (showLogo) logoGroupRef.current.style.opacity = logoBodyOpacity.toFixed(3);
+        }
+        if (logoOutlineImgRef.current) {
+          logoOutlineImgRef.current.style.display = hideOversizedRaster ? "none" : "";
+        }
+        if (bloomRef.current) {
+          const showBloom = bloomOpacity > 0.005;
+          bloomRef.current.style.visibility = showBloom ? "visible" : "hidden";
+          if (showBloom) {
+            bloomRef.current.style.opacity = bloomOpacity.toFixed(3);
+            bloomRef.current.style.transform = `translate3d(-50%, -50%, 0) scale(${(bloomScale * horizontalStretch).toFixed(4)}, ${bloomScale.toFixed(4)})`;
+          }
+        }
+        if (breakthroughRef.current) {
+          const showBreakthrough = breakthroughOpacity > 0.005;
+          breakthroughRef.current.style.visibility = showBreakthrough ? "visible" : "hidden";
+          if (showBreakthrough) breakthroughRef.current.style.opacity = breakthroughOpacity.toFixed(3);
+        }
+      } else {
+        if (blueLayerRef.current) {
+          blueLayerRef.current.style.display = "";
+          blueLayerRef.current.style.opacity = blueFillOpacity.toFixed(3);
+        }
+        if (blueFillImgRef.current) blueFillImgRef.current.style.display = "";
+        if (glowLayerRef.current) {
+          glowLayerRef.current.style.display = "";
+          glowLayerRef.current.style.opacity = glowMixOpacity.toFixed(3);
+        }
+        if (logoGroupRef.current) {
+          logoGroupRef.current.style.display = "";
+          logoGroupRef.current.style.opacity = logoBodyOpacity.toFixed(3);
+        }
+        if (logoOutlineImgRef.current) logoOutlineImgRef.current.style.display = "";
+        if (bloomRef.current) {
+          bloomRef.current.style.visibility = "";
           bloomRef.current.style.opacity = bloomOpacity.toFixed(3);
           bloomRef.current.style.transform = `translate3d(-50%, -50%, 0) scale(${(bloomScale * horizontalStretch).toFixed(4)}, ${bloomScale.toFixed(4)})`;
         }
-      }
-      if (breakthroughRef.current) {
-        const showBreakthrough = breakthroughOpacity > 0.005;
-        breakthroughRef.current.style.visibility = showBreakthrough ? "visible" : "hidden";
-        if (showBreakthrough) breakthroughRef.current.style.opacity = breakthroughOpacity.toFixed(3);
+        if (breakthroughRef.current) {
+          breakthroughRef.current.style.visibility = "";
+          breakthroughRef.current.style.opacity = breakthroughOpacity.toFixed(3);
+        }
       }
     };
 
@@ -496,7 +532,7 @@ export function CertificationContactTransition({
         style={{ minHeight: "calc(100svh + 395dvh)" }}
         className="relative"
       >
-        <div ref={beforeStickyRef} className="sticky top-0 z-10 [transform:translateZ(0)] [backface-visibility:hidden]">
+        <div ref={beforeStickyRef} className="sticky top-0 z-10 max-md:[transform:translateZ(0)] max-md:[backface-visibility:hidden]">
           {beforeSection}
         </div>
       </div>
@@ -520,7 +556,7 @@ export function CertificationContactTransition({
         style={{ minHeight: "calc(100svh + 280dvh)" }}
         className="relative"
       >
-        <div ref={contactStickyRef} className="sticky top-0 z-10 [transform:translateZ(0)] [backface-visibility:hidden]">
+        <div ref={contactStickyRef} className="sticky top-0 z-10 max-md:[transform:translateZ(0)] max-md:[backface-visibility:hidden]">
           {contactSection}
         </div>
       </div>

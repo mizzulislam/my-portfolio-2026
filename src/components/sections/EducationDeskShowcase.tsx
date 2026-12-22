@@ -356,7 +356,7 @@ export function EducationDeskShowcase({
       ref={sectionRef}
       id="education-showcase"
       {...touch.sectionHandlers}
-      className="h-dvh min-h-[640px] w-full min-w-0 flex flex-col pt-8 sm:pt-10 pb-0 px-6 sm:px-10 md:px-14 relative z-20 overflow-x-clip bg-background shadow-[0_-24px_60px_rgba(0,0,0,0.28)]"
+      className="h-dvh md:h-screen min-h-[640px] w-full min-w-0 flex flex-col pt-8 sm:pt-10 pb-0 px-6 sm:px-10 md:px-14 relative z-20 overflow-x-clip bg-background shadow-[0_-24px_60px_rgba(0,0,0,0.28)]"
     >
       <InteractiveGrid isDark={isDark} />
 

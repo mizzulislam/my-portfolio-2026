@@ -107,17 +107,6 @@ export function Hero({
   const lenis = useLenis();
   const heroArea = useRef<HTMLDivElement>(null);
   const visible = useSectionActivity(heroArea);
-  const [isMobileViewport, setIsMobileViewport] = useState(() =>
-    typeof window !== "undefined" ? window.matchMedia("(max-width: 767px)").matches : false,
-  );
-
-  useEffect(() => {
-    const media = window.matchMedia("(max-width: 767px)");
-    const sync = () => setIsMobileViewport(media.matches);
-    sync();
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
-  }, []);
   const inIntro = step > 0 && step < maxStep && !skipIntro;
   useEffect(() => {
     if (inIntro) onIntroStart?.();
@@ -259,15 +248,15 @@ export function Hero({
     <>
     {/* The sticky hero stays geometrically in view under the other sections.
         Observe its original, non-sticky footprint instead. */}
-    <div ref={heroArea} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-dvh min-h-[640px]" />
+    <div ref={heroArea} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-dvh md:h-screen min-h-[640px]" />
     <section
       id="hero"
       onClick={() => {
         if (step < maxStep) advanceStep(999);
       }}
       className={cn(
-        "sticky top-0 z-0 h-dvh min-h-[640px] flex flex-col justify-between items-center overflow-hidden bg-background pt-20 pb-12 px-4 sm:px-6 select-none",
-        step < maxStep && "touch-none",
+        "sticky top-0 z-0 h-dvh md:h-screen min-h-[640px] flex flex-col justify-between items-center overflow-hidden bg-background pt-20 pb-12 px-4 sm:px-6 select-none",
+        step < maxStep && "max-md:touch-none",
       )}
     >
       {/* Interactive Cursor Grid */}
@@ -377,19 +366,12 @@ export function Hero({
               <motion.div
                 key={isDark ? "coming-soon-white" : "coming-soon-black"}
                 data-glitch={visible ? "true" : "false"}
-                initial={isMobileViewport ? { opacity: 0, y: 14 } : { opacity: 0, y: 14, filter: "blur(10px)" }}
-                animate={
-                  isMobileViewport
-                    ? {
-                        opacity: showPortfolio ? 1 : 0,
-                        y: showPortfolio ? 0 : 14,
-                      }
-                    : {
-                        opacity: showPortfolio ? 1 : 0,
-                        y: showPortfolio ? 0 : 14,
-                        filter: showPortfolio ? "blur(0px)" : "blur(10px)",
-                      }
-                }
+                initial={{ opacity: 0, y: 14, filter: "blur(10px)" }}
+                animate={{
+                  opacity: showPortfolio ? 1 : 0,
+                  y: showPortfolio ? 0 : 14,
+                  filter: showPortfolio ? "blur(0px)" : "blur(10px)",
+                }}
                 transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
                 className="hero-glitch absolute bottom-0 w-[min(calc(100vw-2.5rem),calc(42svh*4.0089))] sm:w-[min(calc(100vw-3.25rem),calc(46svh*4.0089),88rem)] aspect-[1800/449] select-none"
               >
@@ -472,18 +454,14 @@ export function Hero({
                       transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
                       className="inline-block will-change-transform"
                     >
-                      {isMobileViewport ? (
-                        <span className="inline-block">{letter}</span>
-                      ) : (
-                        <motion.span
-                          initial={{ filter: "blur(12px)" }}
-                          animate={{ filter: isVisible ? "blur(0px)" : "blur(12px)" }}
-                          transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
-                          className="inline-block will-change-[filter]"
-                        >
-                          {letter}
-                        </motion.span>
-                      )}
+                      <motion.span
+                        initial={{ filter: "blur(12px)" }}
+                        animate={{ filter: isVisible ? "blur(0px)" : "blur(12px)" }}
+                        transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
+                        className="inline-block will-change-[filter]"
+                      >
+                        {letter}
+                      </motion.span>
                     </motion.span>
                   </span>
                 );

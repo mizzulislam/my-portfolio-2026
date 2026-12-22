@@ -7,13 +7,10 @@
   opacity: 0;
   visibility: hidden;
   contain: layout style;
-  transform: translateZ(0);
-  backface-visibility: hidden;
 }
 
 .cct-overlay[data-active="true"] {
   visibility: visible;
-  will-change: opacity;
 }
 
 .cct-overlay svg {
@@ -33,10 +30,6 @@
   transform-origin: center;
   pointer-events: none;
   opacity: 0;
-  visibility: hidden;
-}
-
-.cct-overlay[data-active="true"] .cct-radial-bloom {
   will-change: transform, opacity;
 }
 
@@ -72,21 +65,55 @@
   inset: 0;
   pointer-events: none;
   opacity: 0;
-  visibility: hidden;
-}
-
-.cct-overlay[data-active="true"] .cct-breakthrough-veil {
   will-change: opacity;
 }
 
 @media (max-width: 767px) {
+  .cct-overlay {
+    transform: translateZ(0);
+    backface-visibility: hidden;
+  }
+
+  .cct-overlay[data-active="false"] {
+    will-change: auto;
+  }
+
+  .cct-overlay[data-active="true"] {
+    will-change: opacity;
+  }
+
   .cct-radial-bloom {
     width: 100vmax;
     height: 100vmax;
+    visibility: hidden;
+    will-change: auto;
+  }
+
+  .cct-overlay[data-active="true"] .cct-radial-bloom {
+    will-change: transform, opacity;
   }
 
   .cct-overlay[data-theme="light"] .cct-radial-bloom {
     mix-blend-mode: normal;
+  }
+
+  .cct-breakthrough-veil {
+    visibility: hidden;
+    will-change: auto;
+  }
+
+  .cct-overlay[data-active="true"] .cct-breakthrough-veil {
+    will-change: opacity;
+  }
+
+  .cct-behind-scrim {
+    transform: translateZ(0);
+    backface-visibility: hidden;
+    will-change: auto;
+  }
+
+  .cct-behind-scrim[data-active="true"] {
+    will-change: opacity;
   }
 }
 
@@ -117,13 +144,11 @@
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  transform: translateZ(0);
-  backface-visibility: hidden;
+  will-change: opacity;
 }
 
 .cct-behind-scrim[data-active="true"] {
   visibility: visible;
-  will-change: opacity;
 }
 
 @media (prefers-reduced-motion: reduce) {

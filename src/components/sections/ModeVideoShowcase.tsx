@@ -128,9 +128,12 @@ export function ModeVideoShowcase({
       const snapY = el ? el.offsetTop : Math.ceil(window.innerHeight);
       if (window.scrollY >= snapY - 2) {
         if (Math.abs(window.scrollY - snapY) > 1) {
-          if (lenis) {
-            lenis.scrollTo(snapY, { immediate: true, force: true });
+          const isMobile = window.matchMedia("(max-width: 767px)").matches;
+          if (isMobile) {
+            if (lenis) lenis.scrollTo(snapY, { immediate: true, force: true });
+            else window.scrollTo(0, snapY);
           } else {
+            if (lenis) lenis.scrollTo(snapY, { immediate: true });
             window.scrollTo(0, snapY);
           }
         }
@@ -154,9 +157,12 @@ export function ModeVideoShowcase({
     const el = sectionRef.current;
     const snapY = el ? el.offsetTop : Math.ceil(window.innerHeight);
     if (Math.abs(window.scrollY - snapY) > 1) {
-      if (lenis) {
-        lenis.scrollTo(snapY, { immediate: true, force: true });
+      const isMobile = window.matchMedia("(max-width: 767px)").matches;
+      if (isMobile) {
+        if (lenis) lenis.scrollTo(snapY, { immediate: true, force: true });
+        else window.scrollTo(0, snapY);
       } else {
+        if (lenis) lenis.scrollTo(snapY, { immediate: true });
         window.scrollTo(0, snapY);
       }
     }
@@ -439,8 +445,8 @@ export function ModeVideoShowcase({
         if (isFrozen && step < MAX_STEP) advanceStep(999);
       }}
       className={cn(
-        "relative z-10 h-dvh min-h-[640px] w-full overflow-hidden bg-background shadow-[0_-24px_60px_rgba(0,0,0,0.28)] select-none",
-        isFrozen && step < MAX_STEP && "touch-none",
+        "relative z-10 h-dvh md:h-screen min-h-[640px] w-full overflow-hidden bg-background shadow-[0_-24px_60px_rgba(0,0,0,0.28)] select-none",
+        isFrozen && step < MAX_STEP && "max-md:touch-none",
       )}
     >
       {/* Full-Screen Video */}
@@ -453,7 +459,7 @@ export function ModeVideoShowcase({
         muted
         playsInline
         preload={prepareEarly && bundled ? "auto" : "metadata"}
-        className="w-full h-full object-cover object-center [transform:translateZ(0)] [backface-visibility:hidden]"
+        className="w-full h-full object-cover object-center max-md:[transform:translateZ(0)] max-md:[backface-visibility:hidden]"
       />
 
       {/* Step 1: 50% Theme-Adaptive Overlay Box (scroll-triggered) */}
