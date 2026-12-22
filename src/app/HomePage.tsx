@@ -408,7 +408,7 @@ export default function HomePage({
                 duration: 0.52,
                 ease: [0.22, 1, 0.36, 1],
               }}
-              className="flex w-[200%] items-stretch will-change-transform"
+              className="flex w-[200%] items-stretch lg:will-change-transform"
             >
               <div
                 className={

@@ -565,7 +565,7 @@ export function WorkExperienceDeskShowcase({
     <section
       id="experience-showcase"
       {...touch.sectionHandlers}
-      className="h-full min-h-screen w-full pt-8 sm:pt-10 pb-0 relative z-20 overflow-hidden max-lg:pt-0 bg-background flex flex-col justify-between"
+      className="h-full min-h-dvh w-full pt-8 sm:pt-10 pb-0 relative z-20 overflow-hidden max-lg:pt-0 bg-background flex flex-col justify-between"
     >
       {/* Keep the heading anchored to the slide while the office scene pans. */}
       <div className="showcase-title-position">
@@ -784,17 +784,17 @@ export function WorkExperienceDeskShowcase({
           <div className="relative z-10 w-full mt-auto origin-bottom lg:scale-[1.15] lg:translate-x-0 lg:translate-y-[12.55%] max-lg:scale-[1.073] max-lg:translate-x-0 max-lg:translate-y-[12.55%]">
             <div
               className={cn(
-                "relative w-full transition-[filter] duration-300",
+                "relative w-full md:transition-[filter] md:duration-300",
                 !assets.desk && "aspect-[2067/737]",
                 isDark
-                  ? "brightness-[0.84] contrast-[1.06] saturate-[0.88]"
-                  : "brightness-[1.02] saturate-[1.04]",
+                  ? "md:brightness-[0.84] md:contrast-[1.06] md:saturate-[0.88]"
+                  : "md:brightness-[1.02] md:saturate-[1.04]",
               )}
             >
               <AssetImage
                 src={assets.desk}
                 alt=""
-                className="w-full h-auto block select-none drop-shadow-[0_-14px_28px_rgba(2,6,23,0.52)]"
+                className="w-full h-auto block select-none md:drop-shadow-[0_-14px_28px_rgba(2,6,23,0.52)]"
               />
 
               {/* Masked directional light & ambient shadow matching EducationDeskShowcase */}
@@ -909,7 +909,7 @@ export function WorkExperienceDeskShowcase({
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full blur-2xl transition-all duration-500",
+                    "pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full blur-2xl transition-all duration-500 max-md:hidden",
                     isLaptopOpen
                       ? "h-[72%] w-[92%] bg-primary/25 opacity-100"
                       : "h-[48%] w-[82%] bg-primary/0 opacity-0 group-hover:h-[68%] group-hover:w-[98%] group-hover:bg-primary/22 group-hover:opacity-100",

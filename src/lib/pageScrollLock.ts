@@ -4,14 +4,14 @@ let restoreOverflow: (() => void) | undefined;
 export function lockPageScroll() {
   if (locks === 0) {
     const html = document.documentElement.style;
-    const body = document.body.style;
     const htmlOverflow = html.overflow;
-    const bodyOverflow = body.overflow;
+    const htmlOverscroll = html.overscrollBehavior;
+    // Keep body overflow untouched so sticky sections and mobile toolbars do not re-layout/flicker.
     html.overflow = "hidden";
-    body.overflow = "hidden";
+    html.overscrollBehavior = "none";
     restoreOverflow = () => {
       html.overflow = htmlOverflow;
-      body.overflow = bodyOverflow;
+      html.overscrollBehavior = htmlOverscroll;
     };
   }
 

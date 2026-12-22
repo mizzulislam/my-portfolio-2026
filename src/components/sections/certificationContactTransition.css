@@ -7,10 +7,13 @@
   opacity: 0;
   visibility: hidden;
   contain: layout style;
+  transform: translateZ(0);
+  backface-visibility: hidden;
 }
 
 .cct-overlay[data-active="true"] {
   visibility: visible;
+  will-change: opacity;
 }
 
 .cct-overlay svg {
@@ -30,6 +33,10 @@
   transform-origin: center;
   pointer-events: none;
   opacity: 0;
+  visibility: hidden;
+}
+
+.cct-overlay[data-active="true"] .cct-radial-bloom {
   will-change: transform, opacity;
 }
 
@@ -65,7 +72,22 @@
   inset: 0;
   pointer-events: none;
   opacity: 0;
+  visibility: hidden;
+}
+
+.cct-overlay[data-active="true"] .cct-breakthrough-veil {
   will-change: opacity;
+}
+
+@media (max-width: 767px) {
+  .cct-radial-bloom {
+    width: 100vmax;
+    height: 100vmax;
+  }
+
+  .cct-overlay[data-theme="light"] .cct-radial-bloom {
+    mix-blend-mode: normal;
+  }
 }
 
 .cct-overlay[data-theme="light"] .cct-breakthrough-veil {
@@ -95,11 +117,13 @@
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  will-change: opacity;
+  transform: translateZ(0);
+  backface-visibility: hidden;
 }
 
 .cct-behind-scrim[data-active="true"] {
   visibility: visible;
+  will-change: opacity;
 }
 
 @media (prefers-reduced-motion: reduce) {

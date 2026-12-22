@@ -52,19 +52,22 @@ const LIGHTNING_CUTOUT_PATH =
  * Builds a bounded outer rectangle for the even-odd stencil curtain so GPU path
  * tessellation stays well below 24.8 fixed-point limits across all zoom levels.
  */
-function buildBoundedCurtainPath(
+function getBoundedCurtainBounds(
   viewportW: number,
   viewportH: number,
   pxScaleX: number,
   pxScaleY: number,
-): string {
+) {
   const halfSpanX = Math.max(2600, Math.ceil((viewportW * 0.65) / pxScaleX));
   const halfSpanY = Math.max(1500, Math.ceil((viewportH * 0.65) / pxScaleY));
   const minX = Math.min(400, Math.round(CUTOUT_CENTER_X - halfSpanX));
   const maxX = Math.max(4080, Math.round(CUTOUT_CENTER_X + halfSpanX));
   const minY = Math.min(400, Math.round(CUTOUT_CENTER_Y - halfSpanY));
   const maxY = Math.max(1960, Math.round(CUTOUT_CENTER_Y + halfSpanY));
-  return `M${minX} ${minY}H${maxX}V${maxY}H${minX}Z ${LIGHTNING_CUTOUT_PATH}`;
+  return {
+    key: `${minX}|${maxX}|${minY}|${maxY}`,
+    d: `M${minX} ${minY}H${maxX}V${maxY}H${minX}Z ${LIGHTNING_CUTOUT_PATH}`,
+  };
 }
 
 const MAX_HORIZONTAL_STRETCH = 0.12;
@@ -183,14 +186,17 @@ export function CertificationContactTransition({
   const scrimRef = useRef<HTMLDivElement>(null);
   const scaleGroupRef = useRef<SVGGElement>(null);
   const blueLayerRef = useRef<SVGGElement>(null);
+  const blueFillImgRef = useRef<SVGImageElement>(null);
   const glowLayerRef = useRef<SVGGElement>(null);
   const wipeRectRef = useRef<SVGRectElement>(null);
   const curtainPathRef = useRef<SVGPathElement>(null);
   const logoGroupRef = useRef<SVGGElement>(null);
+  const logoOutlineImgRef = useRef<SVGImageElement>(null);
   const bloomRef = useRef<HTMLDivElement>(null);
   const breakthroughRef = useRef<HTMLDivElement>(null);
 
   const metricsRef = useRef<TrackMetrics | null>(null);
+  const lastCurtainKeyRef = useRef<string>("");
   const drawRef = useRef<(() => void) | null>(null);
   const lenis = useLenis();
 
@@ -301,7 +307,8 @@ export function CertificationContactTransition({
         const p4 = clamp01((y - m.s3) / (m.s4 - m.s3));
         const zoomProgress = easeInQuad(remap(p4, 0.02, 0.96));
         logoScaleMultiplier = Math.pow(m.clearScale, zoomProgress);
-        scrimOpacity = 0;
+        // Fade scrim smoothly while the blue bolt still seals the cutout so mobile GPUs never flash unrasterized tiles.
+        scrimOpacity = 1 - remap(p4, 0.06, 0.26);
 
         logoBodyOpacity = 1 - easeOutQuad(remap(p4, 0.16, 0.44));
         curtainOpacity = 1 - remap(p4, 0.68, 0.95);
@@ -347,11 +354,16 @@ export function CertificationContactTransition({
       );
 
       if (curtainPathRef.current) {
-        curtainPathRef.current.setAttribute(
-          "d",
-          buildBoundedCurtainPath(m.viewportW, m.viewportH, pxScaleX, pxScaleY),
-        );
-        curtainPathRef.current.style.opacity = curtainOpacity.toFixed(3);
+        const curtainVisible = curtainOpacity > 0.005;
+        curtainPathRef.current.style.display = curtainVisible ? "" : "none";
+        if (curtainVisible) {
+          const bounds = getBoundedCurtainBounds(m.viewportW, m.viewportH, pxScaleX, pxScaleY);
+          if (bounds.key !== lastCurtainKeyRef.current) {
+            lastCurtainKeyRef.current = bounds.key;
+            curtainPathRef.current.setAttribute("d", bounds.d);
+          }
+          curtainPathRef.current.style.opacity = curtainOpacity.toFixed(3);
+        }
       }
 
       if (scrimRef.current) {
@@ -365,21 +377,41 @@ export function CertificationContactTransition({
         wipeRectRef.current.setAttribute("width", (halfSpread * 2).toFixed(1));
       }
 
+      const hideOversizedRaster = logoScaleMultiplier > 6;
+
       if (blueLayerRef.current) {
-        blueLayerRef.current.style.opacity = blueFillOpacity.toFixed(3);
+        const showBlue = blueFillOpacity > 0.005;
+        blueLayerRef.current.style.display = showBlue ? "" : "none";
+        if (showBlue) blueLayerRef.current.style.opacity = blueFillOpacity.toFixed(3);
+      }
+      if (blueFillImgRef.current) {
+        blueFillImgRef.current.style.display = hideOversizedRaster ? "none" : "";
       }
       if (glowLayerRef.current) {
-        glowLayerRef.current.style.opacity = glowMixOpacity.toFixed(3);
+        const showGlow = glowMixOpacity > 0.005;
+        glowLayerRef.current.style.display = showGlow ? "" : "none";
+        if (showGlow) glowLayerRef.current.style.opacity = glowMixOpacity.toFixed(3);
       }
       if (logoGroupRef.current) {
-        logoGroupRef.current.style.opacity = logoBodyOpacity.toFixed(3);
+        const showLogo = logoBodyOpacity > 0.005;
+        logoGroupRef.current.style.display = showLogo ? "" : "none";
+        if (showLogo) logoGroupRef.current.style.opacity = logoBodyOpacity.toFixed(3);
+      }
+      if (logoOutlineImgRef.current) {
+        logoOutlineImgRef.current.style.display = hideOversizedRaster ? "none" : "";
       }
       if (bloomRef.current) {
-        bloomRef.current.style.opacity = bloomOpacity.toFixed(3);
-        bloomRef.current.style.transform = `translate3d(-50%, -50%, 0) scale(${(bloomScale * horizontalStretch).toFixed(4)}, ${bloomScale.toFixed(4)})`;
+        const showBloom = bloomOpacity > 0.005;
+        bloomRef.current.style.visibility = showBloom ? "visible" : "hidden";
+        if (showBloom) {
+          bloomRef.current.style.opacity = bloomOpacity.toFixed(3);
+          bloomRef.current.style.transform = `translate3d(-50%, -50%, 0) scale(${(bloomScale * horizontalStretch).toFixed(4)}, ${bloomScale.toFixed(4)})`;
+        }
       }
       if (breakthroughRef.current) {
-        breakthroughRef.current.style.opacity = breakthroughOpacity.toFixed(3);
+        const showBreakthrough = breakthroughOpacity > 0.005;
+        breakthroughRef.current.style.visibility = showBreakthrough ? "visible" : "hidden";
+        if (showBreakthrough) breakthroughRef.current.style.opacity = breakthroughOpacity.toFixed(3);
       }
     };
 
@@ -464,7 +496,7 @@ export function CertificationContactTransition({
         style={{ minHeight: "calc(100svh + 395dvh)" }}
         className="relative"
       >
-        <div ref={beforeStickyRef} className="sticky top-0 z-10">
+        <div ref={beforeStickyRef} className="sticky top-0 z-10 [transform:translateZ(0)] [backface-visibility:hidden]">
           {beforeSection}
         </div>
       </div>
@@ -488,7 +520,7 @@ export function CertificationContactTransition({
         style={{ minHeight: "calc(100svh + 280dvh)" }}
         className="relative"
       >
-        <div ref={contactStickyRef} className="sticky top-0 z-10">
+        <div ref={contactStickyRef} className="sticky top-0 z-10 [transform:translateZ(0)] [backface-visibility:hidden]">
           {contactSection}
         </div>
       </div>
@@ -541,6 +573,7 @@ export function CertificationContactTransition({
             <g ref={blueLayerRef} clipPath={`url(#${boltWipeId})`} style={{ opacity: 0 }}>
               <path d={LIGHTNING_CUTOUT_PATH} fill={`url(#${gradBlueId})`} />
               <image
+                ref={blueFillImgRef}
                 href={lightningFillWhite}
                 x={CUTOUT_BOUNDS.x}
                 y={CUTOUT_BOUNDS.y}
@@ -595,6 +628,7 @@ export function CertificationContactTransition({
                 strokeLinejoin="round"
               />
               <image
+                ref={logoOutlineImgRef}
                 href={isDark ? lightningOutlineBlack : lightningOutlineWhite}
                 x={CUTOUT_BOUNDS.x}
                 y={CUTOUT_BOUNDS.y}

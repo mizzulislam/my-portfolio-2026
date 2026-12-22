@@ -14,6 +14,7 @@ export function InteractiveGrid({ isDark }: { isDark: boolean }) {
   const lines = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (window.matchMedia("(max-width: 767px)").matches) return;
     const area = grid.current;
     const light = spot.current;
     const pattern = lines.current;
@@ -38,7 +39,7 @@ export function InteractiveGrid({ isDark }: { isDark: boolean }) {
     <div
       ref={grid}
       aria-hidden="true"
-      className="absolute inset-0 z-0 overflow-hidden pointer-events-none"
+      className="pointer-events-none absolute inset-0 z-0 overflow-hidden max-md:hidden"
       style={{
         maskImage: `url(${fadeMask})`,
         maskSize: "100% 100%",

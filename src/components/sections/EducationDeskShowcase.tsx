@@ -356,7 +356,7 @@ export function EducationDeskShowcase({
       ref={sectionRef}
       id="education-showcase"
       {...touch.sectionHandlers}
-      className="h-screen min-h-[640px] w-full min-w-0 flex flex-col pt-8 sm:pt-10 pb-0 px-6 sm:px-10 md:px-14 relative z-20 overflow-x-clip bg-background shadow-[0_-24px_60px_rgba(0,0,0,0.28)]"
+      className="h-dvh min-h-[640px] w-full min-w-0 flex flex-col pt-8 sm:pt-10 pb-0 px-6 sm:px-10 md:px-14 relative z-20 overflow-x-clip bg-background shadow-[0_-24px_60px_rgba(0,0,0,0.28)]"
     >
       <InteractiveGrid isDark={isDark} />
 
@@ -600,20 +600,20 @@ export function EducationDeskShowcase({
             <div
               data-desk-frame
               className={cn(
-                "relative w-full transition-[filter] duration-300",
+                "relative w-full md:transition-[filter] md:duration-300",
                 isDark
-                  ? "brightness-[0.82] contrast-[1.06] saturate-[0.85]"
-                  : "brightness-[1.02] saturate-[1.04]",
+                  ? "md:brightness-[0.82] md:contrast-[1.06] md:saturate-[0.85]"
+                  : "md:brightness-[1.02] md:saturate-[1.04]",
               )}
             >
               <AssetImage
                 src={educationDeskAssets.desk}
                 alt={lang === "id" ? "Meja Belajar" : "Study Desk"}
                 className={cn(
-                  "relative z-[2] w-full h-auto block opacity-100 transition-[filter] duration-300",
+                  "relative z-[2] w-full h-auto block opacity-100 md:transition-[filter] md:duration-300",
                   isDark
-                    ? "drop-shadow-[-14px_20px_26px_rgba(2,6,23,0.58)]"
-                    : "drop-shadow-[-12px_18px_22px_rgba(120,65,20,0.25)]",
+                    ? "md:drop-shadow-[-14px_20px_26px_rgba(2,6,23,0.58)]"
+                    : "md:drop-shadow-[-12px_18px_22px_rgba(120,65,20,0.25)]",
                 )}
               />
 
@@ -636,7 +636,7 @@ export function EducationDeskShowcase({
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-[5]"
+                className="pointer-events-none absolute inset-0 z-[5] max-md:hidden"
                 style={{
                   WebkitMaskImage:
                     `url('${educationDeskAssets.desk}')`,
@@ -662,7 +662,7 @@ export function EducationDeskShowcase({
               {/* Tabletop-only directional light & rim reflection masked strictly to desk-top-overlay */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-[21]"
+                className="pointer-events-none absolute inset-0 z-[21] max-md:hidden"
                 style={{
                   WebkitMaskImage:
                     `url('${educationDeskAssets.tabletop}')`,
@@ -679,7 +679,7 @@ export function EducationDeskShowcase({
 
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-[21]"
+                className="pointer-events-none absolute inset-0 z-[21] max-md:hidden"
                 style={{
                   WebkitMaskImage:
                     `url('${educationDeskAssets.tabletop}')`,

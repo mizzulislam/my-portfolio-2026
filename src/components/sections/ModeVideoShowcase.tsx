@@ -129,9 +129,10 @@ export function ModeVideoShowcase({
       if (window.scrollY >= snapY - 2) {
         if (Math.abs(window.scrollY - snapY) > 1) {
           if (lenis) {
-            lenis.scrollTo(snapY, { immediate: true });
+            lenis.scrollTo(snapY, { immediate: true, force: true });
+          } else {
+            window.scrollTo(0, snapY);
           }
-          window.scrollTo(0, snapY);
         }
         setIsFrozen(true);
       } else if (window.scrollY < snapY - 40) {
@@ -154,9 +155,10 @@ export function ModeVideoShowcase({
     const snapY = el ? el.offsetTop : Math.ceil(window.innerHeight);
     if (Math.abs(window.scrollY - snapY) > 1) {
       if (lenis) {
-        lenis.scrollTo(snapY, { immediate: true });
+        lenis.scrollTo(snapY, { immediate: true, force: true });
+      } else {
+        window.scrollTo(0, snapY);
       }
-      window.scrollTo(0, snapY);
     }
 
     const releaseScroll = lockPageScroll();
@@ -436,7 +438,10 @@ export function ModeVideoShowcase({
       onClick={() => {
         if (isFrozen && step < MAX_STEP) advanceStep(999);
       }}
-      className="relative z-10 h-screen min-h-[640px] w-full overflow-hidden bg-background shadow-[0_-24px_60px_rgba(0,0,0,0.28)] select-none"
+      className={cn(
+        "relative z-10 h-dvh min-h-[640px] w-full overflow-hidden bg-background shadow-[0_-24px_60px_rgba(0,0,0,0.28)] select-none",
+        isFrozen && step < MAX_STEP && "touch-none",
+      )}
     >
       {/* Full-Screen Video */}
       <video
@@ -448,7 +453,7 @@ export function ModeVideoShowcase({
         muted
         playsInline
         preload={prepareEarly && bundled ? "auto" : "metadata"}
-        className="w-full h-full object-cover object-center"
+        className="w-full h-full object-cover object-center [transform:translateZ(0)] [backface-visibility:hidden]"
       />
 
       {/* Step 1: 50% Theme-Adaptive Overlay Box (scroll-triggered) */}
