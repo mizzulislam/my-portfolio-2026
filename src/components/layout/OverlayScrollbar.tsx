@@ -23,6 +23,17 @@ export function OverlayScrollbar({
   const endDrag = useRef<(() => void) | null>(null);
   const lenis = useLenis();
   const isContainer = Boolean(containerRef);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(max-width: 767px)").matches : false,
+  );
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 767px)");
+    const sync = () => setIsMobile(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
 
   const getMetrics = useCallback(() => {
     const el = containerRef?.current;
@@ -63,6 +74,7 @@ export function OverlayScrollbar({
   }, [updateThumb, scheduleHide]);
 
   useEffect(() => {
+    if (isMobile) return;
     updateThumb();
     const el = containerRef?.current;
     const scrollTarget: EventTarget = el ?? window;
@@ -89,7 +101,7 @@ export function OverlayScrollbar({
       endDrag.current?.();
       if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
     };
-  }, [containerRef, embedded, handleScrollActivity, updateThumb]);
+  }, [containerRef, embedded, handleScrollActivity, isMobile, updateThumb]);
 
   const handleThumbPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -145,6 +157,8 @@ export function OverlayScrollbar({
     window.addEventListener("pointercancel", onPointerUp);
   };
 
+  if (isMobile) return null;
+
   const color = isDark === undefined ? "bg-slate-900/50 dark:bg-white/65" : isDark ? "bg-white/65" : "bg-slate-900/50";
   const shown = canScroll && (visible || isDragging);
   return (
@@ -154,7 +168,7 @@ export function OverlayScrollbar({
       data-axis={axis}
       aria-hidden="true"
       onMouseEnter={handleScrollActivity}
-      className={`${embedded ? "absolute" : "fixed"} ${horizontal ? "bottom-1.5 inset-x-2 h-1.5" : "right-1.5 inset-y-2 w-1.5"} z-[9999] transition-opacity duration-300 ${
+      className={`${embedded ? "absolute" : "fixed"} ${horizontal ? "bottom-1.5 inset-x-2 h-1.5" : "right-1.5 inset-y-2 w-1.5"} z-[9999] transition-opacity duration-300 max-md:hidden ${
         shown ? "opacity-100" : "opacity-0"
       } ${shown || (embedded && canScroll) ? "pointer-events-auto" : "pointer-events-none"}`}
     >

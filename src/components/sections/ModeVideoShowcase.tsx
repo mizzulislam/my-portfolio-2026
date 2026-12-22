@@ -64,10 +64,13 @@ export function ModeVideoShowcase({
   const [isCtaDragging, setIsCtaDragging] = useState(false);
   const showcase = settings.landing_content.showcase;
   const d = DEFAULT_LANDING_CONTENT.showcase;
+  const anchorRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
   const scrollAccumRef = useRef<number>(0);
   const lastStepTimeRef = useRef<number>(0);
   const touchStartYRef = useRef<number | null>(null);
+  const touchOnInteractiveRef = useRef(false);
+  const isSnappingRef = useRef(false);
   const ctaDragStartXRef = useRef<number | null>(null);
   const ctaDragStartWidthRef = useRef(0);
   const ctaDragMaxWidthRef = useRef(0);
@@ -111,7 +114,40 @@ export function ModeVideoShowcase({
     [step],
   );
 
-  // Engage freeze cleanly at exact Section 2 top (offsetTop) so zero Hero pixels peek
+  const getSnapY = useCallback(
+    () =>
+      anchorRef.current
+        ? Math.round(anchorRef.current.getBoundingClientRect().top + window.scrollY)
+        : Math.ceil(window.innerHeight),
+    [],
+  );
+
+  const snapToSection = useCallback(() => {
+    if (isSnappingRef.current) return;
+    const snapY = getSnapY();
+    if (window.scrollY >= snapY - 2) {
+      if (Math.abs(window.scrollY - snapY) > 1) {
+        isSnappingRef.current = true;
+        try {
+          if (lenis) {
+            lenis.stop();
+            lenis.scrollTo(snapY, { immediate: true, force: true });
+            lenis.start();
+          }
+          if (Math.abs(window.scrollY - snapY) > 1) {
+            window.scrollTo(0, snapY);
+          }
+        } finally {
+          isSnappingRef.current = false;
+        }
+      }
+      setIsFrozen(true);
+    } else if (window.scrollY < snapY - 40) {
+      setIsFrozen(false);
+    }
+  }, [getSnapY, lenis]);
+
+  // Engage freeze cleanly at exact Section 2 top (anchorRef) so Section 3 never leaks on fast overshoots
   useEffect(() => {
     if (skipIntro) {
       setStep(MAX_STEP);
@@ -123,49 +159,24 @@ export function ModeVideoShowcase({
       return;
     }
 
-    const checkFreezeEngage = () => {
-      const el = sectionRef.current;
-      const snapY = el ? el.offsetTop : Math.ceil(window.innerHeight);
-      if (window.scrollY >= snapY - 2) {
-        if (Math.abs(window.scrollY - snapY) > 1) {
-          const isMobile = window.matchMedia("(max-width: 767px)").matches;
-          if (isMobile) {
-            if (lenis) lenis.scrollTo(snapY, { immediate: true, force: true });
-            else window.scrollTo(0, snapY);
-          } else {
-            if (lenis) lenis.scrollTo(snapY, { immediate: true });
-            window.scrollTo(0, snapY);
-          }
-        }
-        setIsFrozen(true);
-      } else if (window.scrollY < snapY - 40) {
-        setIsFrozen(false);
-      }
-    };
-
-    checkFreezeEngage();
-    window.addEventListener("scroll", checkFreezeEngage, { passive: true });
+    snapToSection();
+    window.addEventListener("scroll", snapToSection, { passive: true });
     return () => {
-      window.removeEventListener("scroll", checkFreezeEngage);
+      window.removeEventListener("scroll", snapToSection);
     };
-  }, [step, lenis, skipIntro]);
+  }, [step, skipIntro, snapToSection]);
+
+  useLenis(() => {
+    if (!skipIntro && step < MAX_STEP) {
+      snapToSection();
+    }
+  }, [skipIntro, step, snapToSection]);
 
   // Lock page scroll while frozen at Section 2 until step === MAX_STEP
   useEffect(() => {
     if (skipIntro || !isFrozen || step >= MAX_STEP) return;
 
-    const el = sectionRef.current;
-    const snapY = el ? el.offsetTop : Math.ceil(window.innerHeight);
-    if (Math.abs(window.scrollY - snapY) > 1) {
-      const isMobile = window.matchMedia("(max-width: 767px)").matches;
-      if (isMobile) {
-        if (lenis) lenis.scrollTo(snapY, { immediate: true, force: true });
-        else window.scrollTo(0, snapY);
-      } else {
-        if (lenis) lenis.scrollTo(snapY, { immediate: true });
-        window.scrollTo(0, snapY);
-      }
-    }
+    snapToSection();
 
     const releaseScroll = lockPageScroll();
 
@@ -191,12 +202,15 @@ export function ModeVideoShowcase({
     };
 
     const handleTouchStart = (e: TouchEvent) => {
+      touchOnInteractiveRef.current =
+        e.target instanceof Element && Boolean(e.target.closest("a, button"));
       if (e.touches[0]) {
         touchStartYRef.current = e.touches[0].clientY;
       }
     };
 
     const handleTouchMove = (e: TouchEvent) => {
+      if (touchOnInteractiveRef.current) return;
       e.preventDefault();
       e.stopPropagation();
       if (touchStartYRef.current === null || !e.touches[0]) return;
@@ -247,7 +261,7 @@ export function ModeVideoShowcase({
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("hashchange", handleHashChange);
     };
-  }, [isFrozen, step, advanceStep, lenis, skipIntro]);
+  }, [isFrozen, step, advanceStep, lenis, skipIntro, snapToSection]);
 
   const quoteText = pick(showcase.quote, d.quote, lang).replace(/\s+/g, " ").trim();
   const quoteWords = quoteText ? quoteText.split(" ") : [];
@@ -296,23 +310,24 @@ export function ModeVideoShowcase({
     if (!window.matchMedia("(max-width: 767px)").matches) return;
     const parent = event.currentTarget.parentElement;
     if (!parent) return;
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    // Do not call preventDefault or capture pointer until horizontal drag starts, so taps click cleanly.
     ctaPointerTypeRef.current = event.pointerType;
     ctaGestureMovedRef.current = false;
     ctaDragStartXRef.current = event.clientX;
     ctaDragStartWidthRef.current = event.currentTarget.getBoundingClientRect().width;
     ctaDragMaxWidthRef.current = parent.getBoundingClientRect().width;
     ctaActivatedRef.current = false;
-    setCtaDragWidth(ctaDragStartWidthRef.current);
-    setIsCtaDragging(true);
   };
 
   const updateCtaDrag = (clientX: number) => {
     if (ctaDragStartXRef.current === null) return;
     const maxDistance = Math.max(1, ctaDragMaxWidthRef.current - ctaDragStartWidthRef.current);
     const displacement = clientX - ctaDragStartXRef.current;
-    if (Math.abs(displacement) > 8) ctaGestureMovedRef.current = true;
+    if (!ctaGestureMovedRef.current && Math.abs(displacement) <= 8) return;
+    if (!ctaGestureMovedRef.current) {
+      ctaGestureMovedRef.current = true;
+      setIsCtaDragging(true);
+    }
     const progress = Math.min(1, Math.max(0, displacement / maxDistance));
     setCtaDragWidth(ctaDragStartWidthRef.current + maxDistance * progress);
     if (progress >= CTA_DRAG_THRESHOLD && !ctaActivatedRef.current) {
@@ -329,6 +344,10 @@ export function ModeVideoShowcase({
 
   const finishCtaDrag = (clientX: number) => {
     if (ctaDragStartXRef.current === null) return;
+    if (!ctaGestureMovedRef.current) {
+      resetCtaDrag();
+      return;
+    }
     const maxDistance = Math.max(1, ctaDragMaxWidthRef.current - ctaDragStartWidthRef.current);
     const progress = Math.min(1, Math.max(0, (clientX - ctaDragStartXRef.current) / maxDistance));
     const activated = progress >= CTA_DRAG_THRESHOLD;
@@ -354,13 +373,21 @@ export function ModeVideoShowcase({
 
   const handleCtaPointerMove = (event: React.PointerEvent<HTMLAnchorElement>) => {
     if (ctaDragStartXRef.current === null) return;
-    event.preventDefault();
+    const displacement = Math.abs(event.clientX - ctaDragStartXRef.current);
+    if (displacement > 8 && !event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    if (ctaGestureMovedRef.current || displacement > 8) {
+      event.preventDefault();
+    }
     updateCtaDrag(event.clientX);
   };
 
   const handleCtaPointerUp = (event: React.PointerEvent<HTMLAnchorElement>) => {
     if (ctaDragStartXRef.current === null) return;
-    event.preventDefault();
+    if (ctaGestureMovedRef.current) {
+      event.preventDefault();
+    }
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
@@ -368,25 +395,25 @@ export function ModeVideoShowcase({
   };
 
   const handleCtaMouseDown = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (ctaPointerTypeRef.current !== null) return;
     if (!window.matchMedia("(max-width: 767px)").matches) return;
     const parent = event.currentTarget.parentElement;
     if (!parent) return;
-    event.preventDefault();
     ctaPointerTypeRef.current = "mouse";
     ctaGestureMovedRef.current = false;
     ctaDragStartXRef.current = event.clientX;
     ctaDragStartWidthRef.current = event.currentTarget.getBoundingClientRect().width;
     ctaDragMaxWidthRef.current = parent.getBoundingClientRect().width;
     ctaActivatedRef.current = false;
-    setCtaDragWidth(ctaDragStartWidthRef.current);
-    setIsCtaDragging(true);
 
     const handleWindowMouseMove = (moveEvent: MouseEvent) => {
-      moveEvent.preventDefault();
+      if (ctaGestureMovedRef.current || Math.abs(moveEvent.clientX - (ctaDragStartXRef.current ?? moveEvent.clientX)) > 8) {
+        moveEvent.preventDefault();
+      }
       updateCtaDrag(moveEvent.clientX);
     };
     const handleWindowMouseUp = (upEvent: MouseEvent) => {
-      upEvent.preventDefault();
+      if (ctaGestureMovedRef.current) upEvent.preventDefault();
       finishCtaDrag(upEvent.clientX);
       window.removeEventListener("mousemove", handleWindowMouseMove);
       window.removeEventListener("mouseup", handleWindowMouseUp);
@@ -437,7 +464,11 @@ export function ModeVideoShowcase({
     };
   }, [quoteText, quoteWords.length]);
 
+  const holdSectionPin = !skipIntro && step < MAX_STEP;
+
   return (
+    <>
+    <div ref={anchorRef} aria-hidden="true" className="pointer-events-none h-0 w-full" />
     <section
       ref={sectionRef}
       id="mode-showcase"
@@ -445,8 +476,8 @@ export function ModeVideoShowcase({
         if (isFrozen && step < MAX_STEP) advanceStep(999);
       }}
       className={cn(
-        "relative z-10 h-dvh md:h-screen min-h-[640px] w-full overflow-hidden bg-background shadow-[0_-24px_60px_rgba(0,0,0,0.28)] select-none",
-        isFrozen && step < MAX_STEP && "max-md:touch-none",
+        "h-dvh md:h-screen min-h-[640px] w-full overflow-hidden bg-background shadow-[0_-24px_60px_rgba(0,0,0,0.28)] select-none",
+        holdSectionPin ? "sticky top-0 z-30" : "relative z-10",
       )}
     >
       {/* Full-Screen Video */}
@@ -601,9 +632,7 @@ export function ModeVideoShowcase({
                 onMouseUp={handleCtaMouseUp}
                 onClick={(e: React.MouseEvent) => {
                   e.stopPropagation();
-                  const isMobile = window.matchMedia("(max-width: 767px)").matches;
-                  const isTouchGesture = ctaPointerTypeRef.current !== "mouse";
-                  if (isMobile && (isTouchGesture || ctaGestureMovedRef.current)) {
+                  if (ctaGestureMovedRef.current) {
                     e.preventDefault();
                   }
                 }}
@@ -629,5 +658,6 @@ export function ModeVideoShowcase({
         </div>
       </div>
     </section>
+    </>
   );
 }
