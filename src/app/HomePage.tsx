@@ -953,6 +953,7 @@ function MusicPlayingIndicator({
   lang: "id" | "en";
   onToggle: () => void;
 }) {
+  const statusLabel = lang === "id" ? "Sedang Diputar" : "Now Playing";
   const toggleLabel =
     lang === "id"
       ? "Jeda musik: Perunggu — Gemilang"
@@ -966,17 +967,17 @@ function MusicPlayingIndicator({
       aria-label={toggleLabel}
       title={toggleLabel}
       data-glow-theme={isDark ? "dark" : "light"}
-      className={`glow-border-control group relative inline-flex h-10 sm:min-h-10 items-center gap-2.5 rounded-full border backdrop-blur-md px-3.5 text-left cursor-pointer transition-transform duration-150 ease-out active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+      className={`glow-border-control group relative inline-flex min-h-11 items-center gap-2.5 rounded-full border backdrop-blur-md px-3.5 py-1.5 text-left cursor-pointer transition-transform duration-150 ease-out active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
         isDark
-          ? "bg-card/80 border-white/15 text-foreground"
-          : "bg-card/85 border-border/85 text-foreground"
+          ? "bg-card/82 border-white/15 text-foreground"
+          : "bg-card/88 border-border/85 text-foreground"
       }`}
     >
       <span aria-hidden="true" className="glow-border-stroke" />
 
       <span
         aria-hidden="true"
-        className="relative z-10 flex h-3 items-end gap-[2px]"
+        className="relative z-10 flex h-3.5 items-end gap-[2px]"
       >
         {[
           { delay: "0s", peak: "100%" },
@@ -994,8 +995,13 @@ function MusicPlayingIndicator({
         ))}
       </span>
 
-      <span className="relative z-10 truncate text-xs font-medium tracking-tight text-foreground">
-        Perunggu — Gemilang
+      <span className="relative z-10 flex min-w-0 flex-col">
+        <span className="text-[9px] font-medium leading-none uppercase tracking-[0.14em] text-muted-foreground">
+          {statusLabel}
+        </span>
+        <span className="mt-1 truncate text-xs font-medium leading-none tracking-tight text-foreground">
+          Perunggu — Gemilang
+        </span>
       </span>
     </button>
   );

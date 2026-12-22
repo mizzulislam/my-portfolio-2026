@@ -47,7 +47,7 @@ export default function App() {
   const userPausedMusicRef = useRef(false);
   const scrollInitiatedMusicRef = useRef(false);
   const pendingActivationAfterScrollRef = useRef(false);
-  const targetVolumeRef = useRef(0.5);
+  const targetVolumeRef = useRef(0.25);
   const reverseVolumeModeRef = useRef(false);
   const prevVerticalProgressRef = useRef(0);
   const volumeRafRef = useRef<number | null>(null);
@@ -58,7 +58,7 @@ export default function App() {
     document.documentElement.classList.toggle("dark", isDark);
   }, [isDark]);
 
-  const clampVolume = (value: number) => Math.max(0.5, Math.min(1, value));
+  const clampVolume = (value: number) => Math.max(0.25, Math.min(1, value));
 
   const scheduleVolumeRamp = useCallback(() => {
     const audio = audioRef.current;
@@ -135,7 +135,7 @@ export default function App() {
       let nextTarget: number;
       if (heroOnly) {
         reverseVolumeModeRef.current = false;
-        nextTarget = clampVolume(0.5 + 0.5 * clampedIntro);
+        nextTarget = clampVolume(0.25 + 0.75 * clampedIntro);
       } else {
         const scrollingUp = clampedVertical < prevVerticalProgressRef.current - 0.004;
         if (scrollingUp && clampedVertical < 0.995) {
@@ -144,11 +144,11 @@ export default function App() {
         prevVerticalProgressRef.current = clampedVertical;
 
         if (reverseVolumeModeRef.current) {
-          nextTarget = clampVolume(0.5 + 0.5 * clampedVertical);
+          nextTarget = clampVolume(0.25 + 0.75 * clampedVertical);
         } else {
-          // Climb 50% -> 100% during Hero scroll intro so volume hits 100% BEFORE leaving Hero for Section 2.
+          // Climb 25% -> 100% during Hero scroll intro so volume hits 100% BEFORE leaving Hero for Section 2.
           nextTarget = clampVolume(
-            0.5 + 0.5 * Math.max(clampedIntro, clampedVertical),
+            0.25 + 0.75 * Math.max(clampedIntro, clampedVertical),
           );
         }
       }
