@@ -94,6 +94,7 @@ export default function App() {
     return () => {
       if (volumeRafRef.current !== null) {
         window.cancelAnimationFrame(volumeRafRef.current);
+        volumeRafRef.current = null;
       }
     };
   }, []);
@@ -170,7 +171,13 @@ export default function App() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (pathname.startsWith("/admin") || pathname.startsWith("/login")) return;
-    const events: (keyof WindowEventMap)[] = ["touchend", "keydown", "pointerup", "click"];
+    const events: (keyof WindowEventMap)[] = [
+      "pointerdown",
+      "touchend",
+      "keydown",
+      "pointerup",
+      "click",
+    ];
 
     const retryPendingPlay = (event: Event) => {
       if (
