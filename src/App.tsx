@@ -41,7 +41,6 @@ export default function App() {
       : "analyst",
   );
   const [section3Slide, setSection3Slide] = useState<'education' | 'work'>('education');
-  const [musicVolumePercent, setMusicVolumePercent] = useState(50);
   const { pathname } = useLocation();
   trackPublicRouteVisit(pathname);
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -49,8 +48,7 @@ export default function App() {
   const scrollInitiatedMusicRef = useRef(false);
   const pendingActivationAfterScrollRef = useRef(false);
   const targetVolumeRef = useRef(0.5);
-  const introBoostRef = useRef(0);
-  const settledSection2Ref = useRef(false);
+  const reverseVolumeModeRef = useRef(false);
   const prevVerticalProgressRef = useRef(0);
   const volumeRafRef = useRef<number | null>(null);
 
@@ -61,11 +59,6 @@ export default function App() {
   }, [isDark]);
 
   const clampVolume = (value: number) => Math.max(0.5, Math.min(1, value));
-
-  const syncVolumePercent = useCallback((volume: number) => {
-    const pct = Math.round(clampVolume(volume) * 100);
-    setMusicVolumePercent((prev) => (prev === pct ? prev : pct));
-  }, []);
 
   const scheduleVolumeRamp = useCallback(() => {
     const audio = audioRef.current;
@@ -115,17 +108,16 @@ export default function App() {
 
     const initialVol = clampVolume(targetVolumeRef.current);
     audio.volume = initialVol;
-    syncVolumePercent(initialVol);
     audio
       .play()
       .then(() => {
         pendingActivationAfterScrollRef.current = false;
       })
       .catch(() => {
-        // Cold desktop wheel events may wait for the next valid user gesture after scrolling starts.
+        // Browsers block unmuted audio on bare mouseWheel until a valid user activation occurs.
         pendingActivationAfterScrollRef.current = true;
       });
-  }, [pathname, syncVolumePercent]);
+  }, [pathname]);
 
   const handleScrollMusicProgress = useCallback(
     ({
@@ -142,37 +134,37 @@ export default function App() {
 
       let nextTarget: number;
       if (heroOnly) {
-        settledSection2Ref.current = false;
-        introBoostRef.current = Math.max(introBoostRef.current, clampedIntro * 0.5);
-        nextTarget = clampVolume(0.5 + introBoostRef.current);
+        reverseVolumeModeRef.current = false;
+        nextTarget = clampVolume(0.5 + 0.5 * clampedIntro);
       } else {
-        if (clampedVertical >= 0.985) {
-          settledSection2Ref.current = true;
-          introBoostRef.current = 0;
-        } else if (clampedVertical < prevVerticalProgressRef.current - 0.004) {
-          introBoostRef.current = Math.min(introBoostRef.current, clampedVertical * 0.18);
-        } else if (!settledSection2Ref.current) {
-          introBoostRef.current = Math.max(introBoostRef.current, clampedIntro * 0.18);
+        const scrollingUp = clampedVertical < prevVerticalProgressRef.current - 0.004;
+        if (scrollingUp && clampedVertical < 0.995) {
+          reverseVolumeModeRef.current = true;
         }
         prevVerticalProgressRef.current = clampedVertical;
-        const boost = settledSection2Ref.current ? 0 : introBoostRef.current;
-        nextTarget = clampVolume(0.5 + 0.5 * clampedVertical + boost * (1 - clampedVertical));
+
+        if (reverseVolumeModeRef.current) {
+          nextTarget = clampVolume(0.5 + 0.5 * clampedVertical);
+        } else {
+          // Climb 50% -> 100% during Hero scroll intro so volume hits 100% BEFORE leaving Hero for Section 2.
+          nextTarget = clampVolume(
+            0.5 + 0.5 * Math.max(clampedIntro, clampedVertical),
+          );
+        }
       }
 
       targetVolumeRef.current = nextTarget;
-      syncVolumePercent(nextTarget);
       scheduleVolumeRamp();
     },
-    [scheduleVolumeRamp, syncVolumePercent],
+    [scheduleVolumeRamp],
   );
 
   // Full 100% default volume on public subpages.
   useEffect(() => {
     if (!isPublicSubpagePath(pathname)) return;
     targetVolumeRef.current = 1;
-    syncVolumePercent(1);
     scheduleVolumeRamp();
-  }, [pathname, scheduleVolumeRamp, syncVolumePercent]);
+  }, [pathname, scheduleVolumeRamp]);
 
   // Only fulfill a browser-blocked play request AFTER the visitor already scrolled in Hero.
   useEffect(() => {
@@ -196,7 +188,6 @@ export default function App() {
         return;
       }
       audio.volume = clampVolume(targetVolumeRef.current);
-      syncVolumePercent(audio.volume);
       audio
         .play()
         .then(() => {
@@ -211,7 +202,7 @@ export default function App() {
     return () => {
       events.forEach((evt) => window.removeEventListener(evt, retryPendingPlay, true));
     };
-  }, [pathname, syncVolumePercent]);
+  }, [pathname]);
 
   const toggleMusic = () => {
     const audio = audioRef.current;
@@ -224,7 +215,6 @@ export default function App() {
     } else {
       userPausedMusicRef.current = false;
       audio.volume = clampVolume(targetVolumeRef.current);
-      syncVolumePercent(audio.volume);
       audio
         .play()
         .then(() => setIsMusicPlaying(true))
@@ -309,7 +299,6 @@ export default function App() {
             setIsDark={setIsDark}
             isMusicPlaying={isMusicPlaying}
             toggleMusic={toggleMusic}
-            musicVolumePercent={musicVolumePercent}
             onHeroScrollStart={attemptScrollPlay}
             onScrollMusicProgress={handleScrollMusicProgress}
             identityMode={identityMode}

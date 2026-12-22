@@ -961,10 +961,38 @@ export function normalizeLandingContent(raw: unknown, bio: Bilingual = defaultFo
     src.non_formal_prompt_template,
     DEFAULT_NON_FORMAL_PROMPT_TEMPLATE,
   );
+  const footerSrc =
+    src.footer && typeof src.footer === "object" && !Array.isArray(src.footer)
+      ? ({ ...(src.footer as Record<string, unknown>) })
+      : src.footer;
+  if (footerSrc && typeof footerSrc === "object" && !Array.isArray(footerSrc)) {
+    const textObj = (footerSrc as Record<string, unknown>).text;
+    if (textObj && typeof textObj === "object" && !Array.isArray(textObj)) {
+      const nextText = { ...(textObj as Record<string, unknown>) };
+      const rawBio = nextText.bio;
+      if (rawBio && typeof rawBio === "object" && !Array.isArray(rawBio)) {
+        const cleanedBio = { ...(rawBio as Record<string, unknown>) };
+        if (
+          typeof cleanedBio.id === "string" &&
+          (cleanedBio.id === LEGACY_BIO_ID || SEO_TAGLINE_BIOS_ID.has(cleanedBio.id))
+        ) {
+          delete cleanedBio.id;
+        }
+        if (
+          typeof cleanedBio.en === "string" &&
+          (cleanedBio.en === LEGACY_BIO_EN || SEO_TAGLINE_BIOS_EN.has(cleanedBio.en))
+        ) {
+          delete cleanedBio.en;
+        }
+        nextText.bio = cleanedBio;
+        (footerSrc as Record<string, unknown>).text = nextText;
+      }
+    }
+  }
   return {
     projects_overview: normalizeCopy(src.projects_overview, projectCopy),
     contact: normalizeContact(src.contact),
-    footer: normalizeFooter(src.footer, bio),
+    footer: normalizeFooter(footerSrc, bio),
     hero: {
       intro: pickBilingual(h.intro, d.hero.intro),
       presents: pickBilingual(h.presents, d.hero.presents),

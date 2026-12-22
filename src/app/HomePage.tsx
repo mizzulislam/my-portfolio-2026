@@ -350,7 +350,6 @@ interface HomePageProps {
   setIsDark: (dark: boolean) => void;
   isMusicPlaying: boolean;
   toggleMusic: () => void;
-  musicVolumePercent: number;
   onHeroScrollStart: () => void;
   onScrollMusicProgress: (progress: {
     introRatio: number;
@@ -365,7 +364,7 @@ interface HomePageProps {
 
 export default function HomePage({
   t, lang, setLang, isDark, setIsDark, isMusicPlaying, toggleMusic,
-  musicVolumePercent, onHeroScrollStart, onScrollMusicProgress,
+  onHeroScrollStart, onScrollMusicProgress,
   identityMode, setIdentityMode, section3Slide, setSection3Slide,
 }: HomePageProps) {
   const { state } = useLocation();
@@ -930,7 +929,6 @@ export default function HomePage({
             <MusicPlayingIndicator
               isDark={isDark}
               lang={lang}
-              volumePercent={musicVolumePercent}
               onToggle={toggleMusic}
             />
           </motion.div>
@@ -949,19 +947,16 @@ export default function HomePage({
 function MusicPlayingIndicator({
   isDark,
   lang,
-  volumePercent,
   onToggle,
 }: {
   isDark: boolean;
   lang: "id" | "en";
-  volumePercent: number;
   onToggle: () => void;
 }) {
-  const statusLabel = lang === "id" ? "Sedang Diputar" : "Now Playing";
   const toggleLabel =
     lang === "id"
-      ? "Jeda musik latar: Perunggu — Gemilang"
-      : "Pause background music: Perunggu — Gemilang";
+      ? "Jeda musik: Perunggu — Gemilang"
+      : "Pause music: Perunggu — Gemilang";
 
   return (
     <button
@@ -971,76 +966,36 @@ function MusicPlayingIndicator({
       aria-label={toggleLabel}
       title={toggleLabel}
       data-glow-theme={isDark ? "dark" : "light"}
-      className={`glow-border-control group relative inline-flex min-h-11 items-center gap-2.5 sm:gap-3 rounded-full border backdrop-blur-md pl-2 pr-3.5 py-1.5 sm:pl-2.5 sm:pr-4 sm:py-1.5 text-left cursor-pointer transition-transform duration-150 ease-out active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+      className={`glow-border-control group relative inline-flex h-10 sm:min-h-10 items-center gap-2.5 rounded-full border backdrop-blur-md px-3.5 text-left cursor-pointer transition-transform duration-150 ease-out active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
         isDark
-          ? "bg-card/88 border-white/15 text-foreground"
-          : "bg-card/92 border-border/90 text-foreground"
+          ? "bg-card/80 border-white/15 text-foreground"
+          : "bg-card/85 border-border/85 text-foreground"
       }`}
     >
       <span aria-hidden="true" className="glow-border-stroke" />
 
-      {/* Rotating Vinyl Emblem */}
       <span
         aria-hidden="true"
-        className={`relative z-10 flex size-7 sm:size-8 shrink-0 items-center justify-center rounded-full border ${
-          isDark
-            ? "border-white/15 bg-slate-950 text-slate-100"
-            : "border-slate-900/15 bg-slate-900 text-white"
-        }`}
-      >
-        <svg
-          viewBox="0 0 28 28"
-          className="size-full animate-[spin_7.5s_linear_infinite] motion-reduce:animate-none"
-          fill="none"
-        >
-          <circle cx="14" cy="14" r="11.5" stroke="currentColor" strokeOpacity="0.18" strokeWidth="0.9" />
-          <circle cx="14" cy="14" r="8.5" stroke="currentColor" strokeOpacity="0.16" strokeWidth="0.8" />
-          <path
-            d="M14 4.2A9.8 9.8 0 0 1 23.8 14"
-            stroke="currentColor"
-            strokeOpacity="0.48"
-            strokeWidth="1"
-            strokeLinecap="round"
-          />
-          <circle cx="14" cy="14" r="4.2" fill="var(--primary)" />
-          <circle cx="14" cy="14" r="1.35" fill="var(--card)" />
-        </svg>
-      </span>
-
-      {/* Track Metadata & Live Scroll Volume */}
-      <span className="relative z-10 flex min-w-0 flex-col">
-        <span className="flex items-center gap-1.5 text-[10px] font-medium leading-none uppercase tracking-[0.14em] text-muted-foreground">
-          <span>{statusLabel}</span>
-          <span aria-hidden="true" className="opacity-50">·</span>
-          <span className="tabular-nums font-semibold text-primary dark:text-blue-400">
-            {volumePercent}%
-          </span>
-        </span>
-        <span className="mt-1 truncate text-xs font-semibold leading-none tracking-tight text-foreground">
-          Perunggu — Gemilang
-        </span>
-      </span>
-
-      {/* Equalizer Visualizer */}
-      <span
-        aria-hidden="true"
-        className="relative z-10 ml-0.5 flex h-3.5 items-end gap-[2.5px] pl-1"
+        className="relative z-10 flex h-3 items-end gap-[2px]"
       >
         {[
           { delay: "0s", peak: "100%" },
-          { delay: "0.18s", peak: "68%" },
-          { delay: "0.09s", peak: "90%" },
-          { delay: "0.26s", peak: "55%" },
+          { delay: "0.2s", peak: "62%" },
+          { delay: "0.1s", peak: "88%" },
         ].map((bar, i) => (
           <span
             key={i}
-            className="w-[2.5px] rounded-full bg-primary animate-music-bar"
+            className="w-[2px] rounded-full bg-primary animate-music-bar"
             style={{
               height: bar.peak,
               animationDelay: bar.delay,
             }}
           />
         ))}
+      </span>
+
+      <span className="relative z-10 truncate text-xs font-medium tracking-tight text-foreground">
+        Perunggu — Gemilang
       </span>
     </button>
   );
