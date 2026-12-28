@@ -24,14 +24,14 @@ function renderReplyParagraphsHtml(replyText: string): string {
     .filter(Boolean);
 
   if (blocks.length === 0) {
-    return `<p style="margin: 0; font-size: 15px; line-height: 1.7; color: #0F172A;">-</p>`;
+    return `<p style="margin: 0; font-size: 14px; line-height: 1.68; color: #0F172A;">-</p>`;
   }
 
   return blocks
     .map((block, index) => {
-      const marginBottom = index === blocks.length - 1 ? "0" : "12px";
+      const marginBottom = index === blocks.length - 1 ? "0" : "10px";
       const safeHtml = escapeHtml(block).replace(/\r?\n/g, "<br />");
-      return `<p style="margin: 0 0 ${marginBottom}; font-size: 15px; line-height: 1.7; color: #0F172A;">${safeHtml}</p>`;
+      return `<p style="margin: 0 0 ${marginBottom}; font-size: 14px; line-height: 1.68; color: #0F172A;">${safeHtml}</p>`;
     })
     .join("");
 }
@@ -107,14 +107,14 @@ export function renderReplyEmailHtml({
           rel="noopener noreferrer"
           aria-label="${item.label}"
           title="${item.label}"
-          style="display: inline-block; width: 34px; height: 34px; line-height: 34px; text-align: center; border-radius: 9999px; background-color: rgba(255, 255, 255, 0.08); border: 1px solid rgba(148, 163, 184, 0.28); text-decoration: none;"
+          style="display: inline-block; width: 32px; height: 32px; line-height: 32px; text-align: center; border-radius: 9999px; background-color: rgba(255, 255, 255, 0.11); text-decoration: none;"
         >
           <img
             src="${item.icon}"
             alt="${item.label}"
-            width="16"
-            height="16"
-            style="display: inline-block; vertical-align: middle; width: 16px; height: 16px; border: 0;"
+            width="15"
+            height="15"
+            style="display: inline-block; vertical-align: middle; width: 15px; height: 15px; border: 0;"
           />
         </a>
       </td>
@@ -124,13 +124,13 @@ export function renderReplyEmailHtml({
   const footerLinkGroupsHtml = FOOTER_LINK_GROUPS.map(
     (group) => `
       <td valign="top" width="50%" style="padding: 0 10px 0 0;">
-        <p style="margin: 0 0 10px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #60A5FA;">
+        <p style="margin: 0 0 8px; font-size: 10px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: #60A5FA;">
           ${group.heading}
         </p>
         ${group.links
           .map(
             (link) => `
-          <p style="margin: 0 0 7px; font-size: 12.5px; line-height: 1.4;">
+          <p style="margin: 0 0 6px; font-size: 12px; line-height: 1.45;">
             <a href="${link.href}" target="_blank" rel="noopener noreferrer" style="color: #E2E8F0; text-decoration: none; font-weight: 500;">
               ${link.label}
             </a>
@@ -154,34 +154,34 @@ export function renderReplyEmailHtml({
       body, table, td, a { -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
       table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
       img { -ms-interpolation-mode: bicubic; border: 0; outline: none; text-decoration: none; }
-      @media only screen and (max-width: 620px) {
-        .email-shell { padding: 20px 12px !important; }
-        .card-pad { padding: 24px 20px !important; }
-        .header-pad { padding: 18px 20px !important; }
+      @media only screen and (max-width: 600px) {
+        .email-shell { padding: 18px 12px !important; }
+        .card-pad { padding: 22px 18px !important; }
+        .header-pad { padding: 16px 18px !important; }
         .header-badge-wrap { display: none !important; }
-        .footer-pad { padding: 24px 20px 20px !important; }
+        .footer-pad { padding: 22px 18px 18px !important; }
         .footer-split { display: block !important; width: 100% !important; padding-right: 0 !important; }
-        .footer-links-wrap { padding-top: 22px !important; }
+        .footer-links-wrap { padding-top: 20px !important; }
         .stack-cell { display: block !important; width: 100% !important; text-align: left !important; }
-        .stack-top-gap { padding-top: 8px !important; }
+        .stack-top-gap { padding-top: 6px !important; }
       }
     </style>
   </head>
-  <body style="margin: 0; padding: 0; background-color: #F0F1F3; font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0F172A;">
+  <body style="margin: 0; padding: 0; background-color: #EBF0F5; font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0F172A;">
     <div style="display: none; font-size: 1px; line-height: 1px; max-height: 0; max-width: 0; opacity: 0; overflow: hidden; mso-hide: all;">
       ${previewText}
     </div>
 
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #F0F1F3;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #EBF0F5;">
       <tr>
-        <td align="center" class="email-shell" style="padding: 36px 16px;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; width: 100%; margin: 0 auto;">
+        <td align="center" class="email-shell" style="padding: 32px 16px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 560px; width: 100%; margin: 0 auto;">
 
-            <!-- 1. Floating Brand Header Card (from Gambar 2) -->
+            <!-- 1. Floating Brand Header Card -->
             <tr>
               <td
                 class="header-pad"
-                style="border-radius: 16px; background-color: #1D4ED8; background-image: linear-gradient(115deg, #091A31 0%, #1D4ED8 46%, #60A5FA 78%, #EFF6FF 100%); padding: 22px 26px;"
+                style="border-radius: 14px; background-color: #1D4ED8; background-image: linear-gradient(115deg, #091A31 0%, #1D4ED8 46%, #60A5FA 78%, #EFF6FF 100%); padding: 18px 24px;"
               >
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
@@ -193,13 +193,13 @@ export function renderReplyEmailHtml({
                               <img
                                 src="${LOGO_URL}"
                                 alt="Portofolionya Izzul"
-                                width="53"
-                                height="28"
-                                style="display: block; width: 53px; height: 28px;"
+                                width="46"
+                                height="24"
+                                style="display: block; width: 46px; height: 24px;"
                               />
                             </td>
-                            <td valign="middle" style="padding-left: 11px;">
-                              <span style="font-size: 14px; font-weight: 700; letter-spacing: -0.02em; color: #FFFFFF; white-space: nowrap;">
+                            <td valign="middle" style="padding-left: 10px;">
+                              <span style="font-size: 14px; font-weight: 700; letter-spacing: -0.015em; color: #FFFFFF; white-space: nowrap;">
                                 Portofolionya Izzul
                               </span>
                             </td>
@@ -208,7 +208,7 @@ export function renderReplyEmailHtml({
                       </a>
                     </td>
                     <td class="header-badge-wrap" valign="middle" align="right">
-                      <span style="display: inline-block; padding: 6px 14px; border-radius: 9999px; background-color: #1E293B; color: #F8FAFC; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap;">
+                      <span style="display: inline-block; padding: 5px 12px; border-radius: 9999px; background-color: #1E293B; color: #F8FAFC; font-size: 10.5px; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap;">
                         Balasan Pesan
                       </span>
                     </td>
@@ -217,43 +217,43 @@ export function renderReplyEmailHtml({
               </td>
             </tr>
 
-            <tr><td height="14" style="font-size: 0; line-height: 0;">&nbsp;</td></tr>
+            <tr><td height="12" style="font-size: 0; line-height: 0;">&nbsp;</td></tr>
 
-            <!-- 2. Main Editorial White Card (from Gambar 2) -->
+            <!-- 2. Main Editorial White Card -->
             <tr>
               <td
                 class="card-pad"
-                style="background-color: #FFFFFF; border: 1px solid #D8DCE3; border-radius: 16px; padding: 32px 28px;"
+                style="background-color: #FFFFFF; border-radius: 14px; padding: 28px 26px;"
               >
-                <h1 style="margin: 0 0 12px; font-size: 22px; font-weight: 700; line-height: 1.3; letter-spacing: -0.02em; color: #0F172A;">
+                <h1 style="margin: 0 0 12px; font-size: 20px; font-weight: 700; line-height: 1.35; letter-spacing: -0.02em; color: #0F172A;">
                   ${safeSubject}
                 </h1>
-                <p style="margin: 0 0 22px; font-size: 14px; line-height: 1.65; color: #475569;">
+                <p style="margin: 0 0 18px; font-size: 14px; line-height: 1.65; color: #475569;">
                   Halo, terima kasih sudah menghubungi melalui formulir kontak web portofolio. Berikut balasan dari <strong style="color: #0F172A; font-weight: 600;">Muhammad Izzul Islam</strong> terkait pesan Anda:
                 </p>
 
-                <!-- Reply Content Box -->
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px;">
+                <!-- Reply Content Box (stroke-free) -->
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 16px;">
                   <tr>
-                    <td style="background-color: #F4F6F9; border: 1px solid #D8DCE3; border-left: 3px solid #2563EB; border-radius: 12px; padding: 18px 20px;">
+                    <td style="background-color: #F2F5FA; border-radius: 12px; padding: 16px 18px;">
                       ${replyParagraphsHtml}
                     </td>
                   </tr>
                 </table>
 
-                <p style="margin: 0 0 22px; font-size: 12px; line-height: 1.6; color: #64748B;">
+                <p style="margin: 0 0 18px; font-size: 12px; line-height: 1.6; color: #64748B;">
                   Dikirim pada ${safeTimestamp} · Anda dapat membalas langsung email ini atau mengunjungi
                   <a href="${SITE_ORIGIN}/#contact" target="_blank" rel="noopener noreferrer" style="color: #2563EB; text-decoration: underline; font-weight: 500;">halaman kontak portofolio</a>.
                 </p>
 
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
-                    <td style="border-top: 1px solid #E4E7EC; padding-top: 18px;">
-                      <p style="margin: 0 0 4px; font-size: 13px; color: #475569;">Hormat saya,</p>
-                      <p style="margin: 0 0 2px; font-size: 15px; font-weight: 700; color: #0F172A; letter-spacing: -0.01em;">
+                    <td style="padding-top: 16px; border-top: 1px solid #EEF2F6;">
+                      <p style="margin: 0 0 4px; font-size: 12.5px; color: #64748B;">Hormat saya,</p>
+                      <p style="margin: 0 0 2px; font-size: 14px; font-weight: 700; color: #0F172A; letter-spacing: -0.01em;">
                         Muhammad Izzul Islam
                       </p>
-                      <p style="margin: 0; font-size: 12px; color: #64748B;">
+                      <p style="margin: 0; font-size: 11.5px; color: #64748B;">
                         FAT &amp; AI Enthusiast · Web Engineering
                       </p>
                     </td>
@@ -262,36 +262,36 @@ export function renderReplyEmailHtml({
               </td>
             </tr>
 
-            <tr><td height="14" style="font-size: 0; line-height: 0;">&nbsp;</td></tr>
+            <tr><td height="12" style="font-size: 0; line-height: 0;">&nbsp;</td></tr>
 
-            <!-- 3. Midnight Portfolio Footer Dock (from Gambar 1) -->
+            <!-- 3. Midnight Portfolio Footer Dock -->
             <tr>
               <td
                 class="footer-pad"
-                style="border-radius: 16px; background-color: #050E21; background-image: linear-gradient(160deg, #06132B 0%, #020617 100%); padding: 26px 28px 22px;"
+                style="border-radius: 14px; background-color: #050E21; background-image: linear-gradient(160deg, #06132B 0%, #020617 100%); padding: 24px 26px 20px;"
               >
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
-                    <td class="footer-split" valign="top" width="54%" style="padding-right: 24px;">
+                    <td class="footer-split" valign="top" width="54%" style="padding-right: 20px;">
                       <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                         <tr>
                           <td valign="middle">
                             <img
                               src="${LOGO_URL}"
                               alt="Portofolionya Izzul"
-                              width="42"
-                              height="22"
-                              style="display: block; width: 42px; height: 22px;"
+                              width="38"
+                              height="20"
+                              style="display: block; width: 38px; height: 20px;"
                             />
                           </td>
-                          <td valign="middle" style="padding-left: 10px;">
+                          <td valign="middle" style="padding-left: 9px;">
                             <span style="font-size: 13.5px; font-weight: 700; letter-spacing: -0.02em; color: #FFFFFF;">
                               Portofolionya Izzul
                             </span>
                           </td>
                         </tr>
                       </table>
-                      <p style="margin: 10px 0 14px; font-size: 12px; line-height: 1.55; color: #94A3B8; max-width: 260px;">
+                      <p style="margin: 8px 0 14px; font-size: 11.5px; line-height: 1.55; color: #94A3B8; max-width: 240px;">
                         Arsip kurasi karya, solusi keuangan yang presisi, dan sistem web modern.
                       </p>
                       <table role="presentation" cellpadding="0" cellspacing="0" border="0">
@@ -312,10 +312,10 @@ export function renderReplyEmailHtml({
 
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
-                    <td style="padding-top: 20px;">
+                    <td style="padding-top: 16px;">
                       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                         <tr>
-                          <td style="border-top: 1px solid rgba(148, 163, 184, 0.18); padding-top: 14px;">
+                          <td style="border-top: 1px solid rgba(148, 163, 184, 0.14); padding-top: 12px;">
                             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                               <tr>
                                 <td class="stack-cell" align="left" style="font-size: 11px; color: #94A3B8;">
@@ -337,8 +337,8 @@ export function renderReplyEmailHtml({
 
             <!-- Quiet Recipient Disclosure Outside Card -->
             <tr>
-              <td align="center" style="padding: 16px 12px 4px; text-align: center;">
-                <p style="margin: 0; font-size: 11.5px; line-height: 1.55; color: #64748B;">
+              <td align="center" style="padding: 14px 12px 2px; text-align: center;">
+                <p style="margin: 0; font-size: 11px; line-height: 1.5; color: #64748B;">
                   Email ini dikirim ke <a href="mailto:${safeRecipient}" style="color: #2563EB; text-decoration: underline;">${safeRecipient}</a> sebagai balasan resmi dari <a href="${SITE_ORIGIN}" target="_blank" rel="noopener noreferrer" style="color: #2563EB; text-decoration: underline;">mizzulislam.site</a>.
                 </p>
               </td>
