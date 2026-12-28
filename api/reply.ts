@@ -71,7 +71,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
             <div class="container">
               <div class="card">
                 <div class="header">
-                  <img src="https://mizzulislam.site/portfolio-logo.png" alt="Logo" class="logo" />
+                  <img src="https://mizzulislam.site/assets/email-logo.png" alt="Logo" class="logo" />
                   <h1 style="margin:0; font-size: 28px;">New Message Reply</h1>
                   <p style="margin:10px 0 0; opacity: 0.8;">Muhammad Izzul Islam has responded to you</p>
                 </div>
