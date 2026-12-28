@@ -52,6 +52,9 @@ export function useMessages() {
     if (!msg.is_read) {
       try {
         await messagesApi.markAsRead(msg.id);
+        setSelectedMessage(current =>
+          current?.id === msg.id ? { ...current, is_read: true } : current
+        );
         fetchMessages();
       } catch {
         toast.error("Gagal menandai pesan sebagai dibaca.");

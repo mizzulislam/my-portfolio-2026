@@ -26,7 +26,11 @@ for (const f of modules) {
     const value=node.text.split("?")[0];
     if (!/^(?:\.|@\/)/.test(value)) return;
     const p=value.startsWith("@/")?value.slice(2):path.posix.join(path.posix.dirname(f),value);
-    const target=[p,...[".ts",".tsx",".js",".jsx",".mjs","/index.ts","/index.tsx"].map(s=>p+s)].find(x=>modules.has(x));
+    // Node ESM imports use the emitted .js path even when the source is TypeScript.
+    const candidates = p.endsWith(".js")
+      ? [p.slice(0, -3) + ".ts", p.slice(0, -3) + ".tsx", p]
+      : [p, ...[".ts",".tsx",".js",".jsx",".mjs","/index.ts","/index.tsx"].map(s => p + s)];
+    const target = candidates.find(x => modules.has(x));
     if (target) next.push(target);
     else if (!fs.existsSync(p)) missing.push([f,p]);
   }
