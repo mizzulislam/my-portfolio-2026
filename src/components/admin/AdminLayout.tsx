@@ -1,3 +1,4 @@
+import { useTheme } from "@/src/app/ThemeContext";
 import React, { ReactNode, useState, useEffect, useId, useLayoutEffect, useRef } from "react";
 import { User } from "@supabase/supabase-js";
 import { motion, AnimatePresence } from "motion/react";
@@ -51,8 +52,8 @@ interface MenuEntry {
 
 const MENU_GROUPS: { id: string; entries: MenuEntry[] }[] = [
   { id: "main", entries: [
-    { key: "overview", label: "Overview", icon: LayoutDashboard },
-    { key: "messages", label: "Messages", icon: MessageSquare },
+    { key: "overview", label: "Ringkasan", icon: LayoutDashboard },
+    { key: "messages", label: "Pesan", icon: MessageSquare },
   ] },
   {
     id: "content",
@@ -176,11 +177,7 @@ export default function AdminLayout({
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({});
   const [dbLatency, setDbLatency] = useState<number | null | undefined>(undefined);
-  const [isDark, setIsDark] = useState(() =>
-    typeof document !== "undefined"
-      ? document.documentElement.classList.contains("dark")
-      : true,
-  );
+  const { isDark, setIsDark } = useTheme();
 
   const sidebarRef = useRef<HTMLElement>(null);
   const activeBtnRef = useRef<HTMLButtonElement>(null);
@@ -195,11 +192,7 @@ export default function AdminLayout({
     return () => { delete root.dataset.cmsMode; };
   }, [portfolioMode]);
 
-  const toggleTheme = () => {
-    const next = !isDark;
-    setIsDark(next);
-    document.documentElement.classList.toggle("dark", next);
-  };
+  const toggleTheme = () => setIsDark(current => !current);
 
   // Measure database latency on mount & listen for refresh pings
   useEffect(() => {
@@ -272,7 +265,7 @@ export default function AdminLayout({
   const parentMenu = topLevelMenus.find((item) => item.children?.some(({ key }) => key === menuKey));
   const currentMenu = (parentMenu?.children ?? topLevelMenus).find(({ key }) => key === menuKey);
   const breadcrumbParent = isProjectDetail ? currentMenu : parentMenu;
-  const currentPageLabel = isProjectDetail ? "Detail proyek" : currentMenu?.pageLabel ?? currentMenu?.label ?? "Overview";
+  const currentPageLabel = isProjectDetail ? "Detail proyek" : currentMenu?.pageLabel ?? currentMenu?.label ?? "Ringkasan";
   const previewHref = portfolioMode === "creator" ? "/?mode=seni" : "/";
 
   const menuButton = (item: MenuEntry, nested = false) => {

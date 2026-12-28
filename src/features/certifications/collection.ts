@@ -1,9 +1,11 @@
+import { validateMediaFieldValue } from "../../lib/mediaCarousel";
+import { mediaUrl } from "../../lib/mediaUrl";
 import type { Certificate, CertificateGroup, CertificateRows, CertCategory } from "../../types/certification";
 
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export function credentialUrl(value?: string) {
-  if (!value || !/^https:\/\/[^/\s]/i.test(value.trim())) return "";
+  if (!value || !mediaUrl(value) || value.trim().startsWith("/")) return "";
   try {
     const url = new URL(value.trim());
     return url.protocol === "https:" && !url.username && !url.password ? url.href : "";
@@ -45,7 +47,7 @@ export function localizeCollection(rows: CertificateRows | null, fallback: CertC
     const endMonth = months.indexOf(row.expiry_month);
     const item: Certificate = {
       id: row.id, categoryId: group.id, title: local(row.title, row.title_id),
-      image: row.image_url || "", issuer: row.issuer?.trim(),
+      image: validateMediaFieldValue(row.image_url, mediaUrl), issuer: row.issuer?.trim(),
       credentialId: row.credential_id?.trim(), link: credentialUrl(row.link),
       issued: dateLabel(row.issue_month, row.issue_year, lang),
       expires: dateLabel(row.expiry_month, row.expiry_year, lang),

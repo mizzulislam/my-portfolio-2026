@@ -1,5 +1,5 @@
 import { useSiteSettings } from "@/src/hooks/useSiteSettings";
-import { localize, mediaUrl } from "@/src/types/portfolioContent";
+import { localize, mediaFieldUrl, mediaUrl } from "@/src/types/portfolioContent";
 import { useState } from "react";
 import { ArrowUpRight, CheckCircle2 } from "lucide-react";
 import type { Project } from "@/src/types/project";
@@ -7,8 +7,10 @@ import { ProjectBlocks, resolveBlockStyleCss } from "./ProjectBlocks";
 import { ProjectGallery, ProjectGalleryContext, ProjectImage } from "./ProjectGallery";
 import { collectProjectMedia } from "./projectGalleryData";
 import { isProjectVideo, type ProjectContent } from "./projectContent";
+import { isMediaCarouselValue } from "@/src/lib/mediaCarousel";
+import { AssetImage } from "@/src/components/ui/creative-ledger/AssetImage";
+import { PortfolioVideo } from "@/src/components/ui/creative-ledger/PortfolioVideo";
 import { projectAction, projectGutter, type ProjectLanguage } from "./ProjectPage";
-import { useDocumentSeo, buildBreadcrumbSchema, SITE_NAME, SITE_ORIGIN } from "@/src/lib/seo";
 import { cn } from "@/src/lib/utils";
 
 export function ProjectArticle({ project, lang, content }: {
@@ -24,38 +26,9 @@ export function ProjectArticle({ project, lang, content }: {
   const description = (id && project.desc_id) || project.description;
   const category = (id && project.category_id) || project.category;
   const tags = ((id && project.tags_id?.length && project.tags_id) || project.tags || []).filter((tag) => tag.trim());
-  const cover = project.image_url;
+  const cover = mediaFieldUrl(project.image_url);
   const showCover = cover && cover !== failedCover;
 
-  useDocumentSeo({
-    title: `${title} — ${SITE_NAME}`,
-    description:
-      description?.trim() ||
-      (id ? `Studi kasus proyek ${title} oleh ${SITE_NAME}.` : `Project case study: ${title} by ${SITE_NAME}.`),
-    path: `/project/${project.id}`,
-    image: !isProjectVideo(cover) ? cover : undefined,
-    type: "article",
-    lang,
-    jsonLd: {
-      "@context": "https://schema.org",
-      "@graph": [
-        {
-          "@type": "CreativeWork",
-          name: title,
-          headline: title,
-          description: description || title,
-          url: `${SITE_ORIGIN}/project/${project.id}`,
-          author: { "@id": `${SITE_ORIGIN}/#person` },
-          keywords: tags.join(", "),
-        },
-        buildBreadcrumbSchema([
-          { name: SITE_NAME, path: "/" },
-          { name: id ? "Proyek" : "Projects", path: "/#my-projects" },
-          { name: title, path: `/project/${project.id}` },
-        ]),
-      ],
-    },
-  });
   const gallery = project.gallery_images?.map(mediaUrl).filter(Boolean) || [];
   const { specsLayout, blocks, frame } = content;
   const frameCss = resolveBlockStyleCss(frame?.style);
@@ -93,9 +66,13 @@ export function ProjectArticle({ project, lang, content }: {
           </div>
           {showCover && (
             <div className="aspect-[4/3] overflow-hidden bg-muted">
-              {isProjectVideo(cover)
-                ? <video controls playsInline preload="metadata" aria-label={title} className="size-full object-contain" src={cover} onError={() => setFailedCover(cover)} />
-                : <ProjectImage src={cover} alt={title} priority onUnavailable={() => setFailedCover(cover)} />}
+              {isMediaCarouselValue(cover) ? (
+                <AssetImage src={cover} alt={title} className="size-full object-contain" />
+              ) : isProjectVideo(cover) ? (
+                <PortfolioVideo controls playsInline preload="metadata" aria-label={title} className="size-full object-contain" src={cover} onError={() => setFailedCover(cover)} />
+              ) : (
+                <ProjectImage src={cover} alt={title} priority onUnavailable={() => setFailedCover(cover)} />
+              )}
             </div>
           )}
         </div>

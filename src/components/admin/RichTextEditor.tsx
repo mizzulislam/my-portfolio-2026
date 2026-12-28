@@ -750,6 +750,8 @@ export default function RichTextEditor({
   const [linkModalDraft, setLinkModalDraft] = useState("https://");
 
   const editor = useEditor({
+    // Suspense may delay the first commit. Create the view only once the editor mounts.
+    immediatelyRender: false,
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
@@ -845,7 +847,7 @@ export default function RichTextEditor({
     }
   }, [value, editor]);
 
-  if (!editor) return null;
+  if (!editor) return <div aria-busy="true" style={{ minHeight }} />;
 
   const applyModalLink = (val: string) => {
     setLinkModalOpen(false);

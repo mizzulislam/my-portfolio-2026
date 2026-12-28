@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useAboutPhotos } from "@/src/hooks/useAboutPhotos";
 import { getSafeImageUrl } from "@/src/lib/imageHelper";
+import { AssetImage } from "./ui/creative-ledger/AssetImage";
 
 function useWindowWidth() {
   const [width, setWidth] = useState(
@@ -144,11 +145,10 @@ export function PhotoCarousel({ isDark }: { isDark: boolean }) {
                 }}
                 className="absolute inset-0 w-full h-full"
               >
-                <img
+                <AssetImage
                   src={photos[imageIndex].src}
                   alt={photos[imageIndex].alt}
                   className="w-full h-full object-cover"
-                  referrerPolicy="no-referrer"
                 />
                 <div
                   className={`absolute inset-0 bg-gradient-to-t ${isDark ? "from-[#020617]" : "from-slate-200"} via-transparent to-transparent opacity-60`}
@@ -188,11 +188,10 @@ export function PhotoCarousel({ isDark }: { isDark: boolean }) {
                   transition={{ delay: i * 0.05, duration: 0.3 }}
                   className="aspect-square rounded-2xl overflow-hidden border border-white/10 relative group/item shadow-lg"
                 >
-                  <img
+                  <AssetImage
                     src={photo.src}
                     alt={photo.alt}
                     className="w-full h-full object-cover transition-transform duration-700 group-hover/item:scale-110"
-                    referrerPolicy="no-referrer"
                   />
                   <div className="absolute inset-0 bg-blue-600/10 opacity-0 group-hover/item:opacity-100 transition-opacity duration-300" />
                 </motion.div>

@@ -7,6 +7,8 @@ import { MOTION_SPRINGS } from "../../lib/motion-tokens";
 import { Tooltip } from "../../components/ui/Tooltip";
 import { OverlayScrollbar } from "../../components/layout/OverlayScrollbar";
 import { SmartEdgePanel } from "../../components/layout/SmartEdgePanel";
+import { SubpageFooter } from "../../components/layout/SubpageFooter";
+import type { PortfolioMode } from "../../types/portfolioMode";
 import type { NormalizedProject } from "./usePortfolioProjects";
 import { ProjectGallery, ProjectGalleryContext } from "./ProjectGallery";
 import { collectProjectMedia } from "./projectGalleryData";
@@ -32,11 +34,13 @@ type Props = {
   setIsDark?: (dark: boolean) => void;
   lang: "id" | "en";
   setLang?: (lang: "id" | "en") => void;
+  identityMode?: PortfolioMode;
   isMusicPlaying?: boolean;
   toggleMusic?: () => void;
+  instantOpen?: boolean;
   paper: Paper;
   onChange: (index: number) => void;
-  onNavigateContact?: () => void;
+  onNavigateSection?: (sectionId: string) => void;
   onClose: () => void;
   onRestore: () => void;
 };
@@ -521,10 +525,10 @@ function FolderDesk({ project, assetNumber, lang, paper, spread, dragEnabled, dr
 }
 
 const VIRTUAL_STAGE_WIDTH = 920;
-const MOBILE_DEFAULT_FIT_RATIO = 0.86;
+const MOBILE_DEFAULT_FIT_RATIO = 1;
 const DESK_ASPECT = 1.62;
-const STAGE_PAD_TOP = 6;
-const STAGE_PAD_BOTTOM = 16;
+const STAGE_PAD_TOP = 4;
+const STAGE_PAD_BOTTOM = 12;
 
 export function ArchiveFolder({
   projects,
@@ -537,11 +541,13 @@ export function ArchiveFolder({
   setIsDark,
   lang,
   setLang,
-  isMusicPlaying = false,
+  identityMode = "analyst",
+  isMusicPlaying,
   toggleMusic,
+  instantOpen = false,
   paper,
   onChange,
-  onNavigateContact,
+  onNavigateSection,
   onClose,
   onRestore,
 }: Props) {
@@ -729,8 +735,8 @@ export function ArchiveFolder({
               onContactClick={() => {
                 skipRestoreRef.current = true;
                 onClose();
-                if (onNavigateContact) {
-                  onNavigateContact();
+                if (onNavigateSection) {
+                  onNavigateSection("contact");
                 } else {
                   window.requestAnimationFrame(() => {
                     document.getElementById("contact")?.scrollIntoView({ behavior: "smooth" });
@@ -742,9 +748,9 @@ export function ArchiveFolder({
           <motion.div
             className="file-content"
             data-folder={color}
-            initial={reduced ? false : { opacity: 0 }}
+            initial={reduced || instantOpen ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ duration: 0.22, ease: "easeOut" }}
+            transition={{ duration: instantOpen ? 0 : 0.22, ease: "easeOut" }}
           >
             <div className="file-toolbar-wrap">
               <div className="file-toolbar">
@@ -874,15 +880,15 @@ export function ArchiveFolder({
                     transformOrigin: "top left",
                   }}
                 >
-                  <AnimatePresence mode="wait" initial>
+                  <AnimatePresence mode="wait" initial={!instantOpen}>
                     <motion.div
                       key={project.id}
                       className="file-folder-frame"
                       data-spread={layoutSpread}
-                      initial={reduced ? false : { rotate: 42, y: "58%", scale: 0.86, opacity: 0 }}
+                      initial={reduced || instantOpen ? false : { rotate: 42, y: "58%", scale: 0.86, opacity: 0 }}
                       animate={{ rotate: 0, y: "0%", scale: 1, opacity: 1 }}
                       exit={reduced ? { opacity: 0 } : { y: "22%", rotate: -6, opacity: 0 }}
-                      transition={reduced ? { duration: 0 } : MOTION_SPRINGS.gentle}
+                      transition={reduced || instantOpen ? { duration: 0 } : MOTION_SPRINGS.gentle}
                     >
                       <FolderDesk
                         project={project}
@@ -929,6 +935,25 @@ export function ArchiveFolder({
               </div>
             </div>
           </motion.div>
+          <SubpageFooter
+            className="archive-subpage-footer mt-auto"
+            isDark={!light}
+            lang={lang}
+            identityMode={identityMode}
+            onNavigateSection={(sectionId) => {
+              skipRestoreRef.current = true;
+              onClose();
+              if (onNavigateSection) {
+                onNavigateSection(sectionId);
+              } else {
+                window.requestAnimationFrame(() => {
+                  if (sectionId === "hero") window.scrollTo({ top: 0, behavior: "smooth" });
+                  else document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth" });
+                });
+              }
+              return true;
+            }}
+          />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

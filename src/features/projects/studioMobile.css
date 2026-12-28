@@ -1,0 +1,56 @@
+/* Change only the controls. The canvas and its coordinate system stay untouched. */
+@media (max-width: 700px) {
+  .studio-header {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 2px;
+    padding-inline: 6px;
+  }
+  .studio-header > div { gap: 0; }
+  .studio-title > :first-child { min-width: 0; overflow: hidden; }
+  .studio-title > input, .studio-title .group, .studio-title [aria-label="Menu Berkas"] {
+    min-width: 0;
+    max-width: 100%;
+    padding-inline: 2px;
+  }
+  .studio-title .group svg, .studio-header > div:last-child button svg { display: none; }
+  .studio-header > div:last-child button { flex-shrink: 0; padding-inline: 6px; }
+  .studio-file-menu { position: fixed; top: 42px; left: 50%; translate: -50% 0; }
+
+  .studio-dock { width: calc(100% - 24px); padding-inline: 6px 0; }
+  .studio-tools {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    flex: 1;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .studio-tools > div { flex-shrink: 0; }
+  /* Anchor popovers to the dock outside the overflow container. */
+  .studio-tools > div > .relative { position: static; }
+  .studio-tools .bottom-11 { max-height: calc(100dvh - 132px); overflow-y: auto; }
+  .studio-zoom {
+    flex-shrink: 0;
+    margin: 0 0 0 -2px;
+    padding-inline: 4px;
+    border-left: 1px solid var(--border);
+    box-shadow: -9px 0 10px -5px rgb(0 0 0 / .35);
+  }
+}
+
+/* Keep the frame bar's dimensions when its action moves to the mobile controls. */
+@media (width < 64rem) {
+  .studio-frame-label { visibility: hidden; }
+  .studio-tabs button { min-width: 44px; }
+}
+
+@media (max-width: 639px) {
+  .studio-tabs { gap: 0; }
+  .studio-tabs button { padding-inline: 5px; }
+}
+
+@media (max-width: 379px) {
+  .studio-tabs button { font-size: 0; gap: 0; padding-inline: 4px; }
+  .studio-tabs button svg { width: 17px; height: 17px; }
+}

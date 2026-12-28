@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import {
   ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, ChevronDown, Columns2, Copy,
   Eye, EyeOff, FileText, FlipHorizontal2, FlipVertical2, GalleryHorizontal, Group,
@@ -9,7 +9,7 @@ import { Button } from "@/src/components/ui/button";
 import { Input } from "@/src/components/ui/input";
 import { Textarea } from "@/src/components/ui/textarea";
 import { Tooltip } from "@/src/components/ui/Tooltip";
-import RichTextEditor from "@/src/components/admin/RichTextEditor";
+
 import { useStudioRichText } from "./RichTextContext";
 import { cn } from "@/src/lib/utils";
 import { toast } from "sonner";
@@ -23,7 +23,7 @@ import {
 import {
   canvasWidth, livePageGutterBottom, livePageGutterTop, livePageGutterX, liveSubpageWidth, type FrameConfig,
 } from "./projectContent";
-import type { BlockItem, BlockStyle, BlockType, ShapeKind } from "./editorBlockTypes";
+import type { BlockItem, BlockPreset, BlockStyle, BlockType, ShapeKind } from "./editorBlockTypes";
 import type { ProjectLanguage } from "./ProjectPage";
 
 export const elementTypes: { type: BlockType; label: string; icon: LucideIcon }[] = [
@@ -58,12 +58,14 @@ export function blockLabel(block: BlockItem) {
 type UpdateBlock = (id: string, changes: Partial<BlockItem>) => void;
 export type ViewportPreset = "desktop" | "tablet" | "mobile";
 
+const RichTextEditor = lazy(() => import("@/src/components/admin/RichTextEditor"));
+
 function BlockFields({ block, update, lang }: { block: BlockItem; update: UpdateBlock; lang: ProjectLanguage }) {
   const { data, type } = block;
   const change = (changes: Record<string, unknown>) => update(block.id, { data: { ...data, ...changes } });
   switch (type) {
     case "text":
-      return <RichTextEditor blockId={block.id} value={data.html || ""} onChange={(html) => change({ html })} minHeight={80} />;
+      return <Suspense fallback={<div aria-busy="true" style={{ minHeight: 80 }} />}><RichTextEditor blockId={block.id} value={data.html || ""} onChange={(html) => change({ html })} minHeight={80} /></Suspense>;
     case "table":
       return (
         <table className="w-full text-sm">
@@ -130,7 +132,7 @@ function BlockFields({ block, update, lang }: { block: BlockItem; update: Update
               value={data.title}
               onChange={(e) => change({ title: e.target.value })}
             />
-            <RichTextEditor blockId={block.id} value={data.content || ""} onChange={(html) => change({ content: html })} minHeight={64} />
+            <Suspense fallback={<div aria-busy="true" style={{ minHeight: 64 }} />}><RichTextEditor blockId={block.id} value={data.content || ""} onChange={(html) => change({ content: html })} minHeight={64} /></Suspense>
           </div>
         </div>
       );
@@ -201,7 +203,7 @@ export function ProjectCanvas({
     kind: ShapeKind,
     customPath?: { viewBox?: string; pathData?: string; x: number; y: number; w: number; h: number; container?: "frame" | "canvas" },
   ) => void;
-  insertPresetBlock: (preset: { type: BlockType; data: any; style?: BlockStyle; w?: number; h?: number }) => void;
+  insertPresetBlock: (preset: BlockPreset) => void;
   duplicate: (id?: string) => void;
   remove: (id?: string) => void;
   onCompactGaps?: () => void;
@@ -921,7 +923,7 @@ export function ProjectCanvas({
                   }}
                   title="Klik untuk atur ukuran, warna, & posisi Frame (F)"
                   className={cn(
-                    "flex min-w-0 items-center gap-1.5 rounded px-1 py-0.5 text-[11px] font-medium transition-colors cursor-pointer",
+                    "studio-frame-label flex min-w-0 items-center gap-1.5 rounded px-1 py-0.5 text-[11px] font-medium transition-colors cursor-pointer",
                     frameSelected ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground",
                   )}
                 >

@@ -1,4 +1,5 @@
 import { getSafeImageUrl } from "@/src/lib/imageHelper";
+import { parseMediaList } from "@/src/lib/mediaCarousel";
 import type { ProjectsOverview, Localized } from "@/src/types/portfolioContent";
 import type { BlockItem } from "./editorBlockTypes";
 import { isProjectVideo } from "./projectContent";
@@ -21,10 +22,13 @@ export function collectProjectMedia(cover: string, gallery: string[], blocks: Bl
   const items = new Map<string, GalleryMedia>();
   function add(url: unknown, caption?: string) {
     if (typeof url !== "string" || !url.trim()) return;
-    const src = getSafeImageUrl(url.trim());
-    const item = items.get(src);
-    if (!item) items.set(src, { src, caption });
-    else if (!item.caption && caption) item.caption = caption;
+    for (const entry of parseMediaList(url)) {
+      const src = getSafeImageUrl(entry);
+      if (!src) continue;
+      const item = items.get(src);
+      if (!item) items.set(src, { src, caption });
+      else if (!item.caption && caption) item.caption = caption;
+    }
   }
 
   add(cover);

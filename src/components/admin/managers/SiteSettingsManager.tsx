@@ -22,9 +22,12 @@ import {
   ShowcaseContent,
   NonFormalCertPos,
 } from "@/src/types/siteSettings";
-import { validateContactChannels } from "@/src/types/portfolioContent";
+import { mediaUrl, mediaFieldUrl, validateContactChannels } from "@/src/types/portfolioContent";
 import { siteSettingsApi, SITE_SETTINGS_UPDATED_EVENT } from "@/src/lib/api/siteSettings";
-import { getSafeImageUrl, uploadDocumentToSupabase } from "@/src/lib/imageHelper";
+import { getSafeImageUrl, isVideoMediaUrl, uploadDocumentToSupabase } from "@/src/lib/imageHelper";
+import { isMediaCarouselValue, parseMediaList } from "@/src/lib/mediaCarousel";
+import { AssetImage } from "@/src/components/ui/creative-ledger/AssetImage";
+import { PortfolioVideo } from "@/src/components/ui/creative-ledger/PortfolioVideo";
 import { translateText, TranslateLang } from "@/src/lib/translate";
 import { toast } from "sonner";
 import { PageHeader } from "@/src/components/shared/page-header";
@@ -432,7 +435,17 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
   };
 
   const handleSave = async () => {
+    if (mode === "hero" && [form.landing_content.hero.backdrop_url, form.landing_content.showcase.video_url]
+      .some(url => url?.trim() && !mediaFieldUrl(url))) {
+      toast.error("Gunakan alamat media HTTPS atau jalur lokal yang diawali /.");
+      return;
+    }
     if (mode === "settings") {
+      if ([scoped.linkedin_url, scoped.github_url, scoped.instagram_url, scoped.youtube_url, scoped.resume_url]
+        .some(url => url?.trim() && !mediaUrl(url))) {
+        toast.error("Periksa tautan profil dan CV. Gunakan HTTPS atau jalur lokal yang diawali /.");
+        return;
+      }
       const channelError = validateContactChannels(scoped);
       if (channelError) {
         toast.error(channelError);
@@ -442,7 +455,7 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
     if (mode === "work-approach") {
       const { photoUrl, steps } = scoped.landing_content.work_approach[portfolioMode];
       if (photoUrl.trim() && !workImageUrl(photoUrl.trim())) {
-        toast.error(`Gunakan tautan HTTP(S) atau path lokal untuk foto ${portfolioModeLabels[portfolioMode]}.`);
+        toast.error(`Gunakan tautan HTTPS atau path lokal untuk media ${portfolioModeLabels[portfolioMode]}.`);
         return;
       }
       const emptyStep = steps.findIndex(({ title, description }) =>
@@ -461,7 +474,7 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
         scoped.landing_content.work_id_card_image_url ?? "",
       ];
       if (workImages.some((url) => url.trim() && !workImageUrl(url))) {
-        toast.error("Periksa URL gambar di Pengalaman Kerja & Organisasi. Gunakan tautan HTTP(S) atau path /assets/.");
+        toast.error("Periksa URL gambar di Pengalaman Kerja & Organisasi. Gunakan tautan HTTPS atau path /assets/.");
         return;
       }
     }
@@ -507,7 +520,7 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
     hero: ["Hero", "Kelola sapaan, judul, dan gambar latar bagian pembuka."],
     "about-me": ["About Me", "Kelola kutipan dan video pada section Tentang Saya di beranda."],
     experience: ["Meja Kerja & Dialog", "Kelola slide sticky notes, stiker, dan isi ID Card."],
-    "work-approach": ["Cara Saya Bekerja", "Kelola teks, foto, dan langkah kerja pada Section 5 di halaman portofolio."],
+    "work-approach": ["Cara Saya Bekerja", "Kelola teks, media (foto/video), dan langkah kerja pada Section 5 di halaman portofolio."],
     settings: ["Pengaturan Situs", "Kelola identitas, kontak, tooltip, navigasi, dan posisi aset."],
   };
   const [title, description] = titles[mode];
@@ -648,28 +661,36 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
                   hint="Ditampilkan huruf kapital, muncul huruf demi huruf."
                 />
                 <Field>
-                  <FieldLabel htmlFor="hero-backdrop">Gambar Latar Hero</FieldLabel>
+                  <FieldLabel htmlFor="hero-backdrop">Media Latar Hero (Foto / Video / Carousel)</FieldLabel>
                   <ImageUpload
                     value={hero.backdrop_url}
                     onChange={(url) => setHero("backdrop_url", url)}
-                    label="Upload Gambar Latar"
+                    label="Unggah Foto / Video Latar"
                   />
-                  <Input
-                    id="hero-backdrop"
-                    value={hero.backdrop_url}
-                    onChange={(e) => setHero("backdrop_url", e.target.value)}
-                    placeholder="/assets/creative-ledger/hero/backdrop.webp"
-                  />
-                  <FieldDescription>
-                    Upload gambar baru atau isi path/URL. Kosongkan untuk memakai gambar default.
-                  </FieldDescription>
+                  {isMediaCarouselValue(hero.backdrop_url) ? (
+                    <FieldDescription>
+                      Mode carousel aktif ({parseMediaList(hero.backdrop_url).length} slide). Kelola urutan atau tambah media pada panel di atas.
+                    </FieldDescription>
+                  ) : (
+                    <>
+                      <Input
+                        id="hero-backdrop"
+                        value={hero.backdrop_url}
+                        onChange={(e) => setHero("backdrop_url", e.target.value)}
+                        placeholder="/assets/creative-ledger/hero/backdrop.webp"
+                      />
+                      <FieldDescription>
+                        Upload foto, video, atau pilih Mode Carousel untuk beberapa foto, atau isi path/URL. Kosongkan untuk memakai media default.
+                      </FieldDescription>
+                    </>
+                  )}
                 </Field>
               </FieldGroup>
 
               <div className="flex min-w-0 flex-col gap-1.5">
                 <h4 className="text-xs font-medium leading-normal">Pratinjau Langsung</h4>
                 <div aria-label="Pratinjau langsung Hero" role="region" className="relative flex aspect-video min-h-52 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-2xl border border-border bg-background lg:aspect-auto">
-                  <img
+                  <AssetImage
                     src={getSafeImageUrl(hero.backdrop_url || DEFAULT_LANDING_CONTENT.hero.backdrop_url)}
                     alt=""
                     className="absolute inset-0 size-full object-cover object-bottom opacity-70"
@@ -713,29 +734,55 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
                   rows={6}
                   hint="Satu baris = satu baris animasi. Tekan Enter untuk memisahkan baris (disarankan 3 baris)."
                 />
-                <TextInput
-                  id="showcase-video"
-                  label="Video Latar (path / URL)"
-                  value={showcase.video_url}
-                  onChange={(v) => setShowcase("video_url", v)}
-                  placeholder="/assets/creative-ledger/hero/mode-fat.webm"
-                  hint="Format .webm atau .mp4. Taruh file di folder public/ atau pakai URL publik (mis. Supabase Storage)."
-                />
+                <Field>
+                  <FieldLabel htmlFor="showcase-video">Media Latar (Foto / Video / Carousel)</FieldLabel>
+                  <ImageUpload
+                    value={showcase.video_url}
+                    onChange={(url) => setShowcase("video_url", url)}
+                    label="Unggah Video / Foto Latar"
+                    className="mb-2"
+                  />
+                  {isMediaCarouselValue(showcase.video_url) ? (
+                    <FieldDescription>
+                      Mode carousel aktif ({parseMediaList(showcase.video_url).length} slide). Kelola urutan atau tambah media pada panel di atas.
+                    </FieldDescription>
+                  ) : (
+                    <>
+                      <Input
+                        id="showcase-video"
+                        value={showcase.video_url}
+                        onChange={(e) => setShowcase("video_url", e.target.value)}
+                        placeholder="/assets/creative-ledger/hero/mode-fat.webm"
+                      />
+                      <FieldDescription>
+                        Upload video, foto, pilih Mode Carousel untuk beberapa foto, atau isi path/URL publik.
+                      </FieldDescription>
+                    </>
+                  )}
+                </Field>
               </FieldGroup>
 
               <div className="flex min-w-0 flex-col gap-1.5">
                 <h2 className="text-xs font-medium">Pratinjau Langsung</h2>
                 <div role="region" aria-label="Pratinjau langsung Tentang Saya" className="relative flex aspect-video min-h-52 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-slate-950">
                   {showcase.video_url && (
-                    <video
-                      key={showcase.video_url}
-                      src={showcase.video_url}
-                      autoPlay
-                      loop
-                      muted
-                      playsInline
-                      className="absolute inset-0 w-full h-full object-cover"
-                    />
+                    isVideoMediaUrl(showcase.video_url) ? (
+                      <PortfolioVideo
+                        key={showcase.video_url}
+                        src={showcase.video_url}
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        className="absolute inset-0 w-full h-full object-cover"
+                      />
+                    ) : (
+                      <AssetImage
+                        src={getSafeImageUrl(showcase.video_url)}
+                        alt=""
+                        className="absolute inset-0 w-full h-full object-cover"
+                      />
+                    )
                   )}
                   <div className="absolute inset-0 bg-slate-950/50" />
                   <div className="relative flex flex-1 flex-col justify-between gap-8 p-4 text-white">

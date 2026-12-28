@@ -1,3 +1,5 @@
+import { useTheme } from "@/src/app/ThemeContext";
+import "./studioMobile.css";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft, ChevronDown, CloudCheck, CloudUpload, Keyboard, Loader2, Moon,
@@ -52,9 +54,7 @@ export function StudioHeader({
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(title);
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
-  const [isDark, setIsDark] = useState(() =>
-    typeof document !== "undefined" ? document.documentElement.classList.contains("dark") : true,
-  );
+  const { isDark, setIsDark } = useTheme();
   const headerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -84,17 +84,13 @@ export function StudioHeader({
     else setTitleDraft(title);
   };
 
-  const toggleTheme = () => {
-    const next = !isDark;
-    setIsDark(next);
-    document.documentElement.classList.toggle("dark", next);
-  };
+  const toggleTheme = () => setIsDark(current => !current);
 
   return (
     <header
       ref={headerRef}
       aria-label="Header Studio Kanvas"
-      className="relative z-40 grid h-10 shrink-0 grid-cols-[minmax(44px,1fr)_auto_minmax(44px,1fr)] items-center gap-2 border-b border-border/75 bg-card px-3 select-none"
+      className="studio-header relative z-40 grid h-10 shrink-0 grid-cols-[minmax(44px,1fr)_auto_minmax(44px,1fr)] items-center gap-2 border-b border-border/75 bg-card px-3 select-none"
     >
       {/* Left: Cloud Sync Icon + Theme Toggle right next to Cloud + Guides badge */}
       <div className="flex items-center gap-1">
@@ -139,7 +135,7 @@ export function StudioHeader({
       </div>
 
       {/* Center: Inline Editable Project Title + Arrow Icon with Dropdown directly beneath Arrow */}
-      <div className="flex min-w-0 items-center justify-center gap-1">
+      <div className="studio-title flex min-w-0 items-center justify-center gap-1">
         {editingTitle ? (
           <input
             autoFocus
@@ -187,7 +183,7 @@ export function StudioHeader({
           </Tooltip>
 
           {fileMenuOpen && (
-            <div className="absolute top-8 left-0 z-50 w-56 space-y-0.5 rounded-xl border border-border bg-popover p-1.5 text-xs text-popover-foreground shadow-2xl">
+            <div className="studio-file-menu absolute top-8 left-0 z-50 w-56 space-y-0.5 rounded-xl border border-border bg-popover p-1.5 text-xs text-popover-foreground shadow-2xl">
               <button
                 type="button"
                 onClick={() => { setFileMenuOpen(false); onBack(); }}

@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { EducationCardProps } from "@/src/types";
 import { Badge } from "@/src/components/ui/badge";
+import { AssetImage } from "@/src/components/ui/creative-ledger/AssetImage";
 import { cn } from "@/src/lib/utils";
 
 export function EducationCard({
@@ -42,12 +43,11 @@ export function EducationCard({
           <div className="flex items-start gap-4 w-full md:w-auto flex-1">
             <div className="size-12 md:size-14 rounded-2xl flex items-center justify-center shrink-0 border border-border bg-white overflow-hidden shadow-2xs">
               {edu.logo ? (
-                <img
+                <AssetImage
                   src={edu.logo}
                   alt={edu.institution}
                   className="w-full h-full object-contain p-1.5 md:p-2"
                   loading="lazy"
-                  referrerPolicy="no-referrer"
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-primary">

@@ -14,12 +14,13 @@ export interface SectionProps {
 }
 
 export interface NavbarProps extends SectionProps {
-  scrolled: boolean;
+  isMenuOpen: boolean;
+  scrolled?: boolean;
   setIsDark: (dark: boolean) => void;
   lang: "en" | "id";
   setLang: (lang: "en" | "id") => void;
   toggleMusic: () => void;
-  isMusicPlaying: boolean;
+  isMusicPlaying?: boolean;
   setIsMenuOpen: (open: boolean) => void;
   navEnKeys: string[];
   onNavigateSection: (id: string) => boolean;
@@ -32,7 +33,7 @@ export interface SidebarProps extends SectionProps {
   lang: "en" | "id";
   setLang: (lang: "en" | "id") => void;
   toggleMusic: () => void;
-  isMusicPlaying: boolean;
+  isMusicPlaying?: boolean;
   navEnKeys: string[];
   onNavigateSection: (id: string) => boolean;
 }
@@ -72,7 +73,6 @@ export interface Translation {
   launchArchive: string;
   viewProjectBtn: string;
   caseStudyBtn: string;
-  projectsData: import("./project").ProjectItem[];
   skillsHeader: string;
   skillsSub: string;
   skillsOverview: {

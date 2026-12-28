@@ -247,7 +247,7 @@ export function ProjectDockTitle({ sectionRef, sectionTitleText, isSectionLight,
       observer?.disconnect();
       window.removeEventListener("resize", updateMetrics);
     };
-  }, [sectionRef, sectionTitleText, showHeroOverlay, heroFontPx, dockDxMV, dockDyMV, dockScaleMV]);
+  }, [sectionRef, sectionTitleText, showHeroOverlay, dockDxMV, dockDyMV, dockScaleMV]);
 
   return (
     <>

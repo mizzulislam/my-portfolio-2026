@@ -10,12 +10,12 @@ const CERT_CATEGORY_COLUMNS = "id, name, name_id, icon, description, description
 
 async function readCertificates(signal?: AbortSignal) {
   try {
-    const certificates = await readPortfolioRows<CertificateRow>("certifications", CERT_COLUMNS, signal);
+    const certificates = await readPortfolioRows("certifications", CERT_COLUMNS, signal);
     return { certificates, supportsExpiry: true };
   } catch (cause) {
     const error = cause as { code?: string; message?: string };
     if (!["42703", "PGRST204"].includes(error.code ?? "") || !/expiry_(month|year)/i.test(error.message ?? "")) throw cause;
-    const rows = await readPortfolioRows<Omit<CertificateRow, "expiry_month" | "expiry_year">>(
+    const rows = await readPortfolioRows(
       "certifications", CERT_COLUMNS.replace("expiry_month, expiry_year, ", ""), signal,
     );
     return {
@@ -28,7 +28,7 @@ async function readCertificates(signal?: AbortSignal) {
 export const certificationsApi = {
   async readCollection(signal?: AbortSignal): Promise<CertificateRows & { supportsExpiry: boolean }> {
     const [categories, { certificates, supportsExpiry }] = await Promise.all([
-      readPortfolioRows<CertificateCategoryRow>("cert_categories", CERT_CATEGORY_COLUMNS, signal),
+      readPortfolioRows("cert_categories", CERT_CATEGORY_COLUMNS, signal),
       readCertificates(signal),
     ]);
     return {
@@ -75,15 +75,6 @@ export const certificationsApi = {
   },
 
   // Update urutan sertifikat
-  updateOrder: async (id: string, order: number) => {
-    const { data, error } = await supabase
-      .from("certifications")
-      .update({ order })
-      .eq("id", id).select("id");
-    if (error) throw error;
-    confirmRow(data, "certifications");
-    auditLogger.log("Reorder Certificate", "certificates", `Urutan sertifikat ID ${id} diubah ke posisi ${order}.`);
-  },
   createCategory: async (cat: Omit<CertificateCategoryRow, "id">) => {
     const { data, error } = await supabase
       .from("cert_categories")

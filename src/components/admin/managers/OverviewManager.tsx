@@ -50,14 +50,19 @@ interface RecentMessage {
   is_read: boolean;
 }
 
+// Count-only cache belongs to this authenticated CMS session. Never retain inbox text.
+export type OverviewCache = { stats: OverviewStats; until: number };
+
 interface OverviewManagerProps {
   onNavigate: (menuKey: string) => void;
   userEmail?: string;
+  cache: React.MutableRefObject<OverviewCache | null>;
 }
 
 export default function OverviewManager({
   onNavigate,
   userEmail,
+  cache,
 }: OverviewManagerProps) {
   const [stats, setStats] = useState<OverviewStats>({
     projectsCount: 0,
@@ -73,10 +78,11 @@ export default function OverviewManager({
   const [isLoading, setIsLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
 
-  const fetchOverviewData = async () => {
+  const fetchOverviewData = async (force = false) => {
+    const cached = !force && cache.current && cache.current.until > Date.now() ? cache.current.stats : null;
     setIsLoading(true);
     try {
-      const results = await Promise.all([
+      const counts = cached ? [] : [
         supabase.from("projects").select("id", { count: "exact", head: true }),
         supabase.from("certifications").select("id", { count: "exact", head: true }),
         supabase.from("cert_categories").select("id", { count: "exact", head: true }),
@@ -88,6 +94,9 @@ export default function OverviewManager({
           .select("id", { count: "exact", head: true })
           .eq("is_read", false),
         supabase.from("about_photos").select("id", { count: "exact", head: true }),
+      ];
+      const results = await Promise.all([
+        ...counts,
         supabase
           .from("messages")
           .select("id, name, email, message, created_at, is_read")
@@ -98,9 +107,9 @@ export default function OverviewManager({
       const failure = results.find((result) => result.error);
       if (failure) throw failure.error;
       const [projCount, certCount, catCount, expCount, skillCount, msgCount, unreadCount, photoCount] = results.map((result) => result.count);
-      const latestMessages = results[8].data;
+      const latestMessages = results.at(-1)?.data;
 
-      setStats({
+      const next = cached ?? {
         projectsCount: projCount || 0,
         certificationsCount: certCount || 0,
         certCategoriesCount: catCount || 0,
@@ -109,7 +118,9 @@ export default function OverviewManager({
         messagesCount: msgCount || 0,
         unreadMessagesCount: unreadCount || 0,
         aboutPhotosCount: photoCount || 0,
-      });
+      };
+      if (!cached) cache.current = { stats: next, until: Date.now() + 15000 };
+      setStats(next);
 
       setRecentMessages((latestMessages as RecentMessage[]) || []);
     } catch {
@@ -147,7 +158,7 @@ export default function OverviewManager({
               type="button"
               variant="outline"
               size="icon"
-              onClick={fetchOverviewData}
+              onClick={() => void fetchOverviewData(true)}
               disabled={isLoading}
               aria-label="Refresh Data"
             >

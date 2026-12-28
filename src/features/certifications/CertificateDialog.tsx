@@ -4,8 +4,11 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, Maximize, X, ZoomIn, ZoomOut }
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "../../components/ui/dialog";
 import { OverlayScrollbar } from "../../components/layout/OverlayScrollbar";
 import { AssetImage } from "../../components/ui/creative-ledger/AssetImage";
+import { PortfolioVideo } from "../../components/ui/creative-ledger/PortfolioVideo";
 import type { Certificate } from "../../types";
 import { getSafeImageUrl } from "../../lib/imageHelper";
+import { isVideoMediaUrl } from "../../lib/mediaTypes";
+import { isMediaCarouselValue } from "../../lib/mediaCarousel";
 import "./reader.css";
 
 type Language = "id" | "en";
@@ -14,7 +17,29 @@ export function DocumentImage({ item, lang, decorative = false, onAspectRatio }:
   item: Certificate; lang: Language; decorative?: boolean; onAspectRatio?: (ratio: number) => void;
 }) {
   const [retry, setRetry] = useState(0);
-  return <AssetImage key={item.id + "-" + retry} src={getSafeImageUrl(item.image)} alt={decorative ? "" : item.title}
+  const src = getSafeImageUrl(item.image);
+  if (isVideoMediaUrl(src)) {
+    return (
+      <PortfolioVideo
+        key={item.id + "-" + retry}
+        src={src}
+        controls={!decorative}
+        autoPlay={decorative}
+        loop={decorative}
+        muted={decorative}
+        playsInline
+        preload="metadata"
+        aria-label={decorative ? undefined : item.title}
+        aria-hidden={decorative ? true : undefined}
+        onLoadedMetadata={onAspectRatio && ((event) => {
+          const { videoWidth, videoHeight } = event.currentTarget;
+          if (videoHeight) onAspectRatio(videoWidth / videoHeight);
+        })}
+        className="block h-full w-full object-contain"
+      />
+    );
+  }
+  return <AssetImage key={item.id + "-" + retry} src={src} alt={decorative ? "" : item.title}
     onLoad={onAspectRatio && (event => {
       const { naturalWidth, naturalHeight } = event.currentTarget;
       if (naturalHeight) onAspectRatio(naturalWidth / naturalHeight);
@@ -89,7 +114,7 @@ function CertificatePreview({ item, lang }: { item: Certificate; lang: Language 
       <OverlayScrollbar embedded containerRef={viewport} isDark={false} />
       <OverlayScrollbar embedded containerRef={viewport} axis="x" isDark={false} />
     </div>
-    {item.image && <div className="cert-zoom-controls">
+    {item.image && !isVideoMediaUrl(item.image) && !isMediaCarouselValue(item.image) && <div className="cert-zoom-controls">
       {level > 0 && <>
         <CertificateButton className="cert-action" onClick={() => changeLevel(0)} aria-label={fit} title={fit}>
           <Maximize aria-hidden="true" />

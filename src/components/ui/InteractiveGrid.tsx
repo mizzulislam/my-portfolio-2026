@@ -8,13 +8,13 @@ const pitch = 50;
 // A single tile avoids compiling two gradients on the first touch.
 const tile = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${pitch}' height='${pitch}'%3E%3Cpath fill='%233b82f6' d='M0 0H${pitch}V1H1V${pitch}H0Z'/%3E%3C/svg%3E")`;
 
-export function InteractiveGrid({ isDark }: { isDark: boolean }) {
+export function InteractiveGrid({ isDark, active = true }: { isDark: boolean; active?: boolean }) {
   const grid = useRef<HTMLDivElement>(null);
   const spot = useRef<HTMLDivElement>(null);
   const lines = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (window.matchMedia("(max-width: 767px)").matches) return;
+    if (!active || window.matchMedia("(max-width: 767px)").matches) return;
     const area = grid.current;
     const light = spot.current;
     const pattern = lines.current;
@@ -33,7 +33,7 @@ export function InteractiveGrid({ isDark }: { isDark: boolean }) {
     return listenToSectionPointer(target, paint, () => {
       light.style.visibility = "hidden";
     });
-  }, []);
+  }, [active]);
 
   return (
     <div

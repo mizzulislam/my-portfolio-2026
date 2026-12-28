@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   AlignCenter, AlignEndVertical, AlignHorizontalJustifyCenter, AlignJustify,
   AlignLeft, AlignRight, AlignStartVertical, AlignVerticalJustifyCenter,
-  ArrowDown, ArrowUp, ChevronDown, Copy, Droplet, Eye, EyeOff, FlipHorizontal2,
+  ArrowDown, ArrowUp, ChevronDown, Clock, Copy, Crop, Droplet, Eye, EyeOff, FlipHorizontal2,
   FlipVertical2, Folder, Grid, Group, Layers, Lock, Magnet, Minus, Play, Plus,
   RotateCcw, RotateCw, Rows3, Ruler, Square, Trash2, Ungroup, Unlock, ZoomIn, ZoomOut,
 } from "lucide-react";
@@ -10,6 +10,8 @@ import { Button } from "@/src/components/ui/button";
 import { Input } from "@/src/components/ui/input";
 import { Tooltip } from "@/src/components/ui/Tooltip";
 import { ImageUpload } from "@/src/components/admin/AdminSharedUI";
+import { MediaEditorDialog } from "@/src/components/admin/MediaEditorDialog";
+import { PortfolioVideo } from "@/src/components/ui/creative-ledger/PortfolioVideo";
 import type { BlockItem, BlockStyle, ShapeKind } from "./editorBlockTypes";
 import { blockLabel } from "./ProjectCanvas";
 import {
@@ -23,7 +25,10 @@ import {
 import { constrainPosition } from "./CanvasBlockWrapper";
 import { CustomColorPicker } from "./CustomColorPicker";
 import { ProjectImage } from "./ProjectGallery";
-import { RichTextToolbar } from "@/src/components/admin/RichTextEditor";
+import { isVideoMediaUrl } from "@/src/lib/mediaTypes";
+import { parseMediaList } from "@/src/lib/mediaCarousel";
+const RichTextToolbar = lazy(() => import("@/src/components/admin/RichTextEditor")
+  .then(module => ({ default: module.RichTextToolbar })));
 import { useStudioRichText } from "./RichTextContext";
 import { StudioSelect } from "./StudioSelect";
 import { cn } from "@/src/lib/utils";
@@ -1036,6 +1041,7 @@ export function BlockProperties({
   };
   const mediaKey = type === "media" ? "url" : "mediaUrl";
   const image = !data.mediaType || data.mediaType === "image";
+  const [carouselEditor, setCarouselEditor] = useState<{ index: number; url: string; kind: "image" | "video" } | null>(null);
 
   return (
     <div className="space-y-3 text-xs tabular-nums">
@@ -1222,7 +1228,7 @@ export function BlockProperties({
 
       {/* Category 3: Tipografi (Rich Text aktif atau Blok Standar — Image 15) */}
       {richTextEditor ? (
-        <RichTextToolbar editor={richTextEditor} variant="inspector" documentColors={documentColors} />
+        <Suspense fallback={null}><RichTextToolbar editor={richTextEditor} variant="inspector" documentColors={documentColors} /></Suspense>
       ) : (
         type !== "divider" && type !== "shape" && (
           <div className="space-y-2 border-b border-border/60 pb-3">
@@ -1378,8 +1384,20 @@ export function BlockProperties({
             ]}
           />
           <Input type="url" placeholder="https://…" aria-label="Alamat media" value={data[mediaKey] || ""} onChange={(e) => change({ [mediaKey]: e.target.value })} className="h-7 text-[11px]" />
-          {image && <ImageUpload label="Unggah gambar" value={data[mediaKey] || ""} onChange={(url) => change({ [mediaKey]: url })} />}
-          {image && (
+          {data.mediaType !== "audio" && (
+            <ImageUpload
+              label="Unggah Foto / Video"
+              enableCarousel={type === "media"}
+              value={data[mediaKey] || ""}
+              onChange={(url) =>
+                change({
+                  [mediaKey]: url,
+                  ...(url ? { mediaType: isVideoMediaUrl(url) && parseMediaList(url).length <= 1 ? "video" : "image" } : {}),
+                })
+              }
+            />
+          )}
+          {data.mediaType !== "audio" && (
             <div className="grid grid-cols-2 gap-1">
               <StudioSelect
                 ariaLabel="Rasio aspek"
@@ -1393,7 +1411,7 @@ export function BlockProperties({
                 ]}
               />
               <StudioSelect
-                ariaLabel="Kesesuaian gambar"
+                ariaLabel="Kesesuaian media"
                 value={data.objectFit || "cover"}
                 onChange={(val) => change({ objectFit: val })}
                 options={[
@@ -1442,20 +1460,56 @@ export function BlockProperties({
 
       {type === "carousel" && (
         <div className="space-y-2">
-          <SectionTitle>Galeri Gambar</SectionTitle>
-          <ImageUpload value="" resetKey={data.images?.length} label="Unggah gambar galeri"
-            onChange={(url) => { if (url) change({ images: [...(data.images || []), url] }); }} />
+          <SectionTitle>Galeri Media</SectionTitle>
+          <ImageUpload
+            value=""
+            resetKey={data.images?.length}
+            label="Unggah media galeri"
+            onChange={() => {}}
+            onUploadMultiple={(urls) => {
+              if (urls.length) change({ images: [...(data.images || []), ...urls] });
+            }}
+          />
           <div className="grid grid-cols-2 gap-1.5">
             {(data.images ?? []).map((url: string, index: number) => (
-              <div key={index} className="relative aspect-video overflow-hidden rounded-md">
-                <ProjectImage src={url} alt={`Gambar ${index + 1}`} />
-                <button type="button" onClick={() => change({ images: data.images.filter((_: string, i: number) => i !== index) })}
-                  className="absolute top-1 right-1 grid size-5 place-items-center rounded bg-black/70 text-white hover:bg-rose-600 cursor-pointer">
-                  <Trash2 size={11} />
-                </button>
+              <div key={index} className="relative aspect-video overflow-hidden rounded-md bg-muted">
+                {isVideoMediaUrl(url) ? (
+                  <PortfolioVideo muted preload="metadata" playsInline src={url} className="size-full object-cover" />
+                ) : (
+                  <ProjectImage src={url} alt={`Gambar ${index + 1}`} />
+                )}
+                <div className="absolute top-1 right-1 flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label={isVideoMediaUrl(url) ? `Atur durasi media ${index + 1}` : `Crop atau geser gambar ${index + 1}`}
+                    onClick={() => setCarouselEditor({ index, url, kind: isVideoMediaUrl(url) ? "video" : "image" })}
+                    className="grid size-5 place-items-center rounded bg-black/70 text-white hover:bg-primary cursor-pointer"
+                  >
+                    {isVideoMediaUrl(url) ? <Clock size={11} /> : <Crop size={11} />}
+                  </button>
+                  <button type="button" onClick={() => change({ images: data.images.filter((_: string, i: number) => i !== index) })}
+                    className="grid size-5 place-items-center rounded bg-black/70 text-white hover:bg-rose-600 cursor-pointer">
+                    <Trash2 size={11} />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
+          <MediaEditorDialog
+            open={carouselEditor !== null}
+            onOpenChange={(open) => { if (!open) setCarouselEditor(null); }}
+            kind={carouselEditor?.kind ?? "image"}
+            mediaUrl={carouselEditor?.url}
+            label={`Galeri Item ${(carouselEditor?.index ?? 0) + 1}`}
+            onApplyUrl={(nextUrl) => {
+              if (!carouselEditor) return;
+              change({
+                images: (data.images ?? []).map((item: string, idx: number) =>
+                  idx === carouselEditor.index ? nextUrl : item,
+                ),
+              });
+            }}
+          />
         </div>
       )}
 

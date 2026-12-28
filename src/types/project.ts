@@ -1,9 +1,10 @@
 export interface Project {
   id?: string;
+  revision?: number;
   title: string;
   title_id: string;
-  short_title?: string;
-  short_title_id?: string;
+  short_title?: string | null;
+  short_title_id?: string | null;
   description: string;
   desc_id: string;
   category: string;

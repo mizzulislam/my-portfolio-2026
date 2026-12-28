@@ -15,7 +15,7 @@ View your app in AI Studio: https://ai.studio/apps/55574ff7-f21c-48df-b5bc-de8a8
 
 1. Install dependencies:
    `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
+2. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in the local `.env`. Only manual email replies require a server-side `RESEND_API_KEY`.
 3. Run the app:
    `npm run dev`
 
@@ -35,7 +35,9 @@ Pastikan kueri mengembalikan UUID akun tersebut, lalu login kembali agar sesi me
 
 ## Verifikasi hak akses sebelum rilis
 
-Jalankan `npm run test:access` setelah memasang dependensi pengembangan. Tes ini menjalankan enam berkas migrasi di PostgreSQL lokal dalam memori, dengan tabel dasar sintetis, simulasi Auth dan Storage, serta respons Auth tiruan untuk API balasan. Tes tidak memakai kredensial proyek.
+Lihat [prasyarat skema dan urutan migrasi](supabase/BASELINE.md) sebelum merilis CMS. Jalankan `npm run test:access` setelah memasang dependensi pengembangan. Tes memakai PostgreSQL dalam memori, tabel sintetis, simulasi Auth dan Storage serta respons tiruan untuk kontak dan balasan. Jalankan `node --test scripts/local-api.test.mjs` untuk menguji rute Vite dan Express dengan layanan tiruan lokal.
+
+Formulir kontak memakai `POST /api/contact` menuju inbox CMS. Percobaan ulang dengan isi sama menggunakan ID yang sama selama formulir masih terbuka. Batas penerimaan adalah tiga pesan per alamat email dalam sepuluh menit dan 30 pesan total per menit. Kontak tidak mengirim email. Balasan manual admin tetap menggunakan Resend jika dikonfigurasi. Untuk menjalankan situs dengan API lokal, gunakan `npm run dev`.
 
 1. Di SQL Editor **staging**, jalankan [inventaris hanya baca](supabase/verify_access.sql). Simpan hasilnya secara privat untuk pembanding. Tinjau ekspresi kebijakan, hak kedua role, fungsi admin dan pemicu audit. Jumlah kebijakan saja belum membuktikan izin efektif.
 2. Bila `history_available` bernilai benar, lihat versi dengan `SELECT version FROM supabase_migrations.schema_migrations ORDER BY version;`. Cocokkan dengan [berkas migrasi](supabase/migrations/). Dua berkas memakai awalan `20261205`. Verifikasi `site_settings` beserta kolom `landing_content` dan `about_page_content` secara terpisah. Urutan dependensinya adalah site settings lalu about page. Jangan menjalankan migrasi lama secara massal.

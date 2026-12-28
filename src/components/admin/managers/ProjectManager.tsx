@@ -1,5 +1,8 @@
+import { showProjectConflict } from "@/src/features/projects/projectConflict";
 import LandingEditor from "./LandingEditor";
-import { mediaUrl } from "@/src/types/portfolioContent";
+import { mediaFieldUrl, mediaUrl } from "@/src/types/portfolioContent";
+import { isMediaCarouselValue } from "@/src/lib/mediaCarousel";
+import { AssetImage } from "@/src/components/ui/creative-ledger/AssetImage";
 import { BilingualInput } from "../AdminBilingualInput";
 import { AdminDraftActions, translateDraftFields } from "../AdminDraftActions";
 import { AdminDraftPreview, DraftContentCard } from "../AdminDraftPreview";
@@ -21,11 +24,14 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
-  Plus, Trash2, Pencil, Check, X, ExternalLink, GripVertical, PanelsTopLeft, FolderKanban, Save, ImageOff,
+  Plus, Trash2, Pencil, Check, X, ExternalLink, GripVertical, PanelsTopLeft, FolderKanban, Save, ImageOff, Crop, Clock,
 } from "lucide-react";
 import {
   AdminCard, AdminFieldLabel, AdminInput, AdminBtn, ImageUpload, AdminConfirmModal, AdminEmptyState, AdminPageHeader,
 } from "../AdminSharedUI";
+import { MediaEditorDialog } from "../MediaEditorDialog";
+import { PortfolioVideo } from "@/src/components/ui/creative-ledger/PortfolioVideo";
+import { getMediaPresentationStyle, parseMediaPresentation } from "@/src/lib/mediaFragments";
 import { AdminListSearch, matchesListSearch } from "../AdminListControls";
 import AdminSortDropdown, { type SortOption } from "../AdminSortDropdown";
 import { Button } from "@/src/components/ui/button";
@@ -63,9 +69,7 @@ function ProjectRow({ item, index, onEdit, onDelete, reordering }: {
       <div className="flex min-w-0 flex-1 items-center gap-3 @lg:gap-4">
         <div className="grid aspect-[4/3] w-16 shrink-0 place-items-center overflow-hidden rounded-lg border border-border bg-muted text-muted-foreground @sm:w-24 @3xl:w-32">
           {cover && cover !== failedCover ? (
-            isProjectVideo(cover)
-              ? <video src={cover} muted preload="metadata" className="size-full object-cover" onError={() => setFailedCover(cover)} />
-              : <img src={cover} alt="" loading="lazy" className="size-full object-cover" onError={() => setFailedCover(cover)} />
+            <AssetImage src={cover} alt="" loading="lazy" className="size-full object-cover" onError={() => setFailedCover(cover)} />
           ) : <ImageOff size={18} aria-label="Sampul tidak tersedia" />}
         </div>
         <div className="min-w-0 space-y-1">
@@ -141,6 +145,7 @@ export default function ProjectManager() {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<string>("order");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
+  const [galleryEditor, setGalleryEditor] = useState<{ index: number; url: string; kind: "image" | "video" } | null>(null);
 
   const projectSortOptions: SortOption[] = [
     { label: "Urutan kustom", value: "order" },
@@ -200,7 +205,10 @@ export default function ProjectManager() {
       fetchItems();
     } catch (err) {
       console.error(err);
-      toast.error("Gagal memperbarui urutan");
+      toast.error("Gagal memperbarui urutan. Daftar dimuat ulang.");
+      setConfirmModal(null);
+      handleDiscardOrder();
+      await fetchItems();
     }
   };
 
@@ -231,8 +239,8 @@ export default function ProjectManager() {
   const handleSave = async () => {
     if (!form.title.trim()) return toast.error("Isi judul proyek di tab EN terlebih dahulu.");
     const gallery = (form.gallery_images ?? []).map(url => url.trim()).filter(Boolean);
-    if ([form.image_url, form.github_url, form.live_url, ...gallery].some(url => url?.trim() && url.trim() !== "#" && !mediaUrl(url))) {
-      return toast.error("Periksa tautan proyek dan galeri. Gunakan URL HTTP(S) atau jalur lokal yang diawali /.");
+    if ((form.image_url?.trim() && !mediaFieldUrl(form.image_url)) || [form.github_url, form.live_url, ...gallery].some(url => url?.trim() && url.trim() !== "#" && !mediaUrl(url))) {
+      return toast.error("Periksa tautan proyek dan galeri. Gunakan URL HTTPS atau jalur lokal yang diawali /.");
     }
     setIsSubmitting(true);
     try {
@@ -257,7 +265,7 @@ export default function ProjectManager() {
         desc_id,
         category: form.category ?? "",
         category_id,
-        image_url: mediaUrl(form.image_url),
+        image_url: mediaFieldUrl(form.image_url),
         gallery_images: [...new Set(gallery.filter(url => mediaUrl(url)))],
         github_url: mediaUrl(form.github_url),
         live_url: mediaUrl(form.live_url),
@@ -268,7 +276,7 @@ export default function ProjectManager() {
 
       let newProjectId = "";
       if (editId) {
-        await projectsApi.update(editId, dataToSave);
+        await projectsApi.update(editId, dataToSave, form.revision);
         auditLogger.log("Update Project", "projects", `Proyek "${form.title}" berhasil diperbarui.`);
         toast.success("Proyek berhasil diperbarui!");
         closeForm();
@@ -290,7 +298,7 @@ export default function ProjectManager() {
         }
       }
     } catch (err) {
-      toast.error("Gagal menyimpan proyek");
+      if (!showProjectConflict(err, form)) toast.error("Gagal menyimpan proyek");
     } finally {
       setIsSubmitting(false);
     }
@@ -363,8 +371,9 @@ export default function ProjectManager() {
               controls={
                 <ImageUpload
                   value={form.image_url}
+                  allowVideo
                   onChange={url => setForm(current => ({ ...current, image_url: url }))}
-                  label="Unggah Sampul Proyek"
+                  label="Unggah Sampul (Foto / Video)"
                   previewClassName="h-[3.875rem]"
                 />
               }
@@ -443,7 +452,11 @@ export default function ProjectManager() {
 
             <div className="col-span-full">
               <AdminFieldLabel htmlFor="project-cover">Alamat sampul</AdminFieldLabel>
-              <AdminInput id="project-cover" value={form.image_url} onChange={e => setForm({ ...form, image_url: e.target.value })} />
+              {isMediaCarouselValue(form.image_url) ? (
+                <p className="text-xs text-muted-foreground">Mode carousel aktif pada sampul proyek. Kelola slide di panel pratinjau di atas.</p>
+              ) : (
+                <AdminInput id="project-cover" value={form.image_url} onChange={e => setForm({ ...form, image_url: e.target.value })} />
+              )}
             </div>
             <div className="col-span-full grid min-w-0 gap-3 rounded-xl border p-4">
               <h3 className="font-semibold">Galeri proyek</h3>
@@ -452,11 +465,17 @@ export default function ProjectManager() {
                 <div key={index} className="grid min-w-0 gap-2 border-t pt-3">
                   <AdminFieldLabel htmlFor={"gallery-" + index}>Media {index + 1}</AdminFieldLabel>
                   {mediaUrl(url) && (isProjectVideo(url)
-                    ? <video controls preload="metadata" className="h-28 w-full rounded-lg bg-muted" src={url} />
-                    : <img alt="" className="h-28 w-full rounded-lg bg-muted object-contain" src={getSafeImageUrl(url)} />)}
+                    ? <PortfolioVideo controls preload="metadata" className="h-28 w-full rounded-lg bg-muted" src={url} />
+                    : <img alt="" style={getMediaPresentationStyle(getSafeImageUrl(url))} className="h-28 w-full rounded-lg bg-muted object-contain" src={parseMediaPresentation(getSafeImageUrl(url)).cleanUrl} />)}
                   <AdminInput id={"gallery-" + index} value={url} onChange={e =>
                     setForm({ ...form, gallery_images: images.map((value, i) => i === index ? e.target.value : value) })} />
                   <div className="flex flex-wrap justify-end gap-2">
+                    {mediaUrl(url) && (
+                      <Button type="button" variant="outline" size="sm" onClick={() => setGalleryEditor({ index, url, kind: isProjectVideo(url) ? "video" : "image" })}>
+                        {isProjectVideo(url) ? <Clock className="size-3.5" /> : <Crop className="size-3.5" />}
+                        {isProjectVideo(url) ? "Durasi" : "Crop / Geser"}
+                      </Button>
+                    )}
                     <Button type="button" variant="outline" size="sm" disabled={!index}
                       onClick={() => setForm({ ...form, gallery_images: arrayMove(images, index, index - 1) })}>Naik</Button>
                     <Button type="button" variant="outline" size="sm" disabled={index === images.length - 1}
@@ -465,8 +484,36 @@ export default function ProjectManager() {
                       onClick={() => setForm({ ...form, gallery_images: images.filter((_, i) => i !== index) })}><Trash2 /> Hapus</Button>
                   </div>
                 </div>)}
-              <ImageUpload value="" label="Unggah gambar galeri" resetKey={form.gallery_images?.length ?? 0} previewClassName="h-20"
-                onChange={url => setForm(current => ({ ...current, gallery_images: [...(current.gallery_images ?? []), url] }))} />
+              <MediaEditorDialog
+                open={galleryEditor !== null}
+                onOpenChange={(open) => { if (!open) setGalleryEditor(null); }}
+                kind={galleryEditor?.kind ?? "image"}
+                mediaUrl={galleryEditor?.url}
+                label={`Galeri Media ${(galleryEditor?.index ?? 0) + 1}`}
+                onApplyUrl={(nextUrl) => {
+                  if (!galleryEditor) return;
+                  setForm((current) => ({
+                    ...current,
+                    gallery_images: (current.gallery_images ?? []).map((item, idx) =>
+                      idx === galleryEditor.index ? nextUrl : item,
+                    ),
+                  }));
+                }}
+              />
+              <ImageUpload
+                value=""
+                allowVideo
+                label="Unggah media galeri"
+                resetKey={form.gallery_images?.length ?? 0}
+                previewClassName="h-20"
+                onChange={() => {}}
+                onUploadMultiple={(urls) =>
+                  setForm((current) => ({
+                    ...current,
+                    gallery_images: [...(current.gallery_images ?? []), ...urls],
+                  }))
+                }
+              />
               <Button type="button" variant="outline" onClick={() => setForm({ ...form, gallery_images: [...(form.gallery_images ?? []), ""] })}>
                 <Plus /> Tambah alamat media
               </Button>

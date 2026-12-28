@@ -5,23 +5,25 @@ import { supabase } from "../supabase";
 import { getSafeImageUrl } from "../imageHelper";
 import { auditLogger } from "../auditLogger";
 
+type SkillInput = SoftSkillDB | HardSkillDB | TechnicalSkillDB;
+
 const SOFT_HARD_SKILL_COLUMNS = "id, name, name_id, order";
 const TECHNICAL_SKILL_COLUMNS = "id, name, category, logo_url, icon_url, order";
 
 export const skillsApi = {
-  getSoftSkills: (signal?: AbortSignal) => readPortfolioRows<SoftSkillDB>("soft_skills", SOFT_HARD_SKILL_COLUMNS, signal),
-  getHardSkills: (signal?: AbortSignal) => readPortfolioRows<HardSkillDB>("hard_skills", SOFT_HARD_SKILL_COLUMNS, signal),
+  getSoftSkills: (signal?: AbortSignal) => readPortfolioRows("soft_skills", SOFT_HARD_SKILL_COLUMNS, signal),
+  getHardSkills: (signal?: AbortSignal) => readPortfolioRows("hard_skills", SOFT_HARD_SKILL_COLUMNS, signal),
   getTechnicalSkills: async (signal?: AbortSignal) => {
-    const data = await readPortfolioRows<TechnicalSkillDB>("skills", TECHNICAL_SKILL_COLUMNS, signal);
+    const data = await readPortfolioRows("skills", TECHNICAL_SKILL_COLUMNS, signal);
     return data.map(item => ({ ...item, logo_url: getSafeImageUrl(item.logo_url) }));
   },
 
   // Fungsi Tambah (Generic)
-  create: async (table: "soft_skills" | "hard_skills" | "skills", item: any) => {
+  create: async (table: "soft_skills" | "hard_skills" | "skills", item: SkillInput) => {
     const { data, error } = await supabase.from(table).insert([item]).select();
     if (error) throw error;
     confirmRow(data, "skills");
-    auditLogger.log("Create Skill", "skills", `Item baru ditambahkan ke ${table}: "${item.name || item.title || "Skill"}".`);
+    auditLogger.log("Create Skill", "skills", `Item baru ditambahkan ke ${table}: "${item.name || "Skill"}".`);
     return data[0];
   },
 
@@ -33,7 +35,7 @@ export const skillsApi = {
     auditLogger.log("Delete Skill", "skills", `Item ID ${id} dihapus dari ${table}.`, "warning");
   },
 
-  update: async (table: "skills" | "soft_skills" | "hard_skills", id: string, item: any) => {
+  update: async (table: "skills" | "soft_skills" | "hard_skills", id: string, item: SkillInput) => {
     const { data, error } = await supabase.from(table).update(item).eq("id", id).select();
     if (error) throw error;
     confirmRow(data, "skills");

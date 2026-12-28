@@ -336,7 +336,7 @@ export function WorkExperienceDeskShowcase({
       <div className="flex flex-col gap-5 border-b border-white/10 pb-7 sm:flex-row sm:items-start">
         <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/15 bg-white p-3 shadow-sm">
           {detailExperience.logo ? (
-            <img src={detailExperience.logo} alt={detailExperience.company} className="size-full object-contain" referrerPolicy="no-referrer" />
+            <AssetImage src={detailExperience.logo} alt={detailExperience.company} className="size-full object-contain" />
           ) : (
             <BriefcaseBusiness aria-hidden="true" className="size-8 text-primary" />
           )}
@@ -565,7 +565,7 @@ export function WorkExperienceDeskShowcase({
     <section
       id="experience-showcase"
       {...touch.sectionHandlers}
-      className="h-full min-h-dvh md:min-h-screen w-full pt-8 sm:pt-10 pb-0 relative z-20 overflow-hidden max-lg:pt-0 bg-background flex flex-col justify-between"
+      className="h-full min-h-dvh md:min-h-screen w-full pt-8 sm:pt-10 pb-0 relative z-20 overflow-hidden [contain:layout_paint] max-lg:pt-0 bg-background flex flex-col justify-between"
     >
       {/* Keep the heading anchored to the slide while the office scene pans. */}
       <div className="showcase-title-position">
@@ -750,7 +750,7 @@ export function WorkExperienceDeskShowcase({
         className="max-lg:flex max-lg:min-h-screen max-lg:flex-1 max-lg:flex-col max-lg:overflow-x-auto max-lg:overflow-y-hidden max-lg:overscroll-x-contain lg:contents"
       >
         <div className="max-lg:relative max-lg:flex max-lg:w-[245%] max-lg:flex-1 max-lg:flex-col max-lg:overflow-clip lg:contents">
-          <InteractiveGrid isDark={isDark} />
+          <InteractiveGrid isDark={isDark} active={isActive} />
 
           {/* Office Workspace Backdrop (Dark & Light Mode) */}
           <div
@@ -784,7 +784,8 @@ export function WorkExperienceDeskShowcase({
           <div className="relative z-10 w-full mt-auto origin-bottom lg:scale-[1.15] lg:translate-x-0 lg:translate-y-[12.55%] max-lg:scale-[1.073] max-lg:translate-x-0 max-lg:translate-y-[12.55%]">
             <div
               className={cn(
-                "relative w-full md:transition-[filter] md:duration-300",
+                "relative w-full",
+                isActive && "md:[transform:translateZ(0)] md:[backface-visibility:hidden]",
                 !assets.desk && "aspect-[2067/737]",
                 isDark
                   ? "md:brightness-[0.84] md:contrast-[1.06] md:saturate-[0.88]"

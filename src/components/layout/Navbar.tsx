@@ -1,12 +1,13 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { memo, useCallback, useState, useEffect, useRef } from "react";
 import { motion } from "motion/react";
 import { Menu } from "lucide-react";
 import { useLenis } from "lenis/react";
 import { NavbarProps } from "../../types";
 import { SmartEdgePanel } from "./SmartEdgePanel";
 
+const MemoSmartEdgePanel = memo(SmartEdgePanel);
+
 export function Navbar({
-  scrolled,
   isDark,
   setIsDark,
   lang,
@@ -14,6 +15,7 @@ export function Navbar({
   toggleMusic,
   isMusicPlaying,
   setIsMenuOpen,
+  isMenuOpen,
   t,
   navEnKeys,
   onNavigateSection,
@@ -23,37 +25,71 @@ export function Navbar({
   const [smoothSlide, setSmoothSlide] = useState(false);
   const [isAtHeroTop, setIsAtHeroTop] = useState(true);
   const [showHeaderBg, setShowHeaderBg] = useState(false);
+  const [isPastScrollThreshold, setIsPastScrollThreshold] = useState(false);
   const lastScrollYRef = useRef(0);
   const upScrollAccumRef = useRef(0);
   const isShownByUpScrollRef = useRef(false);
+  const showcaseTopDocRef = useRef<number | null>(null);
+  const isAtHeroTopRef = useRef(true);
+  const hasScrolledRef = useRef(false);
   const lenis = useLenis();
 
   useEffect(() => {
-    lastScrollYRef.current = window.scrollY;
+    const getShowcaseAnchor = () =>
+      document.querySelector<HTMLElement>("[data-mode-showcase-anchor]") ??
+      document.getElementById("mode-showcase");
+
+    const invalidateShowcaseOffset = () => {
+      showcaseTopDocRef.current = null;
+    };
 
     const handleSmartHeader = () => {
       const currentY = window.scrollY;
+      hasScrolledRef.current = currentY > 0;
       const delta = currentY - lastScrollYRef.current;
       lastScrollYRef.current = currentY;
 
-      const showcaseEl = document.getElementById("mode-showcase");
-      const showcaseTop = showcaseEl
-        ? showcaseEl.getBoundingClientRect().top
-        : Infinity;
-      const halfHero = window.innerHeight * 0.5;
-
-      // 1. At Hero or while Section 2 has not yet covered half of Hero (> 50vh):
-      //    Keep header visible at top: 0 and transparent
-      if (currentY <= 10 || showcaseTop > halfHero) {
+      // 1a. Fast path at Hero top: reset header without forcing DOM geometry reads
+      if (currentY <= 10) {
         upScrollAccumRef.current = 0;
         isShownByUpScrollRef.current = false;
+        isAtHeroTopRef.current = true;
+        setIsPastScrollThreshold(false);
         setIsAtHeroTop(true);
         setShowHeaderBg(false);
-        setSmoothSlide(currentY > 10);
+        setSmoothSlide(false);
         setHeaderOffsetY(0);
         return;
       }
 
+      // Measure showcase anchor lazily ONLY after scroll (read before React writes)
+      let showcaseTop = Infinity;
+      if (showcaseTopDocRef.current !== null) {
+        showcaseTop = showcaseTopDocRef.current - currentY;
+      } else {
+        const showcaseEl = getShowcaseAnchor();
+        if (showcaseEl) {
+          showcaseTop = showcaseEl.getBoundingClientRect().top;
+          showcaseTopDocRef.current = Math.round(showcaseTop + currentY);
+        }
+      }
+      const halfHero = window.innerHeight * 0.5;
+      setIsPastScrollThreshold(currentY > 50);
+
+      // 1b. While Section 2 has not yet covered half of Hero (> 50vh):
+      //     Keep header visible at top: 0 and transparent
+      if (showcaseTop > halfHero) {
+        upScrollAccumRef.current = 0;
+        isShownByUpScrollRef.current = false;
+        isAtHeroTopRef.current = true;
+        setIsAtHeroTop(true);
+        setShowHeaderBg(false);
+        setSmoothSlide(true);
+        setHeaderOffsetY(0);
+        return;
+      }
+
+      isAtHeroTopRef.current = false;
       setIsAtHeroTop(false);
 
       // 2. As soon as Section 2 covers half of Hero (showcaseTop <= 50vh) while scrolling down,
@@ -78,12 +114,39 @@ export function Navbar({
       }
     };
 
-    handleSmartHeader();
+    const hashSyncTimer =
+      window.location.hash && window.location.hash !== "#hero"
+        ? window.setTimeout(() => {
+            if (window.scrollY > 10) handleSmartHeader();
+          }, 120)
+        : null;
+
+    const ro = new ResizeObserver(() => {
+      invalidateShowcaseOffset();
+      if (hasScrolledRef.current || !isAtHeroTopRef.current) {
+        handleSmartHeader();
+      }
+    });
+    const anchor = getShowcaseAnchor();
+    if (anchor) ro.observe(anchor);
+    ro.observe(document.documentElement);
+    window.addEventListener("resize", invalidateShowcaseOffset, { passive: true });
     window.addEventListener("scroll", handleSmartHeader, { passive: true });
     return () => {
+      if (hashSyncTimer !== null) window.clearTimeout(hashSyncTimer);
+      ro.disconnect();
+      window.removeEventListener("resize", invalidateShowcaseOffset);
       window.removeEventListener("scroll", handleSmartHeader);
     };
   }, []);
+
+  const handleEdgeContactClick = useCallback(() => {
+    onNavigateSection("contact");
+  }, [onNavigateSection]);
+
+  const handleOpenMenu = useCallback(() => {
+    setIsMenuOpen(true);
+  }, [setIsMenuOpen]);
 
   const leftNav = t.nav.slice(0, 3);
   const leftKeys = navEnKeys.slice(0, 3);
@@ -137,10 +200,10 @@ export function Navbar({
         style={{ transform: `translateY(${headerOffsetY}px)` }}
         className={`fixed top-0 w-full z-50 ${
           smoothSlide
-            ? "transition-all duration-400 ease-out"
+            ? "will-change-transform transition-[transform,background-color,border-color,padding] duration-400 ease-out"
             : "transition-colors duration-300"
         } ${headerOffsetY <= -84 ? "pointer-events-none" : ""} ${
-          showHeaderBg && !isAtHeroTop && scrolled
+          showHeaderBg && !isAtHeroTop && isPastScrollThreshold && headerOffsetY > -84
             ? isDark
               ? "bg-[#020617]/85 backdrop-blur-md border-b border-white/5 py-3.5"
               : "bg-white/85 backdrop-blur-md border-b border-slate-200 py-3.5"
@@ -154,8 +217,12 @@ export function Navbar({
               <>
                 <motion.button
                   whileTap={{ scale: 0.85, rotate: 90 }}
-                  onClick={() => setIsMenuOpen(true)}
+                  onClick={handleOpenMenu}
                   aria-label="Open menu"
+                  id="portfolio-menu-trigger"
+                  aria-controls={isMenuOpen ? "portfolio-mobile-menu" : undefined}
+                  aria-expanded={isMenuOpen}
+                  aria-haspopup="dialog"
                   className={`lg:hidden p-2 rounded-xl border transition-all ${
                     isDark
                       ? "bg-white/5 border-white/10 text-white"
@@ -231,7 +298,7 @@ export function Navbar({
       </nav>
 
       {/* Frozen Top-Layer Left-Center Smart Edge Panel */}
-      <SmartEdgePanel
+      <MemoSmartEdgePanel
         isDark={isDark}
         setIsDark={setIsDark}
         lang={lang}
@@ -240,9 +307,7 @@ export function Navbar({
         isMusicPlaying={isMusicPlaying}
         contactLabel={t.contactBtn}
         contactHref="#contact"
-        onContactClick={() => {
-          onNavigateSection("contact");
-        }}
+        onContactClick={handleEdgeContactClick}
       />
     </>
   );

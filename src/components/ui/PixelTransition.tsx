@@ -381,7 +381,7 @@ function resolveCellHex(cell: CellSpec, p: number): string {
 export function PixelTransition({ isDark, className }: PixelTransitionProps) {
   const scrollAnchorRef = useRef<HTMLDivElement>(null);
   const prefersReducedMotion = useReducedMotion();
-  const near = useSectionPreload(scrollAnchorRef);
+  const near = useSectionPreload(scrollAnchorRef, 2.5);
   const [cols, setCols] = useState(24);
 
   useLayoutEffect(() => {
@@ -391,7 +391,6 @@ export function PixelTransition({ isDark, className }: PixelTransitionProps) {
       const width = el.getBoundingClientRect().width;
       if (width > 0) setCols(getPixelGridCols(width));
     };
-    measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
@@ -696,7 +695,7 @@ export function PixelTransition({ isDark, className }: PixelTransitionProps) {
         aria-hidden="true"
         style={{ marginTop: `calc(-100% / ${cols})` }}
         className={cn(
-          "pointer-events-none sticky top-0 z-10 w-full overflow-x-clip select-none",
+          "pointer-events-none sticky top-0 z-10 w-full overflow-x-clip select-none [contain:layout_style_paint]",
           className,
         )}
       >

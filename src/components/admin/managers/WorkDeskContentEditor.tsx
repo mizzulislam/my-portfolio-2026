@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
-import { Field, FieldLabel } from "@/src/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/src/components/ui/field";
 import { Input } from "@/src/components/ui/input";
+import { isMediaCarouselValue, parseMediaList } from "@/src/lib/mediaCarousel";
 import { BilingualInput } from "../AdminBilingualInput";
 import type { Bilingual } from "@/src/types/siteSettings";
 import {
@@ -35,7 +36,11 @@ export function WorkDeskImageField({ id, label, value, onChange, portraitPreview
     <Field>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <ImageUpload label={label} value={workImageUrl(value)} onChange={onChange} portraitPreview={portraitPreview} />
-      <Input id={id} value={value} onChange={(event) => onChange(event.target.value)} placeholder="https://… atau /assets/…" />
+      {isMediaCarouselValue(value) ? (
+        <FieldDescription>Mode carousel aktif ({parseMediaList(value).length} slide).</FieldDescription>
+      ) : (
+        <Input id={id} value={value} onChange={(event) => onChange(event.target.value)} placeholder="https://… atau /assets/…" />
+      )}
     </Field>
   );
 }

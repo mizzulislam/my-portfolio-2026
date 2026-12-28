@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
+import { LandingDrafts, rememberDraft, restoreDraft, type LandingSection as Section } from "../landingDrafts";
 import { Mail, PanelBottom, Save } from "lucide-react";
 import { arrayMove } from "@dnd-kit/sortable";
 import { toast } from "sonner";
@@ -7,14 +8,13 @@ import { Input } from "@/src/components/ui/input";
 import { Button } from "@/src/components/ui/button";
 import type { Bilingual, SiteSettings } from "@/src/types/siteSettings";
 import {
-  anchors, destinations, linkTarget, mediaUrl, validTimeZone, validateContactChannels,
+  anchors, destinations, linkTarget, mediaFieldUrl, mediaUrl, validTimeZone, validateContactChannels,
   type ContactContent, type FooterContent, type LinkItem, type ProjectsOverview, type Topic,
 } from "@/src/types/portfolioContent";
 import { AdminCard, AdminPageHeader } from "../AdminSharedUI";
 import { BilingualInput } from "../AdminBilingualInput";
 import { CollectionEditor, WorkDeskImageField } from "./WorkDeskContentEditor";
 
-type Section = "projects_overview" | "contact" | "footer";
 const titles = { projects_overview: "Teks arsip proyek", contact: "Kontak", footer: "Footer" };
 const emptyLabel = () => ({ id: "", en: "" });
 const groups = { navigation: "Navigasi", archive: "Arsip dan laman", network: "Jejaring", policies: "Kebijakan" } as const;
@@ -172,7 +172,7 @@ function validate(section: Section, settings: SiteSettings) {
   if (section === "projects_overview") return;
   const content = settings.landing_content[section];
   for (const url of Object.values(content.images)) {
-    if (url.trim() && !mediaUrl(url)) return "Periksa gambar. Gunakan tautan HTTP(S) atau jalur lokal yang diawali /.";
+    if (url.trim() && !mediaFieldUrl(url)) return "Periksa gambar. Gunakan tautan HTTPS atau jalur lokal yang diawali /.";
   }
   const lists: [string, LinkItem[]][] = [];
   if (section === "contact") {
@@ -206,8 +206,9 @@ function validate(section: Section, settings: SiteSettings) {
 }
 
 export default function LandingEditor({ section }: { section: Section }) {
+  const drafts = useContext(LandingDrafts)!;
   const [saved, setSaved] = useState<SiteSettings>();
-  const [draft, setDraft] = useState<SiteSettings>();
+  const [draft, displayDraft] = useState<SiteSettings>();
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -215,25 +216,34 @@ export default function LandingEditor({ section }: { section: Section }) {
     let active = true;
     setFailed(false);
     siteSettingsApi.getForEditing().then(data => {
-      if (active) { setSaved(data); setDraft(data); }
+      if (!active) return;
+      const restored = restoreDraft(section, drafts.get(section), data);
+      if (drafts.has(section)) drafts.set(section, restored);
+      setSaved(restored.base);
+      displayDraft(restored.value);
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [attempt]);
+  }, [attempt, drafts, section]);
   if (failed) return <div role="alert">Konten gagal dimuat. <Button onClick={() => setAttempt(n => n + 1)}>Coba lagi</Button></div>;
   if (!draft || !saved) return <p role="status">Memuat konten…</p>;
 
   const title = titles[section];
   const content = draft.landing_content;
+  const setDraft = (next: SiteSettings) => {
+    rememberDraft(drafts, section, saved, next);
+    displayDraft(drafts.has(section) ? next : saved);
+  };
   const update = (value: SiteSettings["landing_content"][Section]) =>
-    setDraft(current => current && ({ ...current, landing_content: { ...current.landing_content, [section]: value } }));
+    setDraft({ ...draft, landing_content: { ...content, [section]: value } });
   const error = validate(section, draft);
   const save = async () => {
     if (saving || error) return;
     setSaving(true);
     try {
       const result = await siteSettingsApi.update(draft, "Konten " + title + " diperbarui.", section);
+      if (drafts.get(section)?.value === draft) drafts.delete(section);
       setSaved(result);
-      setDraft(result);
+      displayDraft(result);
       toast.success(title + " berhasil disimpan.");
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : "Gagal menyimpan konten.");

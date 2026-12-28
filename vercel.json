@@ -5,8 +5,48 @@
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "X-Content-Type-Options", "value": "nosniff" },
-        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=63072000"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+        },
+        {
+          "key": "Content-Security-Policy-Report-Only",
+          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' https: data: blob:; media-src 'self' https: blob:; frame-src https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://translate.googleapis.com https://api.mymemory.translated.net; worker-src 'self' blob:"
+        }
+      ]
+    },
+    {
+      "source": "/admin/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/login",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
       ]
     }
   ],
@@ -16,8 +56,41 @@
       "destination": "/api/sitemap"
     },
     {
-      "source": "/((?!.*\\.).*)",
+      "source": "/project/:id",
+      "destination": "/api/share?route=project/:id"
+    },
+    {
+      "source": "/certifications/:id",
+      "destination": "/api/share?route=certifications/:id"
+    },
+    {
+      "source": "/certifications",
+      "destination": "/api/share?route=certifications"
+    },
+    {
+      "source": "/about-me",
+      "destination": "/api/share?route=about-me"
+    },
+    {
+      "source": "/terms-and-conditions",
+      "destination": "/api/share?route=terms-and-conditions"
+    },
+    {
+      "source": "/privacy-policy",
+      "destination": "/api/share?route=privacy-policy"
+    },
+    {
+      "source": "/cookie-settings",
+      "destination": "/api/share?route=cookie-settings"
+    },
+    {
+      "source": "/((?!api/|.*\\.).*)",
       "destination": "/index.html"
     }
-  ]
+  ],
+  "functions": {
+    "api/share.ts": {
+      "includeFiles": "dist/index.html"
+    }
+  }
 }

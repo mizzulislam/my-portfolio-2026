@@ -27,6 +27,7 @@ import {
 } from "@/src/types/siteSettings";
 import { siteSettingsApi } from "@/src/lib/api/siteSettings";
 import { getSafeImageUrl } from "@/src/lib/imageHelper";
+import { AssetImage } from "@/src/components/ui/creative-ledger/AssetImage";
 import { toast } from "sonner";
 import { localizedEducationPeriod, newestEducationFirst } from "@/src/features/education/educationPeriod";
 import { AdminListSearch, matchesListSearch } from "../AdminListControls";
@@ -272,13 +273,13 @@ export default function EducationDeskManager() {
               <ImageUpload
                 value={form.image}
                 onChange={(url) => setForm((current) => ({ ...current, image: url }))}
-                label="Unggah Buku / Ijazah"
+                label="Unggah Media Buku / Ijazah"
                 previewClassName="h-[3.875rem]"
               />
               <ImageUpload
                 value={form.logo}
                 onChange={(url) => setForm((current) => ({ ...current, logo: url }))}
-                label="Unggah Logo Instansi"
+                label="Unggah Logo / Media Instansi"
                 previewClassName="h-[3.875rem]"
               />
             </div>
@@ -295,7 +296,7 @@ export default function EducationDeskManager() {
                   <EducationDeskPreviewScene image={getSafeImageUrl(form.image)} institution={institution} language={lang} bookStyle={bookStyle} />
                   {hasDetails && (
                     <div className="flex min-w-0 items-center gap-3 border-t border-border p-3">
-                      {form.logo && <img src={getSafeImageUrl(form.logo)} alt="Logo instansi" className="size-9 shrink-0 rounded-md bg-background object-contain p-0.5" />}
+                      {form.logo && <AssetImage src={getSafeImageUrl(form.logo)} alt="Logo instansi" className="size-9 shrink-0 rounded-md bg-background object-contain p-0.5" />}
                       <div className="min-w-0 space-y-1 break-words">
                         {level && <p className="text-xs font-medium text-primary">{level}</p>}
                         {institution && <h5 className="text-base font-semibold">{institution}</h5>}
@@ -429,7 +430,7 @@ export default function EducationDeskManager() {
               >
                 <div className="col-span-2 flex min-w-0 items-center gap-3 sm:gap-4 lg:col-span-1 lg:self-start">
                   <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg border border-border bg-background p-1.5 sm:size-14">
-                    <img
+                    <AssetImage
                       src={getSafeImageUrl(item.image)}
                       alt=""
                       className="w-full h-full object-contain"

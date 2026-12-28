@@ -36,7 +36,7 @@ export default function MessageManager() {
     selectedHasUnread,
     handleToggleMarkSelected,
     toggleSelect,
-    filteredMessages,
+    totalCount,
     totalPages,
     paginatedMessages,
     allCurrentSelected,
@@ -82,10 +82,13 @@ export default function MessageManager() {
                   await messagesApi.delete(id);
                   setMessages((prev) => prev.filter((m) => m.id !== id));
                   setSelectedMessage(null);
+                  fetchMessages();
                   toast.success("Pesan telah dihapus");
                 } catch (err) {
                   console.error(err);
-                  toast.error("Gagal menghapus pesan");
+                  setSelectedMessage(null);
+                  fetchMessages();
+                  toast.error("Penghapusan tidak terkonfirmasi. Daftar pesan dimuat ulang.");
                 }
                 setConfirmModal(null);
               },
@@ -97,7 +100,7 @@ export default function MessageManager() {
         <>
           {/* Page Header */}
           <AdminPageHeader
-            title="Inquiries & Messages"
+            title="Kotak Masuk"
             subtitle="Pesan masuk dari formulir kontak web portofolio, tawaran kolaborasi, dan pertanyaan klien."
           />
 
@@ -148,19 +151,22 @@ export default function MessageManager() {
                       onClick={(event) => event.stopPropagation()}
                       onCheckedChange={() => toggleSelect(msg.id)}
                       aria-label={`Pilih pesan dari ${msg.name}`}
-                      className={selectedIds.includes(msg.id)
-                        ? undefined
-                        : "transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-visible:opacity-100"}
+                      className={`relative after:absolute after:-inset-2.5 ${selectedIds.includes(msg.id)
+                        ? ""
+                        : "transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-visible:opacity-100"}`}
                     />
-                    <div
-                      className={`w-20 sm:w-28 md:w-48 shrink-0 truncate text-sm ${
+                    <button
+                      type="button"
+                      onClick={event => { event.stopPropagation(); void handleOpenMessage(msg); }}
+                      aria-label={`Buka pesan dari ${msg.name}`}
+                      className={`text-left focus-visible:outline focus-visible:outline-ring cursor-pointer w-20 sm:w-28 md:w-48 shrink-0 truncate text-sm ${
                         !msg.is_read
                           ? "font-bold text-foreground"
                           : "font-medium text-muted-foreground"
                       }`}
                     >
                       {msg.name}
-                    </div>
+                    </button>
                     <div className="flex-1 min-w-0 overflow-hidden text-sm whitespace-nowrap text-ellipsis text-muted-foreground hidden sm:block">
                       <span
                         className={
@@ -182,10 +188,10 @@ export default function MessageManager() {
               )}
             </div>
 
-            {filteredMessages.length > 0 && (
+            {totalCount > 0 && (
               <CardFooter className="flex-wrap justify-between gap-x-4 gap-y-2 rounded-b-2xl border-t border-border/70 bg-muted/20 px-3 py-3.5 sm:px-6">
                 <p aria-live="polite" className="text-sm whitespace-nowrap text-muted-foreground tabular-nums">
-                  {(currentPage - 1) * MESSAGES_PER_PAGE + 1}–{Math.min(currentPage * MESSAGES_PER_PAGE, filteredMessages.length)} dari {filteredMessages.length}
+                  {(currentPage - 1) * MESSAGES_PER_PAGE + 1}–{Math.min(currentPage * MESSAGES_PER_PAGE, totalCount)} dari {totalCount}
                 </p>
 
                 <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
@@ -263,7 +269,6 @@ export default function MessageManager() {
           subject="Balasan Untuk Pesan Anda"
           onSuccess={() => {
             setIsReplyModalOpen(false);
-            toast.success(`Email berhasil dikirim ke ${selectedMessage.name}`);
           }}
         />
       )}

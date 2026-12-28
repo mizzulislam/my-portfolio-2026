@@ -9,5 +9,9 @@ const renditions = import.meta.glob<string>("../assets/landing/**/*.webp", {
 export function landingImage(src: string) {
   const prefix = "/assets/creative-ledger/";
   if (!src?.startsWith(prefix)) return src;
-  return renditions["../assets/landing/" + src.slice(prefix.length)] ?? src;
+  const hashIndex = src.indexOf("#");
+  const base = hashIndex >= 0 ? src.slice(0, hashIndex) : src;
+  const hash = hashIndex >= 0 ? src.slice(hashIndex) : "";
+  const resolved = renditions["../assets/landing/" + base.slice(prefix.length)];
+  return resolved ? resolved + hash : src;
 }

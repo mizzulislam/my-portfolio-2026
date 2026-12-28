@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
+import submit from "../api/contact.ts";
+import { readProjectColumns } from "../src/lib/api/projectColumns.ts";
+import { requireRow } from "../src/lib/api/contentEvents.ts";
+import { rememberDraft, restoreDraft } from "../src/components/admin/landingDrafts.ts";
 import reply from "../api/reply.ts";
 import { verifySupabaseAdmin } from "../api/_security.ts";
 
@@ -39,7 +43,7 @@ async function prepare(db) {
       ('${member}', '{}', '{"portfolio_admin":true}');
     CREATE TABLE public.messages (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, lastname text,
-      email text, subject text, message text, is_read boolean DEFAULT false
+      email text, subject text, message text, is_read boolean DEFAULT false, created_at timestamp DEFAULT now()
     );
     CREATE TABLE storage.objects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text, name text);
     ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
@@ -280,4 +284,172 @@ test("reply requires a verified server role and observes revocation without send
   user.app_metadata.portfolio_admin = false;
   assert.equal(await reply(req, response), 401);
   assert.equal(auth.mock.callCount(), 4);
+});
+
+test("phase 2 • legacy upgrade, two publishers, direct submissions and retries", async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await prepare(db);
+  await db.query(`UPDATE auth.users SET raw_app_meta_data='{"portfolio_admin":true}' WHERE id=$1`, [admin]);
+  for (const script of [access, audit, maintenance, harden]) await db.exec(script);
+  const upgrade = await sql("migrations/20261222224723_portfolio_contact_and_project_revision.sql");
+  await db.exec(upgrade);
+  await db.exec(upgrade);
+  const verification = await db.query(await sql("verify_phase2.sql"));
+  assert.equal(verification.rows.length, 2);
+  for (const row of verification.rows) {
+    assert.ok(row.rls && row.trigger_ok && row.permissions_ok && row.schema_ok, row.target);
+  }
+  await asUser(db, admin, async () => {
+    const publish = title => db.query("UPDATE projects SET title=$1 WHERE revision=1 RETURNING revision", [title]);
+    assert.deepEqual((await publish("Latest")).rows, [{ revision: 2 }]);
+    assert.deepEqual((await publish("Stale")).rows, []);
+    assert.deepEqual((await db.query("SELECT title FROM projects")).rows, [{title: "Latest"}]);
+  });
+  const id = "55a69341-c292-4f51-a28b-7b8c7ebc806a";
+  const send = contact.replace("messages(name", "messages(id,name").replace("VALUES (", "VALUES ('" + id + "',");
+  await asUser(db, "", async () => {
+    assert.equal((await db.query(send)).affectedRows, 1);
+    assert.equal((await db.query(send)).affectedRows, 0);
+    await assert.rejects(db.query(send.replace("Visitor", "Other")), {code: "PT409"});
+    await blocked(db.query(contact.replace("'Hello'", "null")));
+    await blocked(db.query(contact.replace("'A synthetic message'", "repeat('x',1001)")));
+    assert.equal((await db.query("SELECT * FROM messages")).rows.length, 0);
+    assert.equal((await db.query("UPDATE projects SET title='Denied'")).affectedRows, 0);
+    await db.query(contact);
+    await db.query(contact.replace("demo@", "DEMO@"));
+    await assert.rejects(db.query(contact), {code: "PT429"});
+    assert.equal((await db.query(send)).affectedRows, 0);
+  });
+  const count = async () => (await db.query("SELECT count(*)::int AS n FROM messages")).rows[0].n;
+  assert.equal(await count(), 3);
+  // The audit trail deliberately excludes incoming mail and records admin edits only.
+  assert.equal((await db.query("SELECT * FROM portfolio_audit_events WHERE table_name='messages'")).rows.length, 0);
+  await asUser(db, member, async () => {
+    for (let i = 0; i < 27; i++) await db.query(contact.replace("demo@", i + "@"));
+    await assert.rejects(db.query(contact.replace("demo@", "extra@")), {code: "PT429"});
+  });
+  assert.equal(await count(), 30);
+  await db.exec("UPDATE messages SET created_at=now()-interval '11 minutes'");
+  await asUser(db, "", () => db.query(contact));
+  assert.equal(await count(), 31);
+});
+
+test("phase 2 • legacy schema retries only missing optional columns for list and detail", async () => {
+  for (const code of ["42703", "PGRST204"]) {
+    const columns = await readProjectColumns(async names => {
+      for (const field of ["revision", "short_title_id", "gallery_images", "short_title"]) {
+        if (names.split(",").includes(field)) throw { code, message: "column projects." + field + " missing" };
+      }
+      return names;
+    });
+    assert.ok(columns.includes("detailed_content"));
+    assert.doesNotMatch(columns, /revision|gallery_images|short_title/);
+    await assert.rejects(readProjectColumns(async () => { throw {code, message: "missing title"}; }), {code});
+  }
+});
+
+test("phase 2 • keep draft fields across menus and preserve conflicts on the same section", () => {
+  const drafts = new Map();
+  const base = {
+    updated_at: "v1", email: "admin@example.test", whatsapp_number: "",
+    landing_content: { contact: { title: "Contact" }, footer: { title: "Footer" } },
+  };
+  const changed = { ...base, email: "edited@example.test" };
+  const latest = { ...base, updated_at: "v2", landing_content: { ...base.landing_content, footer: { title: "New footer" } } };
+  rememberDraft(drafts, "contact", base, changed);
+  rememberDraft(drafts, "footer", base, latest);
+  const restored = restoreDraft("contact", drafts.get("contact"), latest);
+  assert.equal(restored.base.updated_at, "v2");
+  assert.equal(restored.value.email, changed.email);
+  assert.equal(restored.value.landing_content.footer.title, "New footer");
+  const conflict = restoreDraft("contact", drafts.get("contact"), { ...latest, email: "elsewhere@example.test" });
+  assert.equal(conflict.base.updated_at, "v1");
+  assert.equal(conflict.value.email, changed.email);
+  rememberDraft(drafts, "contact", base, base);
+  assert.deepEqual([...drafts.keys()], ["footer"]);
+});
+
+test("phase 2 • only a single matching row confirms a change", () => {
+  const row = { id: "id" };
+  for (const invalid of [null, [], [row, row], [{ id: "wrong" }]]) assert.throws(() => requireRow(invalid, "id"));
+  assert.equal(requireRow([row], "id"), row);
+});
+
+test("phase 2 • inbox API uses one anonymous insert and never sends email", async t => {
+  const prior = process.env;
+  process.env = { ...prior, VITE_SUPABASE_URL: "https://fixture.invalid", VITE_SUPABASE_ANON_KEY: "fixture" };
+  t.after(() => { process.env = prior; });
+  const body = { requestId: member, name: " First ", lastname: "Last", email: "TEST@example.test", subject: "Test", message: "Text for the fixture" };
+  const req = { method: "POST", headers: {origin: "http://localhost:5173"}, body };
+  const headers = {};
+  const res = { setHeader(k,v) { headers[k] = v; }, status(status) { return { json: result => ({status, result}) }; } };
+  let code;
+  const mock = t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(String(url), "https://fixture.invalid/rest/v1/messages");
+    assert.equal(options.method, "POST");
+    assert.deepEqual(JSON.parse(options.body), {id: member, name: "First", lastname: "Last", email: "test@example.test", subject: "Test", message: body.message});
+    return code ? Response.json({code}, {status: 400}) : new Response(null, {status: 201});
+  });
+  for (const invalid of [{website:"bot"}, {lastname:""}, {subject:"ab"}, {message:"x".repeat(1001)}, {requestId:"fake"}])
+    assert.equal((await submit({...req, body: {...body,...invalid}}, res)).status, 400);
+  assert.equal(mock.mock.callCount(), 0);
+  assert.deepEqual(await submit(req,res), {status:200,result:{id:member}});
+  for (const [err,status] of [["PT429",429],["PT409",409],["42501",503]]) {
+    code = err;
+    assert.equal((await submit(req,res)).status, status);
+  }
+  assert.equal(headers["Retry-After"], "600");
+  assert.equal(mock.mock.callCount(), 4);
+});
+
+test("admin RPCs keep list changes atomic and include old inbox messages", async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await prepare(db);
+  await db.query(`UPDATE auth.users SET raw_app_meta_data = '{"portfolio_admin":true}' WHERE id=$1`, [admin]);
+  await db.exec(access);
+  await db.exec(audit);
+  await db.exec(maintenance);
+  await db.exec(harden);
+  const lists = ["projects", "certifications", "cert_categories"];
+  for (const table of lists) {
+    await db.exec(`ALTER TABLE public.${table} ADD COLUMN "order" integer;
+      INSERT INTO public.${table} ("order") VALUES (1),(2);`);
+  }
+  await db.exec(`INSERT INTO public.messages (subject, message, created_at, is_read)
+    SELECT CASE WHEN i=1 THEN 'Lama 100%_A' ELSE '1000' END, 'fixture', now()+i*interval '1 minute', i>1
+    FROM generate_series(1,201) i;`);
+  await db.exec(await sql("migrations/20261228014242_portfolio_admin_order_and_inbox.sql"));
+  const verification = await db.query(await sql("verify_phase3.sql"));
+  assert.equal(verification.rows.length, 2);
+  assert.ok(verification.rows.every(row => row.installed && row.invoker && row.has_admin_check &&
+    row.authenticated_execute && !row.anon_execute));
+  const sort = (table, rows) => db.query("SELECT public.portfolio_reorder($1,$2) AS n", [table,JSON.stringify(rows)]);
+  const search = (term, status, offset = 0) => db.query(`SELECT subject FROM public.portfolio_search_inbox($1,$2)
+    ORDER BY created_at DESC,id DESC LIMIT 10 OFFSET $3`, [term,status,offset]);
+  for (const user of ["", member]) {
+    await asUser(db, user, async () => {
+      await blocked(search("", "all"));
+      await blocked(sort("projects", []));
+    });
+  }
+  await asUser(db, admin, async () => {
+    assert.deepEqual((await search("", "all", 200)).rows, [{subject:"Lama 100%_A"}]);
+    assert.equal((await search("100%_a", "unread")).rows.length, 1);
+    assert.equal((await search("lama", "read")).rows.length, 0);
+    await assert.rejects(sort("messages", []), {code:"22023"});
+    for (const table of lists) {
+      const snapshot = async () => (await db.query(`SELECT id, "order" AS previous FROM public.${table} ORDER BY "order" NULLS LAST`)).rows;
+      const original = await snapshot();
+      const next = [...original].reverse();
+      await assert.rejects(sort(table,[next[0],next[1],{...next[2],previous:99}]), {code:"PT409"});
+      await assert.rejects(sort(table,[next[0],next[1],next[1]]), {code:"PT409"});
+      await assert.rejects(sort(table,next.slice(1)), {code:"PT409"});
+      assert.deepEqual(await snapshot(),original);
+      assert.equal((await sort(table,next)).rows[0].n,3);
+      assert.deepEqual(await snapshot(),next.map((row,i)=>({...row,previous:i+1})));
+      await assert.rejects(sort(table,original), {code:"PT409"});
+    }
+  });
 });

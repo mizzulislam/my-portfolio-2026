@@ -76,7 +76,7 @@
   background: #fff;
   box-shadow: 0 1px #fff, 0 2px #a7b3c5, 0 3px #edf2f7, 0 7px 12px #0004, 0 15px 40px #0006;
 }
-.cert-leaf img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.cert-leaf :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .cert-leaf[data-position=front] { z-index: 1; transform: translateY(-1%) rotate(-2deg); }
 .cert-leaf[data-position=left] { transform: translate(-47%, 6%) rotate(-13deg); }
 .cert-leaf[data-position=right] { transform: translate(47%, 6%) rotate(13deg); }

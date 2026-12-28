@@ -5,7 +5,6 @@ const SITE_ORIGIN = "https://mizzulislam.site";
 
 interface SitemapEntry {
   loc: string;
-  lastmod?: string;
   changefreq: "weekly" | "monthly" | "yearly";
   priority: string;
 }
@@ -19,19 +18,11 @@ function escapeXml(value: string): string {
     .replace(/'/g, "&apos;");
 }
 
-function formatDate(raw?: string | null): string | undefined {
-  if (!raw) return undefined;
-  const parsed = new Date(raw);
-  if (Number.isNaN(parsed.getTime())) return undefined;
-  return parsed.toISOString().slice(0, 10);
-}
-
 export default async function handler(_req: ApiRequest, res: ApiResponse & { send?: (body: string) => unknown }) {
-  const today = new Date().toISOString().slice(0, 10);
   const entries: SitemapEntry[] = [
-    { loc: `${SITE_ORIGIN}/`, lastmod: today, changefreq: "weekly", priority: "1.0" },
-    { loc: `${SITE_ORIGIN}/about-me`, lastmod: today, changefreq: "monthly", priority: "0.9" },
-    { loc: `${SITE_ORIGIN}/certifications`, lastmod: today, changefreq: "monthly", priority: "0.9" },
+    { loc: `${SITE_ORIGIN}/`, changefreq: "weekly", priority: "1.0" },
+    { loc: `${SITE_ORIGIN}/about-me`, changefreq: "monthly", priority: "0.9" },
+    { loc: `${SITE_ORIGIN}/certifications`, changefreq: "monthly", priority: "0.9" },
     { loc: `${SITE_ORIGIN}/terms-and-conditions`, changefreq: "yearly", priority: "0.3" },
     { loc: `${SITE_ORIGIN}/privacy-policy`, changefreq: "yearly", priority: "0.3" },
     { loc: `${SITE_ORIGIN}/cookie-settings`, changefreq: "yearly", priority: "0.2" },
@@ -40,37 +31,46 @@ export default async function handler(_req: ApiRequest, res: ApiResponse & { sen
   const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
   const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
 
-  if (supabaseUrl && supabaseKey) {
-    try {
-      const client = createClient(supabaseUrl, supabaseKey, {
-        auth: { persistSession: false, autoRefreshToken: false },
-      });
-      const { data: projects } = await client
-        .from("projects")
-        .select("id, created_at")
-        .order("order", { ascending: true })
-        .limit(100);
-
-      for (const project of projects || []) {
-        if (!project?.id) continue;
-        entries.push({
-          loc: `${SITE_ORIGIN}/project/${encodeURIComponent(String(project.id))}`,
-          lastmod: formatDate(project.created_at) ?? today,
-          changefreq: "monthly",
-          priority: "0.8",
-        });
-      }
-    } catch {
-      // Fall back to static sitemap entries when database lookup is unavailable.
+  try {
+    if (!supabaseUrl || !supabaseKey) throw new Error("Missing database configuration");
+    const client = createClient(supabaseUrl, supabaseKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const categories = new Set<string>();
+    for (const table of ["projects", "cert_categories", "certifications"]) {
+      const project = table === "projects";
+      const seen = new Set<string>();
+      let total: number | null = null;
+      do {
+        const { data, count, error } = await client.from(table)
+          .select(table === "certifications" ? "id,category_id" : "id", { count: "exact" })
+          .order("id").range(seen.size, seen.size + 499);
+        if (error || !data || count == null || (total !== null && count !== total) ||
+            (!data.length && seen.size < count)) throw new Error("Incomplete sitemap");
+        total = count;
+        for (const { id, category_id } of data as unknown as { id: string; category_id: string }[]) {
+          if (!id || seen.has(id)) throw new Error("Invalid page");
+          seen.add(id);
+          if (table === "cert_categories") { categories.add(id); continue; }
+          if (!project && !categories.has(category_id)) continue;
+          entries.push({
+            loc: SITE_ORIGIN + (project ? "/project/" : "/certifications/") + encodeURIComponent(id),
+            changefreq: "monthly", priority: project ? "0.8" : "0.6",
+          });
+        }
+      } while (seen.size < total);
     }
+  } catch {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Retry-After", "300");
+    return res.status(503).end();
   }
 
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
     ...entries.map((entry) => {
-      const lastmodTag = entry.lastmod ? `<lastmod>${escapeXml(entry.lastmod)}</lastmod>` : "";
-      return `  <url><loc>${escapeXml(entry.loc)}</loc>${lastmodTag}<changefreq>${entry.changefreq}</changefreq><priority>${entry.priority}</priority></url>`;
+      return `  <url><loc>${escapeXml(entry.loc)}</loc><changefreq>${entry.changefreq}</changefreq><priority>${entry.priority}</priority></url>`;
     }),
     "</urlset>",
   ].join("\n");

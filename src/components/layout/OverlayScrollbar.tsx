@@ -13,13 +13,20 @@ export function OverlayScrollbar({
   containerRef?: React.RefObject<HTMLElement | null>;
 }) {
   const horizontal = axis === "x" && Boolean(containerRef);
-  const [visible, setVisible] = useState(false);
-  const [canScroll, setCanScroll] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
-  const [thumbStyle, setThumbStyle] = useState({ startPct: 0, sizePct: 15 });
   const hideTimerRef = useRef<number | null>(null);
+  const rafRef = useRef<number | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const thumbRef = useRef<HTMLDivElement | null>(null);
   const isDraggingRef = useRef(false);
+  const visibleRef = useRef(false);
+  const canScrollRef = useRef(false);
+  const metricsRef = useRef({
+    sizePx: 40,
+    availableTravel: 1,
+    extent: 0,
+    viewport: 0,
+    trackLength: 0,
+  });
   const endDrag = useRef<(() => void) | null>(null);
   const lenis = useLenis();
   const isContainer = Boolean(containerRef);
@@ -47,40 +54,87 @@ export function OverlayScrollbar({
     };
   }, [containerRef, horizontal]);
 
-  const updateThumb = useCallback(() => {
+  const syncTrackState = useCallback(() => {
+    const trackEl = trackRef.current;
+    if (!trackEl) return;
+    const shown = canScrollRef.current && (visibleRef.current || isDraggingRef.current);
+    const interactive = canScrollRef.current && (shown || embedded);
+    trackEl.dataset.shown = shown ? "true" : "false";
+    trackEl.dataset.interactive = interactive ? "true" : "false";
+    trackEl.dataset.dragging = isDraggingRef.current ? "true" : "false";
+  }, [embedded]);
+
+  const applyThumbFrame = useCallback(() => {
+    const trackEl = trackRef.current;
+    const thumbEl = thumbRef.current;
+    if (!trackEl || !thumbEl) return;
+
     const { extent, viewport, offset } = getMetrics();
+    const trackLength = horizontal ? trackEl.clientWidth : trackEl.clientHeight;
     const overflow = extent - viewport;
-    setCanScroll(overflow > 1);
+    canScrollRef.current = overflow > 1;
     const maxScroll = Math.max(1, overflow);
     const ratio = Math.min(1, Math.max(0, offset / maxScroll));
-    const sizePct = Math.max(8, Math.min(45, (viewport / Math.max(1, extent)) * 100));
-    const startPct = ratio * (100 - sizePct);
-    setThumbStyle({ startPct, sizePct });
-  }, [getMetrics]);
+
+    const prev = metricsRef.current;
+    if (
+      trackLength > 0 &&
+      (extent !== prev.extent || viewport !== prev.viewport || trackLength !== prev.trackLength)
+    ) {
+      const sizeRatio = Math.max(0.08, Math.min(0.45, viewport / Math.max(1, extent)));
+      const sizePx = Math.max(20, trackLength * sizeRatio);
+      const availableTravel = Math.max(1, trackLength - sizePx);
+      prev.sizePx = sizePx;
+      prev.availableTravel = availableTravel;
+      prev.extent = extent;
+      prev.viewport = viewport;
+      prev.trackLength = trackLength;
+      if (horizontal) {
+        thumbEl.style.width = `${sizePx.toFixed(1)}px`;
+      } else {
+        thumbEl.style.height = `${sizePx.toFixed(1)}px`;
+      }
+    }
+
+    const startPx = ratio * prev.availableTravel;
+    thumbEl.style.transform = horizontal
+      ? `translate3d(${startPx.toFixed(1)}px, 0, 0)`
+      : `translate3d(0, ${startPx.toFixed(1)}px, 0)`;
+    syncTrackState();
+  }, [getMetrics, horizontal, syncTrackState]);
+
+  const updateThumb = useCallback(() => {
+    if (rafRef.current !== null) return;
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = null;
+      applyThumbFrame();
+    });
+  }, [applyThumbFrame]);
 
   const scheduleHide = useCallback(() => {
     if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
     hideTimerRef.current = window.setTimeout(() => {
       if (!isDraggingRef.current) {
-        setVisible(false);
+        visibleRef.current = false;
+        syncTrackState();
       }
     }, 900);
-  }, []);
+  }, [syncTrackState]);
 
   const handleScrollActivity = useCallback(() => {
+    visibleRef.current = true;
     updateThumb();
-    setVisible(true);
     scheduleHide();
   }, [updateThumb, scheduleHide]);
 
   useEffect(() => {
     if (isMobile) return;
-    updateThumb();
+    applyThumbFrame();
     const el = containerRef?.current;
     const scrollTarget: EventTarget = el ?? window;
     scrollTarget.addEventListener("scroll", handleScrollActivity, { passive: true });
     scrollTarget.addEventListener("wheel", handleScrollActivity, { passive: true });
-    window.addEventListener("resize", updateThumb);
+    window.addEventListener("resize", updateThumb, { passive: true });
 
     let observer: ResizeObserver | undefined;
     if (el) {
@@ -94,6 +148,10 @@ export function OverlayScrollbar({
     }
 
     return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
       scrollTarget.removeEventListener("scroll", handleScrollActivity);
       scrollTarget.removeEventListener("wheel", handleScrollActivity);
       window.removeEventListener("resize", updateThumb);
@@ -101,23 +159,20 @@ export function OverlayScrollbar({
       endDrag.current?.();
       if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
     };
-  }, [containerRef, embedded, handleScrollActivity, isMobile, updateThumb]);
+  }, [applyThumbFrame, containerRef, embedded, handleScrollActivity, isMobile, updateThumb]);
 
   const handleThumbPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
 
-    const trackEl = trackRef.current;
-    if (!trackEl) return;
-
+    applyThumbFrame();
     const origin = horizontal ? e.clientX : e.clientY;
     const startOffset = getMetrics().offset;
-    const trackLength = horizontal ? trackEl.clientWidth : trackEl.clientHeight;
-    const availableTravel = Math.max(1, trackLength * (1 - thumbStyle.sizePct / 100));
+    const availableTravel = Math.max(1, metricsRef.current.availableTravel);
 
     isDraggingRef.current = true;
-    setIsDragging(true);
-    setVisible(true);
+    visibleRef.current = true;
+    syncTrackState();
     if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
 
     const prevUserSelect = document.body.style.userSelect;
@@ -127,7 +182,7 @@ export function OverlayScrollbar({
       const { extent, viewport } = getMetrics();
       const maxScroll = Math.max(0, extent - viewport);
       const delta = (horizontal ? moveEvent.clientX : moveEvent.clientY) - origin;
-      const target = Math.min(maxScroll, Math.max(0, startOffset + delta / availableTravel * maxScroll));
+      const target = Math.min(maxScroll, Math.max(0, startOffset + (delta / availableTravel) * maxScroll));
       const el = containerRef?.current;
       if (el) {
         if (horizontal) el.scrollLeft = target;
@@ -143,11 +198,11 @@ export function OverlayScrollbar({
     const onPointerUp = () => {
       endDrag.current = null;
       isDraggingRef.current = false;
-      setIsDragging(false);
       document.body.style.userSelect = prevUserSelect;
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerUp);
+      syncTrackState();
       scheduleHide();
     };
 
@@ -160,25 +215,26 @@ export function OverlayScrollbar({
   if (isMobile) return null;
 
   const color = isDark === undefined ? "bg-slate-900/50 dark:bg-white/65" : isDark ? "bg-white/65" : "bg-slate-900/50";
-  const shown = canScroll && (visible || isDragging);
   return (
     <div
       ref={trackRef}
       data-overlay-scrollbar={isContainer ? "container" : "root"}
       data-axis={axis}
+      data-shown="false"
+      data-interactive="false"
       aria-hidden="true"
       onMouseEnter={handleScrollActivity}
-      className={`${embedded ? "absolute" : "fixed"} ${horizontal ? "bottom-1.5 inset-x-2 h-1.5" : "right-1.5 inset-y-2 w-1.5"} z-[9999] transition-opacity duration-300 max-md:hidden ${
-        shown ? "opacity-100" : "opacity-0"
-      } ${shown || (embedded && canScroll) ? "pointer-events-auto" : "pointer-events-none"}`}
+      className={`${embedded ? "absolute" : "fixed"} ${horizontal ? "bottom-1.5 inset-x-2 h-1.5" : "right-1.5 inset-y-2 w-1.5"} z-[9999] transition-opacity duration-300 max-md:hidden opacity-0 pointer-events-none data-[shown=true]:opacity-100 data-[interactive=true]:pointer-events-auto`}
     >
       <div
+        ref={thumbRef}
         onPointerDown={handleThumbPointerDown}
         style={{
-          [horizontal ? "left" : "top"]: `${thumbStyle.startPct.toFixed(2)}%`,
-          [horizontal ? "width" : "height"]: `${thumbStyle.sizePct.toFixed(2)}%`,
+          [horizontal ? "left" : "top"]: "0px",
+          [horizontal ? "width" : "height"]: "40px",
+          transform: "translate3d(0, 0, 0)",
         }}
-        className={`absolute ${horizontal ? "inset-y-0" : "inset-x-0"} touch-none rounded-full transition-colors duration-300 cursor-grab active:cursor-grabbing ${color}`}
+        className={`absolute ${horizontal ? "inset-y-0" : "inset-x-0"} touch-none rounded-full transition-colors duration-300 cursor-grab active:cursor-grabbing will-change-transform ${color}`}
       />
     </div>
   );

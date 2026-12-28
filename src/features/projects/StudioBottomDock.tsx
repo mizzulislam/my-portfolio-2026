@@ -8,7 +8,7 @@ import {
 import { Tooltip } from "@/src/components/ui/Tooltip";
 import { Input } from "@/src/components/ui/input";
 import { CustomColorPicker } from "./CustomColorPicker";
-import type { BlockItem, BlockStyle, BlockType, ShapeKind } from "./editorBlockTypes";
+import type { BlockItem, BlockPreset, BlockStyle, BlockType, ShapeKind } from "./editorBlockTypes";
 import { liveSubpageWidth } from "./projectContent";
 import type { ViewportPreset } from "./ProjectCanvas";
 import { cn } from "@/src/lib/utils";
@@ -46,7 +46,7 @@ interface StudioBottomDockProps {
   onClearSelection: () => void;
   onAddBlock: (type: BlockType) => void;
   onInsertShape: (kind: ShapeKind) => void;
-  onInsertPresetBlock: (preset: { type: BlockType; data: any; style?: BlockStyle; w?: number; h?: number }) => void;
+  onInsertPresetBlock: (preset: BlockPreset) => void;
   onUpdateSelected: (changes: Partial<BlockItem>) => void;
   onDuplicateSelected: () => void;
   onDeleteSelected: () => void;
@@ -140,8 +140,9 @@ export function StudioBottomDock({
       onClick={(e) => e.stopPropagation()}
       role="toolbar"
       aria-label="Toolbar bawah Studio Figma"
-      className="pointer-events-auto absolute bottom-3.5 left-1/2 z-40 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-2xl border border-border/80 bg-card/98 px-2 py-1.5 text-foreground shadow-[0_18px_48px_rgba(0,0,0,0.88),0_6px_18px_rgba(0,0,0,0.72),0_0_0_1px_rgba(0,0,0,0.55)] ring-1 ring-white/15 backdrop-blur-md select-none tabular-nums"
+      className="studio-dock pointer-events-auto absolute bottom-3.5 left-1/2 z-40 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-2xl border border-border/80 bg-card/98 px-2 py-1.5 text-foreground shadow-[0_18px_48px_rgba(0,0,0,0.88),0_6px_18px_rgba(0,0,0,0.72),0_0_0_1px_rgba(0,0,0,0.55)] ring-1 ring-white/15 backdrop-blur-md select-none tabular-nums"
     >
+      <div className="studio-tools contents">
       {/* Category 1: Figma UI3 Primary Tool Group (Move/Hand/Scale, Frame, Shapes, Pen/Pencil, Text, CMS Blocks) */}
       <div className="flex items-center gap-0.5">
         {/* Move (V) / Hand (H) / Scale (K) Tool Group */}
@@ -289,8 +290,8 @@ export function StudioBottomDock({
                     data: {
                       columns: 2,
                       items: [
-                        { title: "Bingkai Kiri", body: "Isi konten kolom kiri..." },
-                        { title: "Bingkai Kanan", body: "Isi konten kolom kanan..." },
+                        { title: "Bingkai Kiri", content: "Isi konten kolom kiri..." },
+                        { title: "Bingkai Kanan", content: "Isi konten kolom kanan..." },
                       ],
                     },
                   });
@@ -813,12 +814,16 @@ export function StudioBottomDock({
           )}
         </div>
 
-        {/* Zoom Menu */}
-        {device === "desktop" && (
-          <div className="relative">
+      </div>
+      </div>
+      {/* Zoom stays outside the scrolling tool strip so its menu can open upwards. */}
+      {device === "desktop" && (
+          <div className="studio-zoom relative -ml-0.5">
             <Tooltip label="Skala zoom kanvas" side="top">
               <button
                 type="button"
+                aria-label={`Zoom ${zoomPercent}%`}
+                aria-expanded={openMenu === "zoom"}
                 onClick={() => setOpenMenu((m) => (m === "zoom" ? null : "zoom"))}
                 className="flex h-8 min-w-12 items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-medium text-foreground hover:bg-muted cursor-pointer tabular-nums"
               >
@@ -846,8 +851,7 @@ export function StudioBottomDock({
               </div>
             )}
           </div>
-        )}
-      </div>
+      )}
     </div>
   );
 }

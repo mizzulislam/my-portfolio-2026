@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Film, Images, Info, Play, X } from
 import { useReducedMotion } from "motion/react";
 import { DialogClose, DialogContent, DialogTitle } from "@/src/components/ui/dialog";
 import { ProjectImage } from "./ProjectImage";
+import { PortfolioVideo } from "@/src/components/ui/creative-ledger/PortfolioVideo";
 import { isProjectVideo } from "./projectContent";
 import type { GalleryMedia, ProjectGalleryData } from "./projectGalleryData";
 import type { ProjectLanguage } from "./ProjectPage";
@@ -137,7 +138,8 @@ export function GalleryDialog({ project, media, title, lang, start, elevated, re
                 style={{ transform: `translateX(${offset * 100}%)` }}>
                 <figure className={center ? "gallery-main" : "gallery-preview"} data-info={center && showInfo}>
                   {isProjectVideo(src) ? (
-                    <video key={center ? "player" : "preview"} controls={center} muted={!center} playsInline
+                    <PortfolioVideo key={center ? "player" : "preview"} controls={center} muted={!center} playsInline
+                      active={center}
                       preload="metadata" src={src} aria-label={label(index)} />
                   ) : (
                     <ProjectImage priority={center} src={src} alt={center ? label(index) : ""} className="gallery-photo" />

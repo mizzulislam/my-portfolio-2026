@@ -2,20 +2,23 @@ import { useSectionPreload } from "../../hooks/useSectionPreload";
 import { useSectionActivity } from "../../hooks/useSectionActivity";
 import mobileVideo from "../../assets/landing/hero/mode-mobile.webm";
 import videoPoster from "../../assets/landing/hero/mode-poster.webp";
-import React, { useState, useEffect, useRef, useCallback } from "react";
-import { motion } from "motion/react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { ArrowDownRight, Linkedin, Instagram, Youtube, Github, FileText } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useLenis } from "lenis/react";
 import { DEFAULT_LANDING_CONTENT, Bilingual, type SiteSettings } from "../../types/siteSettings";
 import { cn } from "../../lib/utils";
-import { lockPageScroll } from "../../lib/pageScrollLock";
+import { isVideoMediaUrl } from "../../lib/mediaTypes";
+import { AssetImage } from "../ui/creative-ledger/AssetImage";
+import { PortfolioVideo } from "../ui/creative-ledger/PortfolioVideo";
 import { Tooltip } from "../ui/Tooltip";
 
 interface ModeVideoShowcaseProps {
   settings: SiteSettings;
   skipIntro?: boolean;
   prepareEarly?: boolean;
+  subscribeIntroStart?: (listener: () => void) => () => void;
   isDark?: boolean;
   lang?: "en" | "id";
 }
@@ -36,15 +39,78 @@ const isExternalHref = (href: string) => /^(https?:)?\/\//i.test(href) || /^mail
 const MAX_STEP = 6;
 const CTA_DRAG_THRESHOLD = 0.72;
 
+function ShowcaseBackgroundVideo({
+  sectionRef,
+  source,
+  poster,
+  shouldLoadVideo,
+  compact,
+  introPrepareEarly,
+  bundled,
+  onError,
+}: {
+  sectionRef: React.RefObject<HTMLElement | null>;
+  source: string;
+  poster: string | undefined;
+  shouldLoadVideo: boolean;
+  compact: boolean;
+  introPrepareEarly: boolean;
+  bundled: boolean;
+  onError: () => void;
+}) {
+  const player = useRef<HTMLVideoElement>(null);
+  const visible = useSectionActivity(sectionRef);
+
+  useEffect(() => {
+    const video = player.current;
+    if (!video) return;
+    if (!shouldLoadVideo) {
+      video.pause();
+      return;
+    }
+    if (visible) void video.play().catch(() => { /* Keep the poster when autoplay is blocked. */ });
+    else video.pause();
+  }, [visible, source, shouldLoadVideo]);
+
+  return (
+    <PortfolioVideo
+      ref={player}
+      src={shouldLoadVideo ? source : undefined}
+      active={Boolean(shouldLoadVideo && visible)}
+      poster={poster}
+      onError={onError}
+      loop
+      muted
+      playsInline
+      preload={shouldLoadVideo ? (introPrepareEarly && bundled ? "auto" : "metadata") : "none"}
+      className={cn(
+        "w-full h-full object-cover object-center",
+        compact && "max-md:[transform:translateZ(0)] max-md:[backface-visibility:hidden]",
+      )}
+    />
+  );
+}
+
 export function ModeVideoShowcase({
   settings,
   isDark = true,
   lang = "id",
   skipIntro = false,
   prepareEarly = false,
+  subscribeIntroStart,
 }: ModeVideoShowcaseProps) {
+  const [introPrepareEarly, setIntroPrepareEarly] = useState(prepareEarly);
+  useEffect(() => {
+    if (prepareEarly) {
+      setIntroPrepareEarly(true);
+      return;
+    }
+    if (!subscribeIntroStart) return;
+    return subscribeIntroStart(() => setIntroPrepareEarly(true));
+  }, [prepareEarly, subscribeIntroStart]);
   const navigate = useNavigate();
   const [step, setStep] = useState<number>(() => {
+    if (skipIntro) return MAX_STEP;
     if (typeof window !== "undefined") {
       const targetIdentityY = window.innerHeight * 1.45;
       if (
@@ -71,6 +137,8 @@ export function ModeVideoShowcase({
   const touchStartYRef = useRef<number | null>(null);
   const touchOnInteractiveRef = useRef(false);
   const isSnappingRef = useRef(false);
+  const isFrozenRef = useRef(false);
+  isFrozenRef.current = isFrozen;
   const ctaDragStartXRef = useRef<number | null>(null);
   const ctaDragStartWidthRef = useRef(0);
   const ctaDragMaxWidthRef = useRef(0);
@@ -79,22 +147,17 @@ export function ModeVideoShowcase({
   const ctaGestureMovedRef = useRef(false);
   const lenis = useLenis();
 
-  const shouldLoadVideo = useSectionPreload(sectionRef, 1);
-  const visible = useSectionActivity(sectionRef);
-  const player = useRef<HTMLVideoElement>(null);
+  const reduceMotion = useReducedMotion();
+  const [saveData] = useState(() => (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
+  const nearVideo = useSectionPreload(sectionRef, 0.15);
   // Pick once per visit to avoid restarting the video on rotation or resize.
   const [compact] = useState(() => window.matchMedia("(max-width: 1023px)").matches);
   const [retryOriginal, setRetryOriginal] = useState(false);
   const videoUrl = showcase.video_url?.trim() || d.video_url;
   const bundled = videoUrl === d.video_url;
   const source = bundled && compact && !retryOriginal ? mobileVideo : videoUrl;
-
-  useEffect(() => {
-    const video = player.current;
-    if (!video || !shouldLoadVideo) return;
-    if (visible) void video.play().catch(() => { /* Keep the poster when autoplay is blocked. */ });
-    else video.pause();
-  }, [visible, source, shouldLoadVideo]);
+  const isVideoSource = bundled || isVideoMediaUrl(source);
+  const shouldLoadVideo = nearVideo && !reduceMotion && !saveData;
 
   const advanceStep = useCallback(
     (delta = 999) => {
@@ -122,27 +185,47 @@ export function ModeVideoShowcase({
     [],
   );
 
+  const snapYRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const invalidateSnapY = () => {
+      snapYRef.current = null;
+    };
+    const ro = new ResizeObserver(invalidateSnapY);
+    if (anchorRef.current) ro.observe(anchorRef.current);
+    ro.observe(document.documentElement);
+    window.addEventListener("resize", invalidateSnapY, { passive: true });
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", invalidateSnapY);
+    };
+  }, []);
+
   const snapToSection = useCallback(() => {
     if (isSnappingRef.current) return;
-    const snapY = getSnapY();
+    const snapY = snapYRef.current ?? getSnapY();
     if (window.scrollY >= snapY - 2) {
-      if (Math.abs(window.scrollY - snapY) > 1) {
+      if (Math.abs(window.scrollY - snapY) > 2) {
         isSnappingRef.current = true;
         try {
           if (lenis) {
             lenis.stop();
             lenis.scrollTo(snapY, { immediate: true, force: true });
-            lenis.start();
+            if (!isFrozenRef.current) {
+              lenis.start();
+            }
           }
-          if (Math.abs(window.scrollY - snapY) > 1) {
+          if (Math.abs(window.scrollY - snapY) > 2) {
             window.scrollTo(0, snapY);
           }
         } finally {
           isSnappingRef.current = false;
         }
       }
+      isFrozenRef.current = true;
       setIsFrozen(true);
     } else if (window.scrollY < snapY - 40) {
+      isFrozenRef.current = false;
       setIsFrozen(false);
     }
   }, [getSnapY, lenis]);
@@ -172,13 +255,21 @@ export function ModeVideoShowcase({
     }
   }, [skipIntro, step, snapToSection]);
 
-  // Lock page scroll while frozen at Section 2 until step === MAX_STEP
+  // Lock page scroll while frozen at Section 2 without toggling root overflow (avoids layout reflow)
   useEffect(() => {
     if (skipIntro || !isFrozen || step >= MAX_STEP) return;
 
     snapToSection();
 
-    const releaseScroll = lockPageScroll();
+    const root = document.documentElement;
+    const prevOverscroll = root.style.overscrollBehaviorY;
+    root.style.overscrollBehaviorY = "none";
+    lenis?.stop();
+
+    const releaseScroll = () => {
+      root.style.overscrollBehaviorY = prevOverscroll;
+      lenis?.start();
+    };
 
     const unlockAndScrollUp = (upAmount: number) => {
       setIsFrozen(false);
@@ -192,6 +283,7 @@ export function ModeVideoShowcase({
     };
 
     const handleWheel = (e: WheelEvent) => {
+      if (e.ctrlKey) return;
       e.preventDefault();
       e.stopPropagation();
       if (e.deltaY > 0) {
@@ -199,6 +291,12 @@ export function ModeVideoShowcase({
       } else if (e.deltaY < -12) {
         unlockAndScrollUp(Math.abs(e.deltaY));
       }
+    };
+
+    const blockScrollbarDrag = (e: PointerEvent) => {
+      if (!(e.target instanceof Element) || !e.target.closest("[data-overlay-scrollbar]")) return;
+      e.preventDefault();
+      e.stopPropagation();
     };
 
     const handleTouchStart = (e: TouchEvent) => {
@@ -248,6 +346,7 @@ export function ModeVideoShowcase({
       passive: false,
       capture: true,
     });
+    window.addEventListener("pointerdown", blockScrollbarDrag, true);
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("hashchange", handleHashChange);
 
@@ -258,6 +357,7 @@ export function ModeVideoShowcase({
       window.removeEventListener("touchmove", handleTouchMove, {
         capture: true,
       });
+      window.removeEventListener("pointerdown", blockScrollbarDrag, true);
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("hashchange", handleHashChange);
     };
@@ -276,13 +376,17 @@ export function ModeVideoShowcase({
     ? { href: ctaHref, target: "_blank", rel: "noreferrer" }
     : { to: ctaHref };
   const cvLabel = pick(showcase.cv_label, d.cv_label, lang);
-  const socials = [
-    { href: settings.resume_url, label: cvLabel, icon: FileText },
-    { href: settings.linkedin_url, label: "LinkedIn", icon: Linkedin },
-    { href: settings.instagram_url, label: "Instagram", icon: Instagram },
-    { href: settings.youtube_url, label: "YouTube", icon: Youtube },
-    { href: settings.github_url, label: "GitHub", icon: Github },
-  ].filter((s) => !!s.href?.trim());
+  const socials = useMemo(
+    () =>
+      [
+        { href: settings.resume_url, label: cvLabel, icon: FileText },
+        { href: settings.linkedin_url, label: "LinkedIn", icon: Linkedin },
+        { href: settings.instagram_url, label: "Instagram", icon: Instagram },
+        { href: settings.youtube_url, label: "YouTube", icon: Youtube },
+        { href: settings.github_url, label: "GitHub", icon: Github },
+      ].filter((s) => !!s.href?.trim()),
+    [settings.resume_url, settings.linkedin_url, settings.instagram_url, settings.youtube_url, settings.github_url, cvLabel],
+  );
   const showOverlay = step >= 1;
   const showTitle = step >= 2;
   const showLines = step >= 3;
@@ -466,6 +570,35 @@ export function ModeVideoShowcase({
 
   const holdSectionPin = !skipIntro && step < MAX_STEP;
 
+  const handleVideoError = useCallback(() => {
+    if (source === mobileVideo) setRetryOriginal(true);
+  }, [source]);
+
+  const backgroundMedia = useMemo(() => {
+    if (isVideoSource) {
+      return (
+        <ShowcaseBackgroundVideo
+          sectionRef={sectionRef}
+          source={source}
+          poster={nearVideo && (bundled || !shouldLoadVideo) ? videoPoster : undefined}
+          shouldLoadVideo={Boolean(shouldLoadVideo)}
+          compact={Boolean(compact)}
+          introPrepareEarly={introPrepareEarly}
+          bundled={bundled}
+          onError={handleVideoError}
+        />
+      );
+    }
+    return (
+      <AssetImage
+        defer
+        src={source}
+        alt=""
+        className="w-full h-full object-cover object-center"
+      />
+    );
+  }, [isVideoSource, shouldLoadVideo, source, compact, nearVideo, bundled, introPrepareEarly, handleVideoError]);
+
   return (
     <>
     <div ref={anchorRef} data-mode-showcase-anchor="true" aria-hidden="true" className="pointer-events-none h-0 w-full" />
@@ -480,18 +613,8 @@ export function ModeVideoShowcase({
         holdSectionPin ? "sticky top-0 z-30" : "relative z-10",
       )}
     >
-      {/* Full-Screen Video */}
-      <video
-        ref={player}
-        src={shouldLoadVideo ? source : undefined}
-        poster={shouldLoadVideo && bundled ? videoPoster : undefined}
-        onError={() => { if (source === mobileVideo) setRetryOriginal(true); }}
-        loop
-        muted
-        playsInline
-        preload={prepareEarly && bundled ? "auto" : "metadata"}
-        className="w-full h-full object-cover object-center max-md:[transform:translateZ(0)] max-md:[backface-visibility:hidden]"
-      />
+      {/* Full-Screen Media */}
+      {backgroundMedia}
 
       {/* Step 1: 50% Theme-Adaptive Overlay Box (scroll-triggered) */}
       <motion.div
@@ -499,7 +622,7 @@ export function ModeVideoShowcase({
         animate={{ opacity: showOverlay ? 1 : 0 }}
         transition={{ duration: 1.15, ease: "easeOut" }}
         className={cn(
-          "pointer-events-none absolute inset-0 transition-colors duration-500",
+          "pointer-events-none absolute inset-0 z-[1] transition-colors duration-500",
           isDark ? "bg-slate-950/50" : "bg-white/50",
         )}
       />

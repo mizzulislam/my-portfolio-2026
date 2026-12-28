@@ -5,6 +5,7 @@ import { ImageUpload, AdminConfirmModal } from "@/src/components/admin/AdminShar
 import { Button } from "@/src/components/ui/button";
 import { Input } from "@/src/components/ui/input";
 import { ProjectImage } from "./ProjectGallery";
+import { isVideoMediaUrl } from "@/src/lib/mediaTypes";
 
 interface FolderEntry { id: string; name: string; createdAt: string }
 export interface MediaEntry extends FolderEntry {
@@ -38,11 +39,16 @@ export function ProjectMediaLibrary({ insert }: { insert: (entry: MediaEntry) =>
   const [newName, setNewName] = useState<string | null>(null);
   const [removing, setRemoving] = useState<MediaEntry | FolderEntry | null>(null);
 
-  function addImage(url: string) {
-    if (!url) return;
-    const name = url.split("/").pop() || "Gambar";
-    setFiles((prev) => [{ id: crypto.randomUUID(), name, url, type: "image", folderId: folder?.id, createdAt: new Date().toISOString() }, ...prev]);
-    setFilter("image");
+  function addMediaList(urls: string[]) {
+    const valid = urls.filter(Boolean);
+    if (!valid.length) return;
+    const entries: MediaEntry[] = valid.map((url) => {
+      const type = isVideoMediaUrl(url) ? "video" : "image";
+      const name = url.split("/").pop() || (type === "video" ? "Video" : "Gambar");
+      return { id: crypto.randomUUID(), name, url, type, folderId: folder?.id, createdAt: new Date().toISOString() };
+    });
+    setFiles((prev) => [...entries, ...prev]);
+    setFilter(entries[entries.length - 1].type);
     setQuery("");
   }
 
@@ -63,7 +69,7 @@ export function ProjectMediaLibrary({ insert }: { insert: (entry: MediaEntry) =>
 
   return (
     <div className="space-y-3">
-      <ImageUpload value="" resetKey={files.length} previewClassName="h-24" label="Unggah gambar" onChange={addImage} />
+      <ImageUpload value="" resetKey={files.length} previewClassName="h-24" label="Unggah gambar atau video" onChange={() => {}} onUploadMultiple={addMediaList} />
       {newName === null ? (
         <Button variant="outline" className="w-full" onClick={() => setNewName("")}><FolderPlus /> Buat folder</Button>
       ) : (
@@ -101,7 +107,9 @@ export function ProjectMediaLibrary({ insert }: { insert: (entry: MediaEntry) =>
           }}>
             {"url" in entry ? entry.type === "image"
               ? <span className="h-9 w-12 shrink-0 overflow-hidden rounded-md"><ProjectImage src={entry.url} alt="" /></span>
-              : entry.type === "video" ? <Video /> : <Music /> : <Folder />}
+              : entry.type === "video"
+                ? <span className="h-9 w-12 shrink-0 overflow-hidden rounded-md bg-muted"><video muted preload="metadata" playsInline src={entry.url} className="size-full object-cover" /></span>
+                : <Music /> : <Folder />}
             <span className="truncate">{entry.name}</span>
           </Button>
           <Button size="icon" variant="ghost" className="text-status-danger-fg" aria-label={`Hapus ${entry.name}`} onClick={() => setRemoving(entry)}><Trash2 /></Button>

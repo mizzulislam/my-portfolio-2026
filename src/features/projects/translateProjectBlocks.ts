@@ -43,26 +43,9 @@ export async function translateProjectBlocks(blocks: BlockItem[], from: Translat
           });
         });
       }
-    } else if (block.type === "grid") {
+    } else if (block.type === "grid" || block.type === "accordion") {
       if (block.data.items) {
-        block.data.items.forEach((item: any, idx: number) => {
-          if (item.title && item.title.trim() !== "") {
-            textsToTranslate.push({
-              text: item.title,
-              apply: (translated) => { block.data.items[idx].title = translated; }
-            });
-          }
-          if (item.content && item.content.trim() !== "") {
-            textsToTranslate.push({
-              text: item.content,
-              apply: (translated) => { block.data.items[idx].content = translated; }
-            });
-          }
-        });
-      }
-    } else if (block.type === "accordion") {
-      if (block.data.items) {
-        block.data.items.forEach((item: any, idx: number) => {
+        block.data.items.forEach((item, idx) => {
           if (item.title && item.title.trim() !== "") {
             textsToTranslate.push({
               text: item.title,

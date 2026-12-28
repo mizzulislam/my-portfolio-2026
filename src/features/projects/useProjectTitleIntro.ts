@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useMotionValue, useReducedMotion, useSpring } from "motion/react";
 import { useLenis } from "lenis/react";
-import { lockPageScroll } from "../../lib/pageScrollLock";
 
 // Keep the former gallery's title gesture, ending as soon as the title docks.
 const skipIntroHashes = ["#my-projects", "#project-carousel", "#skills", "#certifications", "#certifications-backup", "#contact", "#contact-form", "#footer"];
@@ -37,6 +36,7 @@ export function useProjectTitleIntro(section: RefObject<HTMLElement | null>, ret
   const effort = useRef(0);
   const touchY = useRef<number | null>(null);
   const cooldown = useRef(0);
+  const pinnedYRef = useRef<number | null>(null);
   const dock = useMotionValue(0);
   const smoothDock = useSpring(dock, {
     stiffness: 185, damping: 28, mass: 0.85, restDelta: 0.0005, restSpeed: 0.005,
@@ -52,11 +52,16 @@ export function useProjectTitleIntro(section: RefObject<HTMLElement | null>, ret
       const { top } = el.getBoundingClientRect();
       // A linked section can settle a few pixels below the viewport after fonts load.
       if (window.location.hash === "#my-projects" || top < -120) return finish();
-      if (top > 40) setPinned(false);
+      if (top > 40) {
+        pinnedYRef.current = null;
+        setPinned(false);
+        return;
+      }
       if (top > 2 || Date.now() < cooldown.current) return;
       if (skipIntroHashes.includes(window.location.hash)) return finish();
+      const y = Math.round(window.scrollY + top);
+      pinnedYRef.current = y;
       if (Math.abs(top) > 1) {
-        const y = Math.round(window.scrollY + top);
         if (lenis) lenis.scrollTo(y, { immediate: true, force: true });
         else window.scrollTo(0, y);
       }
@@ -73,9 +78,22 @@ export function useProjectTitleIntro(section: RefObject<HTMLElement | null>, ret
 
   useEffect(() => {
     if (ready || !pinned) return;
-    const unlock = lockPageScroll();
+    const root = document.documentElement;
+    const prevOverscroll = root.style.overscrollBehaviorY;
+    root.style.overscrollBehaviorY = "none";
+    lenis?.stop();
+    const unlock = () => {
+      root.style.overscrollBehaviorY = prevOverscroll;
+      lenis?.start();
+    };
     let initialScroll = 0;
     const finish = () => setPhase("docked");
+    const clampScroll = () => {
+      const pinY = pinnedYRef.current;
+      if (pinY !== null && Math.abs(window.scrollY - pinY) > 2) {
+        window.scrollTo({ top: pinY, behavior: "instant" });
+      }
+    };
     const advance = (delta: number, upThreshold = 12) => {
       const { initialThreshold, hold, travel } = getIntroScrollConfig();
       const end = hold + travel;
@@ -84,6 +102,7 @@ export function useProjectTitleIntro(section: RefObject<HTMLElement | null>, ret
         dock.set(Math.max(0, (effort.current - hold) / travel));
       } else if (delta < -upThreshold) {
         cooldown.current = Date.now() + 750;
+        pinnedYRef.current = null;
         unlock();
         setPinned(false);
         const y = Math.max(0, window.scrollY - Math.max(80, -delta));
@@ -99,6 +118,11 @@ export function useProjectTitleIntro(section: RefObject<HTMLElement | null>, ret
       e.preventDefault();
       e.stopPropagation();
       advance(e.deltaY);
+    };
+    const blockScrollbarDrag = (e: PointerEvent) => {
+      if (!(e.target instanceof Element) || !e.target.closest("[data-overlay-scrollbar]")) return;
+      e.preventDefault();
+      e.stopPropagation();
     };
     const start = (e: TouchEvent) => { touchY.current = e.touches[0]?.clientY ?? null; };
     const move = (e: TouchEvent) => {
@@ -128,6 +152,8 @@ export function useProjectTitleIntro(section: RefObject<HTMLElement | null>, ret
     window.addEventListener("wheel", wheel, { passive: false, capture: true });
     window.addEventListener("touchstart", start, { passive: true });
     window.addEventListener("touchmove", move, { passive: false, capture: true });
+    window.addEventListener("pointerdown", blockScrollbarDrag, true);
+    window.addEventListener("scroll", clampScroll, { passive: true });
     window.addEventListener("keydown", key);
     window.addEventListener("hashchange", finish);
     window.addEventListener("portfolio:navigate", finish);
@@ -137,6 +163,8 @@ export function useProjectTitleIntro(section: RefObject<HTMLElement | null>, ret
       window.removeEventListener("wheel", wheel, true);
       window.removeEventListener("touchstart", start);
       window.removeEventListener("touchmove", move, true);
+      window.removeEventListener("pointerdown", blockScrollbarDrag, true);
+      window.removeEventListener("scroll", clampScroll);
       window.removeEventListener("keydown", key);
       window.removeEventListener("hashchange", finish);
       window.removeEventListener("portfolio:navigate", finish);

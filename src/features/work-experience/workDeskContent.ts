@@ -1,5 +1,7 @@
+import { mediaUrl } from "../../lib/mediaUrl";
 import { Award, Briefcase, FileBadge, Rocket, School, Trophy } from "lucide-react";
 import type { Bilingual } from "@/src/types/siteSettings";
+import { validateMediaFieldValue } from "@/src/lib/mediaCarousel";
 
 export const workTextFields = {
   heading: ["Judul meja kerja", "Pengalaman Kerja & Organisasi", "Work & Organization Experience"],
@@ -157,14 +159,8 @@ const number = (value: unknown, fallback: number, min: number, max: number) =>
   typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 
 export function workImageUrl(value: unknown, fallback = "") {
-  const url = string(value, fallback);
-  if (/^\/(?![\/\\])/.test(url)) return url;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : "";
-  } catch {
-    return "";
-  }
+  const candidate = string(value, fallback);
+  return validateMediaFieldValue(candidate, mediaUrl);
 }
 
 function normalizeList<T>(value: unknown, defaults: T[], map: (entry: Record<string, unknown>, index: number) => T) {

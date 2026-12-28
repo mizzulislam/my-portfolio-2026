@@ -1,3 +1,4 @@
+import { mediaFieldUrl } from "@/src/types/portfolioContent";
 import { BilingualInput } from "../AdminBilingualInput";
 import { AdminDraftActions, translateBilingual } from "../AdminDraftActions";
 import { AdminListSearch, matchesListSearch } from "../AdminListControls";
@@ -31,6 +32,7 @@ import { useAboutPhotos } from "@/src/hooks/useAboutPhotos";
 import { aboutPhotosApi } from "@/src/lib/api/aboutPhotos";
 import { siteSettingsApi } from "@/src/lib/api/siteSettings";
 import { getSafeImageUrl } from "@/src/lib/imageHelper";
+import { AssetImage } from "@/src/components/ui/creative-ledger/AssetImage";
 import { translateText, TranslateLang } from "@/src/lib/translate";
 import { Tooltip } from "@/src/components/ui/Tooltip";
 import { Button } from "@/src/components/ui/button";
@@ -110,6 +112,10 @@ export default function AboutPhotoManager() {
   };
 
   const handleSavePhoto = async () => {
+    if (photoForm.image_url.trim() && !mediaFieldUrl(photoForm.image_url)) {
+      toast.error("Gunakan alamat media HTTPS atau jalur lokal yang diawali /.");
+      return;
+    }
     if (!photoForm.image_url.trim() || !photoForm.alt.trim()) {
       toast.error("Foto dan Alt Text wajib diisi");
       return;
@@ -121,7 +127,7 @@ export default function AboutPhotoManager() {
           ? Math.max(...items.map((item) => item.order || 0)) + 1
           : 1;
       const dataToSave = {
-        image_url: photoForm.image_url,
+        image_url: mediaFieldUrl(photoForm.image_url),
         alt: photoForm.alt,
         caption: photoForm.caption,
         order: editPhotoId ? photoForm.order || nextOrder : nextOrder,
@@ -137,6 +143,7 @@ export default function AboutPhotoManager() {
       fetchItems();
     } catch (err) {
       console.error(err);
+      await fetchItems();
       toast.error("Gagal menyimpan foto About");
     } finally {
       setIsSubmittingPhoto(false);
@@ -155,7 +162,8 @@ export default function AboutPhotoManager() {
           fetchItems();
         } catch (err) {
           console.error(err);
-          toast.error("Gagal menghapus foto");
+          await fetchItems();
+          toast.error("Penghapusan tidak terkonfirmasi. Galeri dimuat ulang.");
         }
         setConfirmModal(null);
       },
@@ -385,12 +393,12 @@ export default function AboutPhotoManager() {
                     onChange={(url) =>
                       setPhotoForm({ ...photoForm, image_url: url })
                     }
-                    label="Unggah Foto"
+                    label="Unggah Foto / Video"
                     previewClassName="h-[3.875rem]"
                   />
                 }
               >
-                <DraftContentCard title={photoForm.alt} detail={photoForm.caption} image={photoForm.image_url} imagePlaceholder="Unggah foto untuk melihat tampilan galeri." />
+                <DraftContentCard title={photoForm.alt} detail={photoForm.caption} image={photoForm.image_url} imagePlaceholder="Unggah foto atau video untuk melihat tampilan galeri." />
               </AdminDraftPreview>
             }
             actions={<AdminDraftActions onReset={resetPhotoForm} disabled={isSubmittingPhoto} />}
@@ -450,7 +458,7 @@ export default function AboutPhotoManager() {
                     className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 rounded-2xl border border-border/80 bg-muted/20 hover:border-primary/40 transition-colors"
                   >
                     <div className="w-full sm:w-28 h-20 rounded-xl overflow-hidden bg-muted border border-border shrink-0">
-                      <img
+                      <AssetImage
                         src={getSafeImageUrl(item.image_url)}
                         alt={item.alt}
                         className="w-full h-full object-cover"

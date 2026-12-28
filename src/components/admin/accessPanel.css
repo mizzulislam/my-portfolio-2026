@@ -1,0 +1,58 @@
+.access-page {
+  background-image: radial-gradient(ellipse at center, color-mix(in srgb, var(--primary) 24%, transparent), transparent 70%);
+}
+
+.access-page::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(var(--muted-foreground) 0.8px, transparent 1px) center / 24px 24px;
+  opacity: .18;
+  mask-image: linear-gradient(transparent, black 25% 75%, transparent);
+}
+
+.access-waves {
+  position: absolute;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  color: var(--primary);
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, black 15%, transparent 45% 55%, black 85%);
+}
+
+.access-panel {
+  box-shadow: 0 24px 72px -28px color-mix(in srgb, var(--primary) 38%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--primary) 28%, transparent);
+}
+
+.access-panel:focus-within {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .access-waves {
+    animation: access-swell ease-in-out infinite alternate;
+  }
+
+  .access-waves g {
+    animation-duration: inherit;
+  }
+
+  .access-waves [pathLength] {
+    animation: access-flow linear infinite;
+    animation-duration: inherit;
+    filter: drop-shadow(0 0 4px var(--primary));
+  }
+
+}
+
+@keyframes access-swell {
+  from { transform: translateY(-6%) scaleY(.9); }
+  to { transform: translateY(6%) scaleY(1.2); }
+}
+
+@keyframes access-flow {
+  to { stroke-dashoffset: -1000; }
+}

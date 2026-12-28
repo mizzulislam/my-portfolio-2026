@@ -1,8 +1,18 @@
+import { mediaUrl as validateSlideUrl } from "@/src/lib/mediaUrl";
 import React, { useState, useEffect, useRef } from "react";
-import { ChevronDown, Check } from "lucide-react";
+import { ChevronDown, Check, ChevronLeft, ChevronRight, Clock, Crop, Layers, Plus, X } from "lucide-react";
 import { toast } from "sonner";
-import { getSafeImageUrl, uploadImageToSupabase } from "../../lib/imageHelper";
+import { getSafeImageUrl, isVideoMediaUrl, uploadMediaToSupabase } from "../../lib/imageHelper";
 import { compressImageToWebP } from "../../lib/imageCompressor";
+import { isVideoFile, MEDIA_FILE_ACCEPT } from "../../lib/mediaTypes";
+import { isMediaCarouselValue, parseMediaList, serializeMediaList } from "../../lib/mediaCarousel";
+import {
+  getMediaPresentationStyle,
+  parseMediaPresentation,
+  resolveVideoClipDurationMs,
+} from "../../lib/mediaFragments";
+import { PortfolioVideo } from "@/src/components/ui/creative-ledger/PortfolioVideo";
+import { MediaEditorDialog } from "./MediaEditorDialog";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/src/components/ui/card";
 import { FieldLabel } from "@/src/components/ui/field";
 import { Button } from "@/src/components/ui/button";
@@ -319,30 +329,60 @@ export function AdminBtn({
   );
 }
 
+
 export function ImageUpload({
   value,
   onChange,
+  onUploadMultiple,
   label = "Upload Image",
   resetKey,
   portraitPreview = false,
+  allowVideo = true,
+  enableCarousel = true,
   previewClassName,
   className,
 }: {
   value: string;
   onChange: (url: string) => void;
+  onUploadMultiple?: (urls: string[]) => void;
   label?: string;
   resetKey?: number;
   portraitPreview?: boolean;
+  allowVideo?: boolean;
+  enableCarousel?: boolean;
   previewClassName?: string;
   className?: string;
   light?: boolean;
 }) {
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null);
+  const [carouselMode, setCarouselMode] = useState(() => isMediaCarouselValue(value));
+  const [slideUrlDraft, setSlideUrlDraft] = useState("");
+  const [pendingCropFile, setPendingCropFile] = useState<File | null>(null);
+  const [editorState, setEditorState] = useState<{
+    kind: "image" | "video";
+    url?: string;
+    slideIndex?: number;
+  } | null>(null);
   const setPending = React.useContext(PendingUploads);
   const latest = useRef(onChange);
+  const latestMulti = useRef(onUploadMultiple);
+  const items = React.useMemo(() => parseMediaList(value), [value]);
+  const itemsRef = useRef(items);
   const revision = useRef(0);
-  React.useLayoutEffect(() => { latest.current = onChange; }, [onChange]);
+  React.useLayoutEffect(() => {
+    latest.current = onChange;
+    latestMulti.current = onUploadMultiple;
+    itemsRef.current = items;
+  }, [onChange, onUploadMultiple, items]);
   React.useLayoutEffect(() => () => { revision.current++; }, [resetKey, value]);
+  useEffect(() => {
+    if (isMediaCarouselValue(value)) {
+      setCarouselMode(true);
+    } else if (!value.trim()) {
+      setCarouselMode(false);
+    }
+  }, [resetKey, value]);
   useEffect(() => {
     if (!uploading || !setPending) return;
     setPending(n => n + 1);
@@ -350,79 +390,446 @@ export function ImageUpload({
   }, [uploading, setPending]);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const emptyButtonRef = React.useRef<HTMLButtonElement>(null);
+  const showCarouselToggle = enableCarousel && !onUploadMultiple;
+  const multiSelect = Boolean(onUploadMultiple) || (showCarouselToggle && carouselMode);
+  const primaryMediaUrl = items[0] ?? value;
+  const isVideoPreview = allowVideo && isVideoMediaUrl(primaryMediaUrl);
+  const primaryPresentation = React.useMemo(
+    () => parseMediaPresentation(primaryMediaUrl),
+    [primaryMediaUrl],
+  );
+  const primaryImageStyle = React.useMemo(
+    () => getMediaPresentationStyle(primaryMediaUrl),
+    [primaryMediaUrl],
+  );
 
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = "";
-
+  const uploadPreparedFiles = async (files: File[]) => {
+    if (!files.length) return;
     const started = revision.current;
+    const unsupportedVideo = files.find((file) => isVideoFile(file) && !allowVideo);
+    if (unsupportedVideo) {
+      toast.error("Field ini hanya mendukung unggahan foto.");
+      return;
+    }
+
     setUploading(true);
+    setUploadProgress(files.length > 1 ? { done: 0, total: files.length } : null);
+    const uploadedUrls: string[] = [];
+    let lastSavedPercent = 0;
+    let uploadedVideoCount = 0;
+
     try {
-      const compressed = await compressImageToWebP(file, {
-        maxWidth: 1600,
-        maxHeight: 1600,
-        quality: 0.82,
-      });
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const video = isVideoFile(file);
+        if (video) {
+          const publicUrl = await uploadMediaToSupabase(file, { allowVideo: true });
+          uploadedUrls.push(publicUrl);
+          uploadedVideoCount++;
+        } else {
+          const compressed = await compressImageToWebP(file, {
+            maxWidth: 1600,
+            maxHeight: 1600,
+            quality: 0.82,
+          });
+          const publicUrl = await uploadMediaToSupabase(compressed.file, { allowVideo: false });
+          uploadedUrls.push(publicUrl);
+          lastSavedPercent = compressed.savedPercent;
+        }
+        if (files.length > 1) {
+          setUploadProgress({ done: i + 1, total: files.length });
+        }
+      }
 
-      const publicUrl = await uploadImageToSupabase(compressed.file);
-      // Don't attach a completed upload to another draft after reset or switching records.
       if (revision.current !== started) return;
-      latest.current(publicUrl);
 
-      if (compressed.savedPercent > 0) {
+      if (latestMulti.current) {
+        latestMulti.current(uploadedUrls);
+      } else if (carouselMode && showCarouselToggle) {
+        latest.current(serializeMediaList([...itemsRef.current, ...uploadedUrls]));
+      } else {
+        latest.current(uploadedUrls[0] ?? "");
+      }
+
+      if (uploadedUrls.length > 1) {
+        toast.success(`${uploadedUrls.length} media berhasil diunggah ke carousel!`);
+      } else if (uploadedVideoCount === 1) {
+        toast.success("Video berhasil diunggah! Anda dapat mengatur durasi putarnya.");
+        if (!latestMulti.current && !carouselMode && uploadedUrls[0]) {
+          setEditorState({ kind: "video", url: uploadedUrls[0] });
+        }
+      } else if (lastSavedPercent > 0) {
         toast.success(
-          `Foto dioptimasi (${compressed.savedPercent}% lebih hemat) & diunggah!`,
+          `Foto dioptimasi (${lastSavedPercent}% lebih hemat) & diunggah!`,
         );
       } else {
         toast.success("Foto berhasil diunggah ke Supabase!");
       }
     } catch (err: any) {
-      toast.error(err.message || "Gagal mengunggah gambar ke Supabase Storage!");
+      if (uploadedUrls.length > 0 && revision.current === started) {
+        if (latestMulti.current) {
+          latestMulti.current(uploadedUrls);
+        } else if (carouselMode && showCarouselToggle) {
+          latest.current(serializeMediaList([...itemsRef.current, ...uploadedUrls]));
+        }
+      }
+      toast.error(
+        err.message ||
+          (uploadedVideoCount > 0
+            ? "Gagal mengunggah video ke Supabase Storage!"
+            : "Gagal mengunggah media ke Supabase Storage!"),
+      );
     } finally {
       setUploading(false);
+      setUploadProgress(null);
     }
+  };
+
+  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = Array.from(e.target.files ?? []);
+    if (!selectedFiles.length) return;
+    e.target.value = "";
+
+    const files = multiSelect ? selectedFiles : selectedFiles.slice(0, 1);
+    const unsupportedVideo = files.find((file) => isVideoFile(file) && !allowVideo);
+    if (unsupportedVideo) {
+      toast.error("Field ini hanya mendukung unggahan foto.");
+      return;
+    }
+
+    if (
+      files.length === 1 &&
+      !isVideoFile(files[0]) &&
+      files[0].type !== "image/svg+xml"
+    ) {
+      setPendingCropFile(files[0]);
+      return;
+    }
+
+    await uploadPreparedFiles(files);
   };
 
   const removeImage = () => {
     onChange("");
+    setCarouselMode(false);
     requestAnimationFrame(() => emptyButtonRef.current?.focus());
   };
+
+  const switchMode = (nextCarousel: boolean) => {
+    if (uploading || nextCarousel === carouselMode) return;
+    setCarouselMode(nextCarousel);
+    if (!nextCarousel && items.length > 1) {
+      onChange(items[0]);
+    }
+  };
+
+  const moveSlide = (from: number, to: number) => {
+    if (to < 0 || to >= items.length) return;
+    const next = [...items];
+    const [picked] = next.splice(from, 1);
+    next.splice(to, 0, picked);
+    onChange(serializeMediaList(next));
+  };
+
+  const removeSlide = (idx: number) => {
+    const next = items.filter((_, i) => i !== idx);
+    onChange(serializeMediaList(next));
+  };
+
+  const addSlideUrl = () => {
+    const valid = validateSlideUrl(slideUrlDraft);
+    if (!valid) {
+      toast.error("Masukkan URL HTTPS atau path lokal yang diawali /.");
+      return;
+    }
+    onChange(serializeMediaList([...items, valid]));
+    setSlideUrlDraft("");
+  };
+
+  const uploadingLabel = uploadProgress
+    ? `Mengunggah ${uploadProgress.done}/${uploadProgress.total}…`
+    : "Mengunggah…";
 
   return (
     <div className={cn("relative mb-3", className)}>
       <input
         ref={inputRef}
         type="file"
-        accept="image/*"
+        multiple={multiSelect}
+        accept={allowVideo ? MEDIA_FILE_ACCEPT : "image/*"}
         onChange={handleUpload}
         className="hidden"
       />
 
-      {value ? (
-        <div className={cn("group/upload relative overflow-hidden rounded-2xl border border-border bg-field-bg", portraitPreview ? "w-full max-w-40 aspect-[2/3]" : "w-full h-32", previewClassName)}>
-          <img
-            src={getSafeImageUrl(value)}
-            alt={`Pratinjau ${label}`}
-            loading="lazy"
-            decoding="async"
-            className={`w-full h-full ${portraitPreview ? "object-contain" : "object-cover"}`}
-          />
-          <div className="absolute inset-0 flex flex-wrap content-center items-center justify-center gap-2 bg-black/55 p-1.5 opacity-100 transition-opacity pointer-fine:opacity-0 group-hover/upload:opacity-100 group-focus-within/upload:opacity-100">
+      {showCarouselToggle && (
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+            <Layers className="size-3" aria-hidden="true" />
+            Mode Media
+          </span>
+          <div
+            role="group"
+            aria-label={`Pilih mode media untuk ${label}`}
+            className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5"
+          >
+            <button
+              type="button"
+              aria-pressed={!carouselMode}
+              disabled={uploading}
+              onClick={() => switchMode(false)}
+              className={cn(
+                "rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-50",
+                !carouselMode
+                  ? "bg-background text-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              Tunggal
+            </button>
+            <button
+              type="button"
+              aria-pressed={carouselMode}
+              disabled={uploading}
+              onClick={() => switchMode(true)}
+              className={cn(
+                "rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-50",
+                carouselMode
+                  ? "bg-background text-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              Carousel{items.length > 1 ? ` (${items.length})` : ""}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showCarouselToggle && carouselMode ? (
+        <div className="space-y-2.5 rounded-2xl border border-border bg-field-bg p-3">
+          {items.length > 0 && (
+            <>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                {items.map((slideUrl, idx) => {
+                  const safeUrl = getSafeImageUrl(slideUrl);
+                  const videoSlide = allowVideo && isVideoMediaUrl(safeUrl);
+                  return (
+                    <div
+                      key={`${slideUrl}-${idx}`}
+                      className="group/slide relative aspect-[4/3] overflow-hidden rounded-xl border border-border bg-background"
+                    >
+                      {videoSlide ? (
+                        <PortfolioVideo
+                          src={safeUrl}
+                          muted
+                          loop
+                          autoPlay
+                          playsInline
+                          preload="metadata"
+                          className="size-full object-cover"
+                        />
+                      ) : (
+                        <img
+                          src={parseMediaPresentation(safeUrl).cleanUrl}
+                          alt={`Slide ${idx + 1}`}
+                          loading="lazy"
+                          decoding="async"
+                          style={getMediaPresentationStyle(safeUrl)}
+                          className="size-full object-cover"
+                        />
+                      )}
+                      <span className="pointer-events-none absolute top-1 left-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-white">
+                        {idx + 1}
+                      </span>
+                      {videoSlide && resolveVideoClipDurationMs(slideUrl) !== null && (
+                        <span className="pointer-events-none absolute top-1 right-1 rounded bg-primary/90 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-white">
+                          {(resolveVideoClipDurationMs(slideUrl)! / 1000).toFixed(1)}s
+                        </span>
+                      )}
+                      <div className="absolute inset-x-1 bottom-1 flex items-center justify-between gap-1 opacity-100 transition-opacity pointer-fine:opacity-0 group-hover/slide:opacity-100 group-focus-within/slide:opacity-100">
+                        <div className="flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            disabled={uploading || idx === 0}
+                            aria-label={`Geser slide ${idx + 1} ke kiri`}
+                            onClick={() => moveSlide(idx, idx - 1)}
+                            className="grid size-6 place-items-center rounded bg-black/75 text-white hover:bg-primary disabled:opacity-35 cursor-pointer"
+                          >
+                            <ChevronLeft className="size-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={uploading || idx === items.length - 1}
+                            aria-label={`Geser slide ${idx + 1} ke kanan`}
+                            onClick={() => moveSlide(idx, idx + 1)}
+                            className="grid size-6 place-items-center rounded bg-black/75 text-white hover:bg-primary disabled:opacity-35 cursor-pointer"
+                          >
+                            <ChevronRight className="size-3.5" />
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            disabled={uploading}
+                            title={videoSlide ? "Atur durasi & posisi video" : "Crop & geser gambar"}
+                            aria-label={videoSlide ? `Atur durasi slide ${idx + 1}` : `Crop atau geser slide ${idx + 1}`}
+                            onClick={() =>
+                              setEditorState({
+                                kind: videoSlide ? "video" : "image",
+                                url: slideUrl,
+                                slideIndex: idx,
+                              })
+                            }
+                            className="grid size-6 place-items-center rounded bg-black/75 text-white hover:bg-primary disabled:opacity-40 cursor-pointer"
+                          >
+                            {videoSlide ? <Clock className="size-3" /> : <Crop className="size-3" />}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={uploading}
+                            aria-label={`Hapus slide ${idx + 1}`}
+                            onClick={() => removeSlide(idx)}
+                            className="grid size-6 place-items-center rounded bg-rose-600/90 text-white hover:bg-rose-600 disabled:opacity-40 cursor-pointer"
+                          >
+                            <X className="size-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                <span>
+                  {items.length >= 2
+                    ? `${items.length} slide · Tampil loop otomatis di landing page.`
+                    : "Tambahkan minimal 1 gambar/video lagi untuk loop carousel."}
+                </span>
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={removeImage}
+                  className="font-medium text-destructive hover:underline cursor-pointer disabled:opacity-50"
+                >
+                  Hapus semua
+                </button>
+              </div>
+            </>
+          )}
+
+          <button
+            ref={!items.length ? emptyButtonRef : undefined}
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            disabled={uploading}
+            className="flex w-full min-h-16 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-border bg-background/50 px-3 py-2.5 text-center text-muted-foreground transition-colors hover:border-primary/50 hover:bg-primary/5 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 cursor-pointer"
+          >
+            {uploading ? (
+              <span className="text-xs font-semibold">{uploadingLabel}</span>
+            ) : (
+              <>
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                  <Plus className="size-3.5" aria-hidden="true" />
+                  Pilih / Unggah Beberapa Gambar
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  {allowVideo
+                    ? "Bisa pilih banyak file sekaligus (PNG, JPG, WEBP, MP4, WEBM)"
+                    : "Bisa pilih banyak file sekaligus (PNG, JPG, WEBP)"}
+                </span>
+              </>
+            )}
+          </button>
+
+          <div className="flex items-center gap-1.5">
+            <Input
+              value={slideUrlDraft}
+              disabled={uploading}
+              aria-label={`Tambah URL slide untuk ${label}`}
+              placeholder="Atau tempel URL /assets/… lalu klik +"
+              onChange={(event) => setSlideUrlDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  addSlideUrl();
+                }
+              }}
+              className="h-8 text-xs"
+            />
             <Button
               type="button"
               size="sm"
-              aria-label={`Ganti gambar untuk ${label}`}
+              variant="outline"
+              disabled={uploading || !slideUrlDraft.trim()}
+              aria-label="Tambah URL slide ke carousel"
+              onClick={addSlideUrl}
+              className="h-8 shrink-0 px-2.5"
+            >
+              <Plus className="size-3.5" />
+            </Button>
+          </div>
+        </div>
+      ) : value ? (
+        <div className={cn("group/upload relative overflow-hidden rounded-2xl border border-border bg-field-bg", portraitPreview ? "w-full max-w-40 aspect-[2/3]" : "w-full h-32", previewClassName)}>
+          {isVideoPreview ? (
+            <PortfolioVideo
+              key={primaryMediaUrl}
+              src={getSafeImageUrl(primaryMediaUrl)}
+              muted
+              loop
+              autoPlay
+              playsInline
+              preload="metadata"
+              aria-label={`Pratinjau ${label}`}
+              className={`w-full h-full ${portraitPreview ? "object-contain" : "object-cover"}`}
+            />
+          ) : (
+            <img
+              src={parseMediaPresentation(getSafeImageUrl(primaryMediaUrl)).cleanUrl}
+              alt={`Pratinjau ${label}`}
+              loading="lazy"
+              decoding="async"
+              style={primaryImageStyle}
+              className={`w-full h-full ${portraitPreview ? "object-contain" : "object-cover"}`}
+            />
+          )}
+          {(primaryPresentation.hasTrim || primaryPresentation.hasPosition || primaryPresentation.hasZoom) && (
+            <span className="pointer-events-none absolute top-1.5 left-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-white">
+              {isVideoPreview && primaryPresentation.hasTrim
+                ? `${primaryPresentation.videoStart ?? 0}s–${primaryPresentation.videoEnd ?? "akhir"}s`
+                : `${primaryPresentation.posX}% · ${primaryPresentation.posY}%`}
+            </span>
+          )}
+          <div className="absolute inset-0 flex flex-wrap content-center items-center justify-center gap-1.5 bg-black/55 p-1.5 opacity-100 transition-opacity pointer-fine:opacity-0 group-hover/upload:opacity-100 group-focus-within/upload:opacity-100">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              aria-label={isVideoPreview ? `Edit durasi video untuk ${label}` : `Crop atau geser ${label}`}
+              disabled={uploading}
+              onClick={() =>
+                setEditorState({
+                  kind: isVideoPreview ? "video" : "image",
+                  url: primaryMediaUrl,
+                })
+              }
+            >
+              {isVideoPreview ? <Clock className="size-3.5" /> : <Crop className="size-3.5" />}
+              <span>{isVideoPreview ? "Durasi" : "Crop / Geser"}</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              aria-label={`Ganti ${allowVideo ? "media" : "gambar"} untuk ${label}`}
               onClick={() => inputRef.current?.click()}
               loading={uploading}
             >
-              {uploading ? "Mengunggah…" : "Ganti"}
+              {uploading ? uploadingLabel : "Ganti"}
             </Button>
             <Button
               type="button"
               size="sm"
               variant="destructive"
-              aria-label={`Hapus gambar dari ${label}`}
+              aria-label={`Hapus ${allowVideo ? "media" : "gambar"} dari ${label}`}
               disabled={uploading}
               onClick={removeImage}
             >
@@ -439,17 +846,46 @@ export function ImageUpload({
           className={cn("w-full h-32 rounded-2xl border-2 border-dashed border-border hover:border-primary/50 hover:bg-primary/5 bg-field-bg transition-colors flex flex-col items-center justify-center gap-1.5 px-2 text-center text-muted-foreground hover:text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 cursor-pointer", previewClassName)}
         >
           {uploading ? (
-            <span className="text-xs font-semibold">Mengunggah…</span>
+            <span className="text-xs font-semibold">{uploadingLabel}</span>
           ) : (
             <>
               <span className="text-xs font-semibold">{label}</span>
               <span className="text-[11px] text-muted-foreground">
-                PNG, JPG, WEBP
+                {allowVideo
+                  ? onUploadMultiple
+                    ? "PNG, JPG, WEBP, MP4, WEBM · Pilih banyak"
+                    : "PNG, JPG, WEBP, MP4, WEBM"
+                  : onUploadMultiple
+                    ? "PNG, JPG, WEBP · Pilih banyak"
+                    : "PNG, JPG, WEBP"}
               </span>
             </>
           )}
         </button>
       )}
+      <MediaEditorDialog
+        open={Boolean(pendingCropFile || editorState)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPendingCropFile(null);
+            setEditorState(null);
+          }
+        }}
+        kind={pendingCropFile ? "image" : (editorState?.kind ?? "image")}
+        pendingFile={pendingCropFile}
+        mediaUrl={editorState?.url}
+        label={label}
+        onConfirmFileUpload={(fileToUpload) => uploadPreparedFiles([fileToUpload])}
+        onApplyUrl={(nextUrl) => {
+          if (editorState?.slideIndex !== undefined) {
+            const next = [...itemsRef.current];
+            next[editorState.slideIndex] = nextUrl;
+            latest.current(serializeMediaList(next));
+          } else {
+            latest.current(nextUrl);
+          }
+        }}
+      />
     </div>
   );
 }

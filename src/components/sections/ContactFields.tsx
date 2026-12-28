@@ -1,3 +1,4 @@
+import { contactLimits } from "../../lib/contactContract";
 import { translations } from "../../constants";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
@@ -68,11 +69,11 @@ export function ContactFields({ lang, form, copy }: ContactFieldsProps) {
   return (
     <>
       <div className="contact-names grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {textField("name", copy.firstName || t.formName, "given-name", copy.firstHint, 100)}
-        {textField("lastname", copy.lastName || t.formLastName, "family-name", copy.lastHint, 100)}
+        {textField("name", copy.firstName || t.formName, "given-name", copy.firstHint, contactLimits.name)}
+        {textField("lastname", copy.lastName || t.formLastName, "family-name", copy.lastHint, contactLimits.lastname)}
       </div>
-      {textField("email", copy.address || t.formEmail, "email", copy.emailHint, 254)}
-      {textField("subject", copy.subject || t.formSubject, "off", copy.subjectHint, 180)}
+      {textField("email", copy.address || t.formEmail, "email", copy.emailHint, contactLimits.email)}
+      {textField("subject", copy.subject || t.formSubject, "off", copy.subjectHint, contactLimits.subject)}
       <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex items-baseline justify-between gap-2">
           <label htmlFor={messageId} className="text-xs font-medium text-foreground">

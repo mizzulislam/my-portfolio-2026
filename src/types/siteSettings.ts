@@ -2,7 +2,7 @@ import { DEFAULT_WORK_DESK, normalizeWorkDeskContent, workImageUrl, type WorkDes
 import { DEFAULT_WORK_APPROACH, type WorkApproachContent, type WorkApproachModeContent } from "./workApproachContent";
 
 import {
-  defaultContact, defaultFooter, projectCopy, normalizeContact, normalizeCopy, normalizeFooter, mediaUrl,
+  defaultContact, defaultFooter, projectCopy, normalizeContact, normalizeCopy, normalizeFooter, mediaFieldUrl,
   type ContactContent, type FooterContent, type ProjectsOverview,
 } from "./portfolioContent";
 
@@ -1000,14 +1000,14 @@ export function normalizeLandingContent(raw: unknown, bio: Bilingual = defaultFo
       mode_fat_label: pickBilingual(h.mode_fat_label, d.hero.mode_fat_label),
       mode_seni_label: pickBilingual(h.mode_seni_label, d.hero.mode_seni_label),
       scroll_hint: pickBilingual(h.scroll_hint, d.hero.scroll_hint),
-      backdrop_url: pickString(h.backdrop_url, d.hero.backdrop_url),
+      backdrop_url: typeof h.backdrop_url === "string" ? mediaFieldUrl(h.backdrop_url) : d.hero.backdrop_url,
     },
     showcase: {
       label: pickBilingual(s.label, d.showcase.label),
       quote: pickBilingual(s.quote, d.showcase.quote),
       cta_label: pickBilingual(s.cta_label, d.showcase.cta_label),
       cta_href: pickString(s.cta_href, d.showcase.cta_href),
-      video_url: pickString(s.video_url, d.showcase.video_url),
+      video_url: typeof s.video_url === "string" ? mediaFieldUrl(s.video_url) : d.showcase.video_url,
       cv_label: pickBilingual(s.cv_label, d.showcase.cv_label),
     },
     certifications_overview: {
@@ -1023,9 +1023,9 @@ export function normalizeLandingContent(raw: unknown, bio: Bilingual = defaultFo
     },
     skills_overview: {
       illustrations: {
-        hard: mediaUrl(pickString(sk.illustrations?.hard, d.skills_overview.illustrations.hard)),
-        soft: mediaUrl(pickString(sk.illustrations?.soft, d.skills_overview.illustrations.soft)),
-        tools: mediaUrl(pickString(sk.illustrations?.tools, d.skills_overview.illustrations.tools)),
+        hard: mediaFieldUrl(pickString(sk.illustrations?.hard, d.skills_overview.illustrations.hard)),
+        soft: mediaFieldUrl(pickString(sk.illustrations?.soft, d.skills_overview.illustrations.soft)),
+        tools: mediaFieldUrl(pickString(sk.illustrations?.tools, d.skills_overview.illustrations.tools)),
       },
       empty: pickBilingual(sk.empty, d.skills_overview.empty),
       heading: pickBilingual(sk.heading, d.skills_overview.heading),

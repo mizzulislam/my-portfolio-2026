@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { Button } from "@/src/components/ui/button";
 import { AssetImage } from "@/src/components/ui/creative-ledger/AssetImage";
+import { PortfolioVideo } from "@/src/components/ui/creative-ledger/PortfolioVideo";
 import { getSafeImageUrl } from "@/src/lib/imageHelper";
+import { isVideoMediaUrl } from "@/src/lib/mediaTypes";
 import { cn } from "@/src/lib/utils";
 import { useAdminEditorLanguage } from "./AdminEditorLanguage";
 
@@ -49,7 +51,20 @@ export function DraftContentCard({ title, subtitle, detail, image, imageStyle = 
       {imageStyle !== "icon" && (image || imagePlaceholder) && (
         <div className="relative grid aspect-video min-h-36 flex-1 place-items-center overflow-hidden border-b border-border bg-background lg:aspect-auto">
           {image ? (
-            <AssetImage src={getSafeImageUrl(image)} alt="" className={cn("absolute inset-0 size-full", imageStyle === "contain" ? "object-contain p-4" : "object-cover")} />
+            isVideoMediaUrl(image) ? (
+              <PortfolioVideo
+                key={image}
+                src={image}
+                muted
+                loop
+                autoPlay
+                playsInline
+                preload="metadata"
+                className={cn("absolute inset-0 size-full", imageStyle === "contain" ? "object-contain p-4" : "object-cover")}
+              />
+            ) : (
+              <AssetImage src={getSafeImageUrl(image)} alt="" className={cn("absolute inset-0 size-full", imageStyle === "contain" ? "object-contain p-4" : "object-cover")} />
+            )
           ) : (
             <p className="p-4 text-center text-xs text-muted-foreground">{imagePlaceholder}</p>
           )}

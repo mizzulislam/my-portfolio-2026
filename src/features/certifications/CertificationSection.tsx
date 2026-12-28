@@ -8,6 +8,9 @@ import type { Certificate, CertificateGroup } from "../../types/certification";
 import type { PortfolioCertificates } from "../../hooks/usePortfolioCertifications";
 import { useSectionActivity } from "../../hooks/useSectionActivity";
 import { getSafeImageUrl } from "../../lib/imageHelper";
+import { isVideoMediaUrl } from "../../lib/mediaTypes";
+import { isMediaCarouselValue } from "../../lib/mediaCarousel";
+import { AssetImage } from "../../components/ui/creative-ledger/AssetImage";
 import { categoryLabel, certificateSummary, featuredItems, trailItems } from "./collection";
 import { listenToCertificateTrail } from "./trail";
 import { MOTION_DURATIONS, SHOWCASE_REVEAL } from "../../lib/motion-tokens";
@@ -26,20 +29,38 @@ type SectionProps = {
   content: LandingContent["certifications_overview"];
 };
 
-function SideTrail({ side, images }: { side: "left" | "right"; images: Certificate[] }) {
+function SideTrail({ side, images, active }: { side: "left" | "right"; images: Certificate[]; active: boolean }) {
   const layer = useRef<HTMLDivElement>(null);
+  const stillImages = useMemo(
+    () => images.filter((item) => !isVideoMediaUrl(item.image) && !isMediaCarouselValue(item.image)),
+    [images],
+  );
   useEffect(() => {
     const zone = layer.current;
-    if (!zone || !images.length) return;
+    if (!zone || !stillImages.length || !active) return;
     return listenToCertificateTrail(zone, Array.from(zone.querySelectorAll("img")));
-  }, [images]);
+  }, [stillImages, active]);
+  if (!stillImages.length) return null;
   return <div ref={layer} aria-hidden="true" className={"cert-trail cert-trail-" + side}>
-    {images.map(item => <img key={item.id} src={getSafeImageUrl(item.image)} alt="" decoding="async" referrerPolicy="no-referrer" />)}
+    {stillImages.map(item => <img key={item.id} src={getSafeImageUrl(item.image)} alt="" decoding="async" referrerPolicy="no-referrer" />)}
   </div>;
 }
 
-function Trails({ data, ids }: { data: PortfolioCertificates; ids: string[] | null }) {
+function Trails({
+  data,
+  ids,
+  sectionRef,
+}: {
+  data: PortfolioCertificates;
+  ids: string[] | null;
+  sectionRef: RefObject<HTMLElement | null>;
+}) {
+  const active = useSectionActivity(sectionRef);
+  const [mounted, setMounted] = useState(false);
   const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    if (active) setMounted(true);
+  }, [active]);
   useEffect(() => {
     if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
     const media = matchMedia(trailMedia);
@@ -48,12 +69,14 @@ function Trails({ data, ids }: { data: PortfolioCertificates; ids: string[] | nu
     media.addEventListener("change", sync);
     return () => media.removeEventListener("change", sync);
   }, []);
-  const images = useMemo(() => enabled ? trailItems(data.items, data.categories, ids) : [],
-    [enabled, data.items, data.categories, ids]);
-  if (!images.length) return null;
+  const images = useMemo(
+    () => (mounted && enabled ? trailItems(data.items, data.categories, ids) : []),
+    [mounted, enabled, data.items, data.categories, ids],
+  );
+  if (!mounted || !images.length) return null;
   return <>
-    <SideTrail side="left" images={images} />
-    <SideTrail side="right" images={images} />
+    <SideTrail side="left" images={images} active={active} />
+    <SideTrail side="right" images={images} active={active} />
   </>;
 }
 
@@ -86,7 +109,7 @@ function CertificateFan({ data, lang, content, category }: Pick<SectionProps, "d
         return <CertificateButton key={position} className="cert-leaf" data-position={position}
           aria-label={label + " · " + item.title} aria-haspopup="dialog"
           onClick={event => { opener.current = event.currentTarget; setReadingId(item.id); }}>
-          <img src={getSafeImageUrl(item.image)} alt="" decoding="async" loading="lazy" referrerPolicy="no-referrer"
+          <AssetImage src={getSafeImageUrl(item.image)} alt="" decoding="async" loading="lazy"
             onLoad={event => {
               if (!reduced) event.currentTarget.animate(
                 [{ opacity: .5, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }],
@@ -107,10 +130,13 @@ function CertificateFan({ data, lang, content, category }: Pick<SectionProps, "d
 }
 
 function Invitation({ data, lang, modeQuery, content, sectionRef }: SectionProps) {
-  const active = useSectionActivity(sectionRef);
   const reduced = useReducedMotionPreference();
   const [hovered, setHovered] = useState<string>();
+  const hoverTimerRef = useRef<number | null>(null);
   const [focused, setFocused] = useState<string>();
+  useEffect(() => () => {
+    if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
+  }, []);
   const category = data.categories.find(group => group.id === (hovered ?? focused));
   const skip = reduced || window.location.hash.startsWith("#certifications");
   const count = data.items.length;
@@ -128,7 +154,7 @@ function Invitation({ data, lang, modeQuery, content, sectionRef }: SectionProps
         {heading || (lang === "id" ? "Sertifikasi" : "Certifications")}
       </h2>
     </div>
-    {active && !reduced && <Trails data={data} ids={content.trailIds} />}
+    {!reduced && <Trails data={data} ids={content.trailIds} sectionRef={sectionRef} />}
     <motion.div className="cert-stage showcase-gutter"
       initial={skip ? false : { opacity: 0, y: SHOWCASE_REVEAL.distance }}
       whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: .2 }}
@@ -156,8 +182,21 @@ function Invitation({ data, lang, modeQuery, content, sectionRef }: SectionProps
         const name = categoryLabel(group.name);
         return <Link key={group.id} to={"/certifications?" + search} onClick={rememberSection}
           aria-label={name + ", " + size + (lang === "id" ? " sertifikat" : size === 1 ? " certificate" : " certificates")}
-          onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(group.id); }}
-          onPointerLeave={() => setHovered(undefined)}
+          onPointerEnter={event => {
+            if (event.pointerType !== "mouse") return;
+            if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
+            hoverTimerRef.current = window.setTimeout(() => {
+              hoverTimerRef.current = null;
+              setHovered(group.id);
+            }, 90);
+          }}
+          onPointerLeave={() => {
+            if (hoverTimerRef.current !== null) {
+              window.clearTimeout(hoverTimerRef.current);
+              hoverTimerRef.current = null;
+            }
+            setHovered(undefined);
+          }}
           onFocus={event => { if (event.currentTarget.matches(":focus-visible")) setFocused(group.id); }}
           onBlur={() => setFocused(undefined)}>
           <span>{name}</span><small>{String(size).padStart(2, "0")}</small>

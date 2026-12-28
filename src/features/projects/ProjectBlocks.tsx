@@ -1,8 +1,12 @@
+import { mediaUrl } from "@/src/lib/mediaUrl";
 import { memo, type CSSProperties } from "react";
 import { ChevronDown } from "lucide-react";
 import { sanitizeRichText } from "@/src/lib/sanitizeRichText";
 import { ProjectVideoFrame } from "./ProjectVideoFrame";
 import { ProjectGallery } from "./ProjectGallery";
+import { isVideoMediaUrl } from "@/src/lib/mediaTypes";
+import { parseMediaList } from "@/src/lib/mediaCarousel";
+import { PortfolioVideo } from "@/src/components/ui/creative-ledger/PortfolioVideo";
 import type { BlockItem, BlockStyle } from "./editorBlockTypes";
 import type { ProjectLanguage } from "./ProjectPage";
 import { canvasWidth } from "./projectContent";
@@ -139,19 +143,34 @@ function Media({ measuring, src, type, label, lang, inDialog = false, aspectRati
   aspectRatio?: string;
   objectFit?: "cover" | "contain";
 }) {
-  if (!src) return null;
+  if (!src || ((type === "audio" || type === "video") && !mediaUrl(src))) return null;
   if (type === "audio") return <audio controls preload="none" src={measuring ? undefined : src} aria-label={label} className="max-w-full" />;
   const ratioClass = aspectRatio === "square" ? "aspect-square" : aspectRatio === "4/3" ? "aspect-[4/3]" : aspectRatio === "video" || aspectRatio === "16/9" ? "aspect-video" : "";
   if (type !== "video") {
+    const galleryImages = parseMediaList(src).map(mediaUrl).filter(Boolean);
+    if (!galleryImages.length) return null;
     return (
       <div className={cn(ratioClass, objectFit === "contain" ? "[&_img]:object-contain" : objectFit === "cover" ? "[&_img]:object-cover" : "")}>
-        <ProjectGallery measuring={measuring} images={[src]} title={label || (lang === "id" ? "Media proyek" : "Project media")} lang={lang} aboveDialog={inDialog} />
+        <ProjectGallery measuring={measuring} images={galleryImages.length ? galleryImages : [src]} title={label || (lang === "id" ? "Media proyek" : "Project media")} lang={lang} aboveDialog={inDialog} />
       </div>
     );
   }
   return (
     <div className={cn("overflow-hidden rounded-lg border bg-muted", ratioClass || "aspect-video")}>
-      {!measuring && <ProjectVideoFrame url={src} title={label} className="size-full" />}
+      {!measuring && (
+        isVideoMediaUrl(src) ? (
+          <PortfolioVideo
+            controls
+            playsInline
+            preload="metadata"
+            aria-label={label}
+            src={src}
+            className={cn("size-full", objectFit === "contain" ? "object-contain" : "object-cover")}
+          />
+        ) : (
+          <ProjectVideoFrame url={src} title={label} className="size-full" />
+        )
+      )}
     </div>
   );
 }

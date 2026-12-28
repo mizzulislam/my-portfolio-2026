@@ -1,3 +1,4 @@
+import { mediaUrl } from "../../lib/mediaUrl";
 import { createContext, useContext, useRef, useState, type MouseEvent } from "react";
 import { Expand } from "lucide-react";
 import { ProjectImage } from "./ProjectImage";
@@ -6,13 +7,14 @@ import { GalleryDialog } from "./GalleryDialog";
 import type { ProjectGalleryData } from "./projectGalleryData";
 import { getSafeImageUrl } from "@/src/lib/imageHelper";
 import { isProjectVideo } from "./projectContent";
+import { PortfolioVideo } from "@/src/components/ui/creative-ledger/PortfolioVideo";
 import type { ProjectLanguage } from "./ProjectPage";
 
 export { ProjectImage, prepareProjectCover } from "./ProjectImage";
 
 export const ProjectGalleryContext = createContext<ProjectGalleryData | null>(null);
 
-export function ProjectGallery({ measuring = false, images, title, lang, compact = false, aboveDialog = false, initiallyOpen = false }: {
+export function ProjectGallery({ measuring = false, images: rawImages, title, lang, compact = false, aboveDialog = false, initiallyOpen = false }: {
   images: string[];
   measuring?: boolean;
   title: string;
@@ -21,6 +23,7 @@ export function ProjectGallery({ measuring = false, images, title, lang, compact
   aboveDialog?: boolean;
   initiallyOpen?: boolean;
 }) {
+  const images = rawImages.map(mediaUrl).filter(Boolean);
   const project = useContext(ProjectGalleryContext);
   const [selected, setSelected] = useState<string | null>(initiallyOpen ? images[0] : null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -50,7 +53,7 @@ export function ProjectGallery({ measuring = false, images, title, lang, compact
             },
           };
           const preview = isProjectVideo(url)
-            ? <video controls={compact} muted={!compact} preload="metadata" playsInline src={url} aria-label={title} className="size-full object-cover" />
+            ? <PortfolioVideo controls={compact} muted={!compact} preload="metadata" playsInline src={url} aria-label={title} className="size-full object-cover" />
             : <ProjectImage src={url} alt={label(i)} className={media.length === 1 ? "size-full object-contain" : "size-full object-cover"} />;
           const expand = <span className="project-gallery-expand glow-border-control">
             <span aria-hidden="true" className="glow-border-stroke" />

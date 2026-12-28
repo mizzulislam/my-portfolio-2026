@@ -238,6 +238,8 @@ export function CertificationContactTransition({
       svgRef.current?.setAttribute("viewBox", `0 0 ${settled.viewportW} ${settled.viewportH}`);
     };
 
+    let lastDrawnY = Number.NaN;
+
     const drawFrame = () => {
       const m = metricsRef.current;
       const overlay = overlayRef.current;
@@ -245,7 +247,8 @@ export function CertificationContactTransition({
       if (!m || !overlay || !scaleG) return;
 
       const y = window.scrollY;
-      const isMobile = m.viewportW < 768;
+      if (y === lastDrawnY) return;
+      lastDrawnY = y;
       const active = y > m.s0 + 1 && y < m.s4 - 1;
 
       if (!active) {
@@ -306,35 +309,35 @@ export function CertificationContactTransition({
         // Stage 4: Full Contact freezes behind overlay; reverse zoom expands blue bolt into radiant light.
         phase = "phase4";
         const p4 = clamp01((y - m.s3) / (m.s4 - m.s3));
-        const zoomProgress = easeInQuad(remap(p4, 0.02, 0.96));
+        const zoomProgress = easeInQuad(remap(p4, 0.02, 0.92));
         logoScaleMultiplier = Math.pow(m.clearScale, zoomProgress);
-        // On mobile, fade scrim smoothly while the blue bolt still seals the cutout; PC stays unchanged.
-        scrimOpacity = isMobile ? 1 - remap(p4, 0.06, 0.26) : 0;
+        // Fade scrim smoothly while the blue bolt still seals the cutout across all viewports.
+        scrimOpacity = 1 - remap(p4, 0.05, 0.24);
 
-        logoBodyOpacity = 1 - easeOutQuad(remap(p4, 0.16, 0.44));
-        curtainOpacity = 1 - remap(p4, 0.68, 0.95);
+        logoBodyOpacity = 1 - easeOutQuad(remap(p4, 0.14, 0.36));
+        curtainOpacity = 1 - remap(p4, 0.50, 0.80);
 
         blueWipeRatio = 1;
-        blueFillOpacity = 1 - remap(p4, 0.34, 0.68);
+        blueFillOpacity = 1 - remap(p4, 0.28, 0.60);
         glowMixOpacity =
-          Math.max(0.22 * (1 - remap(p4, 0.52, 0.84)), easeOutQuad(remap(p4, 0.04, 0.46))) *
-          (1 - remap(p4, 0.56, 0.86));
+          Math.max(0.22 * (1 - remap(p4, 0.44, 0.72)), easeOutQuad(remap(p4, 0.04, 0.38))) *
+          (1 - remap(p4, 0.48, 0.76));
 
-        bloomScale = 0.18 + Math.pow(easeInOutCubic(remap(p4, 0.04, 0.88)), 1.35) * 1.38;
-        const bloomRise = Math.max(0.36, remap(p4, 0.04, 0.52)) * 0.92;
-        const bloomFade = 1 - remap(p4, 0.64, 0.94);
+        bloomScale = 0.18 + Math.pow(easeInOutCubic(remap(p4, 0.04, 0.82)), 1.35) * 1.38;
+        const bloomRise = Math.max(0.32, remap(p4, 0.04, 0.44)) * 0.82;
+        const bloomFade = 1 - remap(p4, 0.56, 0.84);
         bloomOpacity = bloomRise * bloomFade;
 
-        const flashIn = remap(p4, 0.44, 0.68);
-        const flashOut = 1 - remap(p4, 0.72, 0.94);
-        breakthroughOpacity = flashIn * flashOut * (isDark ? 0.54 : 0.76);
+        const flashIn = remap(p4, 0.36, 0.58);
+        const flashOut = 1 - remap(p4, 0.60, 0.82);
+        breakthroughOpacity = flashIn * flashOut * (isDark ? 0.38 : 0.54);
       }
 
       const overlayOpacity =
         y <= m.s0 + 18
           ? remap(y - m.s0, 0, 18)
-          : y >= m.s3 && y >= m.s4 - 80
-            ? 1 - remap(y, m.s4 - 80, m.s4)
+          : y >= m.s3 && y >= m.s4 - 120
+            ? 1 - remap(y, m.s4 - 120, m.s4)
             : 1;
 
       overlay.dataset.phase = phase;
@@ -355,23 +358,14 @@ export function CertificationContactTransition({
       );
 
       if (curtainPathRef.current) {
-        if (isMobile) {
-          const curtainVisible = curtainOpacity > 0.005;
-          curtainPathRef.current.style.display = curtainVisible ? "" : "none";
-          if (curtainVisible) {
-            const bounds = getBoundedCurtainBounds(m.viewportW, m.viewportH, pxScaleX, pxScaleY);
-            if (bounds.key !== lastCurtainKeyRef.current) {
-              lastCurtainKeyRef.current = bounds.key;
-              curtainPathRef.current.setAttribute("d", bounds.d);
-            }
-            curtainPathRef.current.style.opacity = curtainOpacity.toFixed(3);
+        const curtainVisible = curtainOpacity > 0.005;
+        curtainPathRef.current.style.display = curtainVisible ? "" : "none";
+        if (curtainVisible) {
+          const bounds = getBoundedCurtainBounds(m.viewportW, m.viewportH, pxScaleX, pxScaleY);
+          if (bounds.key !== lastCurtainKeyRef.current) {
+            lastCurtainKeyRef.current = bounds.key;
+            curtainPathRef.current.setAttribute("d", bounds.d);
           }
-        } else {
-          curtainPathRef.current.style.display = "";
-          curtainPathRef.current.setAttribute(
-            "d",
-            getBoundedCurtainBounds(m.viewportW, m.viewportH, pxScaleX, pxScaleY).d,
-          );
           curtainPathRef.current.style.opacity = curtainOpacity.toFixed(3);
         }
       }
@@ -387,75 +381,49 @@ export function CertificationContactTransition({
         wipeRectRef.current.setAttribute("width", (halfSpread * 2).toFixed(1));
       }
 
-      if (isMobile) {
-        const hideOversizedRaster = logoScaleMultiplier > 6;
+      // Hide oversized 3225x1087 raster textures above 3.5x zoom on all viewports to prevent Skia raster stalls.
+      const hideOversizedRaster = logoScaleMultiplier > 3.5;
 
-        if (blueLayerRef.current) {
-          const showBlue = blueFillOpacity > 0.005;
-          blueLayerRef.current.style.display = showBlue ? "" : "none";
-          if (showBlue) blueLayerRef.current.style.opacity = blueFillOpacity.toFixed(3);
-        }
-        if (blueFillImgRef.current) {
-          blueFillImgRef.current.style.display = hideOversizedRaster ? "none" : "";
-        }
-        if (glowLayerRef.current) {
-          const showGlow = glowMixOpacity > 0.005;
-          glowLayerRef.current.style.display = showGlow ? "" : "none";
-          if (showGlow) glowLayerRef.current.style.opacity = glowMixOpacity.toFixed(3);
-        }
-        if (logoGroupRef.current) {
-          const showLogo = logoBodyOpacity > 0.005;
-          logoGroupRef.current.style.display = showLogo ? "" : "none";
-          if (showLogo) logoGroupRef.current.style.opacity = logoBodyOpacity.toFixed(3);
-        }
-        if (logoOutlineImgRef.current) {
-          logoOutlineImgRef.current.style.display = hideOversizedRaster ? "none" : "";
-        }
-        if (bloomRef.current) {
-          const showBloom = bloomOpacity > 0.005;
-          bloomRef.current.style.visibility = showBloom ? "visible" : "hidden";
-          if (showBloom) {
-            bloomRef.current.style.opacity = bloomOpacity.toFixed(3);
-            bloomRef.current.style.transform = `translate3d(-50%, -50%, 0) scale(${(bloomScale * horizontalStretch).toFixed(4)}, ${bloomScale.toFixed(4)})`;
-          }
-        }
-        if (breakthroughRef.current) {
-          const showBreakthrough = breakthroughOpacity > 0.005;
-          breakthroughRef.current.style.visibility = showBreakthrough ? "visible" : "hidden";
-          if (showBreakthrough) breakthroughRef.current.style.opacity = breakthroughOpacity.toFixed(3);
-        }
-      } else {
-        if (blueLayerRef.current) {
-          blueLayerRef.current.style.display = "";
-          blueLayerRef.current.style.opacity = blueFillOpacity.toFixed(3);
-        }
-        if (blueFillImgRef.current) blueFillImgRef.current.style.display = "";
-        if (glowLayerRef.current) {
-          glowLayerRef.current.style.display = "";
-          glowLayerRef.current.style.opacity = glowMixOpacity.toFixed(3);
-        }
-        if (logoGroupRef.current) {
-          logoGroupRef.current.style.display = "";
-          logoGroupRef.current.style.opacity = logoBodyOpacity.toFixed(3);
-        }
-        if (logoOutlineImgRef.current) logoOutlineImgRef.current.style.display = "";
-        if (bloomRef.current) {
-          bloomRef.current.style.visibility = "";
+      if (blueLayerRef.current) {
+        const showBlue = blueFillOpacity > 0.005;
+        blueLayerRef.current.style.display = showBlue ? "" : "none";
+        if (showBlue) blueLayerRef.current.style.opacity = blueFillOpacity.toFixed(3);
+      }
+      if (blueFillImgRef.current) {
+        blueFillImgRef.current.style.display = hideOversizedRaster ? "none" : "";
+      }
+      if (glowLayerRef.current) {
+        const showGlow = glowMixOpacity > 0.005;
+        glowLayerRef.current.style.display = showGlow ? "" : "none";
+        if (showGlow) glowLayerRef.current.style.opacity = glowMixOpacity.toFixed(3);
+      }
+      if (logoGroupRef.current) {
+        const showLogo = logoBodyOpacity > 0.005;
+        logoGroupRef.current.style.display = showLogo ? "" : "none";
+        if (showLogo) logoGroupRef.current.style.opacity = logoBodyOpacity.toFixed(3);
+      }
+      if (logoOutlineImgRef.current) {
+        logoOutlineImgRef.current.style.display = hideOversizedRaster ? "none" : "";
+      }
+      if (bloomRef.current) {
+        const showBloom = bloomOpacity > 0.005;
+        bloomRef.current.style.visibility = showBloom ? "visible" : "hidden";
+        if (showBloom) {
           bloomRef.current.style.opacity = bloomOpacity.toFixed(3);
           bloomRef.current.style.transform = `translate3d(-50%, -50%, 0) scale(${(bloomScale * horizontalStretch).toFixed(4)}, ${bloomScale.toFixed(4)})`;
         }
-        if (breakthroughRef.current) {
-          breakthroughRef.current.style.visibility = "";
-          breakthroughRef.current.style.opacity = breakthroughOpacity.toFixed(3);
-        }
+      }
+      if (breakthroughRef.current) {
+        const showBreakthrough = breakthroughOpacity > 0.005;
+        breakthroughRef.current.style.visibility = showBreakthrough ? "visible" : "hidden";
+        if (showBreakthrough) breakthroughRef.current.style.opacity = breakthroughOpacity.toFixed(3);
       }
     };
 
     drawRef.current = drawFrame;
-    syncMetrics();
-    drawFrame();
 
     const ro = new ResizeObserver(() => {
+      lastDrawnY = Number.NaN;
       syncMetrics();
       drawFrame();
     });

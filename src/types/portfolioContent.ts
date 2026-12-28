@@ -1,5 +1,8 @@
+import { mediaUrl } from "../lib/mediaUrl";
+export { mediaUrl };
 import type { Bilingual, SiteSettings } from "./siteSettings";
 import { policyPages } from "../features/policies/pages";
+import { validateMediaFieldValue } from "../lib/mediaCarousel";
 
 const pair = (id: string, en = id): Bilingual => ({ id, en });
 
@@ -158,18 +161,6 @@ export function normalizeCopy<T extends Record<string, Bilingual>>(raw: unknown,
   return Object.fromEntries(Object.entries(defaults).map(([k, v]) => [k, bilingual(input[k], v)])) as T;
 }
 
-export function mediaUrl(raw: unknown) {
-  if (typeof raw !== "string") return "";
-  const value = raw.trim();
-  if (/[\x00-\x1f\\]/.test(value)) return "";
-  if (/^\/(?!\/)/.test(value)) return value;
-  if (!/^https?:\/\/[^/\s]/i.test(value)) return "";
-  try {
-    const url = new URL(value);
-    return url.username || url.password ? "" : value;
-  } catch { return ""; }
-}
-
 export const destinations = {
   "@email": "Email", "@whatsapp": "WhatsApp", "@resume": "CV",
   "@linkedin": "LinkedIn", "@github": "GitHub", "@instagram": "Instagram", "@youtube": "YouTube",
@@ -213,10 +204,14 @@ export function resolveLink(target: string, site: SiteSettings) {
   return linkTarget(target);
 }
 
+export function mediaFieldUrl(raw: unknown) {
+  return validateMediaFieldValue(raw, mediaUrl);
+}
+
 function images<T extends Record<string, string>>(raw: unknown, defaults: T): T {
   const input = object(raw);
   return Object.fromEntries(Object.entries(defaults).map(([k, v]) =>
-    [k, typeof input[k] === "string" ? mediaUrl(input[k]) : v])) as T;
+    [k, typeof input[k] === "string" ? mediaFieldUrl(input[k]) : v])) as T;
 }
 
 function entries<T extends Topic>(raw: unknown, defaults: T[], create: (item: Topic, href: string) => T): T[] {

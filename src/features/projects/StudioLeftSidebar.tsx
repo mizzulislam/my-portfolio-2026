@@ -1,3 +1,4 @@
+import { useTheme } from "@/src/app/ThemeContext";
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Blocks, ChevronDown,
@@ -9,7 +10,7 @@ import { Tooltip } from "@/src/components/ui/Tooltip";
 import { elementTypes, blockLabel } from "./ProjectCanvas";
 import { ProjectMediaLibrary, type MediaEntry } from "./ProjectMediaLibrary";
 import { STUDIO_TEMPLATES, type StudioTemplateKey } from "./StudioHeader";
-import type { BlockItem, BlockStyle, BlockType } from "./editorBlockTypes";
+import type { BlockItem, BlockPreset, BlockStyle, BlockType } from "./editorBlockTypes";
 import type { FrameConfig } from "./projectContent";
 import { cn } from "@/src/lib/utils";
 
@@ -65,18 +66,8 @@ function getLayerChildren(block: BlockItem): { label: string }[] {
 }
 
 function StudioBrandMark() {
-  const [isDark, setIsDark] = useState(() =>
-    typeof document !== "undefined" ? document.documentElement.classList.contains("dark") : true,
-  );
+  const { isDark } = useTheme();
 
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    const sync = () => setIsDark(document.documentElement.classList.contains("dark"));
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    return () => observer.disconnect();
-  }, []);
 
   return (
     <img
@@ -183,7 +174,7 @@ export interface StudioLeftDrawerProps {
   onSelectBlock: (block: BlockItem, additive?: boolean) => void;
   onSelectBlocks: (ids: string[]) => void;
   onAddBlock: (type: BlockType, media?: MediaEntry) => void;
-  onInsertPresetBlock: (preset: { type: BlockType; data: any; style?: BlockStyle; w?: number; h?: number }) => void;
+  onInsertPresetBlock: (preset: BlockPreset) => void;
   onUpdateBlock: (id: string, changes: Partial<BlockItem>) => void;
   onUpdateGroupBlocks: (ids: string[], changes: Partial<BlockItem>) => void;
   onMoveLayer: (id: string, dir: "up" | "down" | "front" | "back") => void;

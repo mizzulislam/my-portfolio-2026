@@ -3,6 +3,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/src/component
 import { Input } from "@/src/components/ui/input";
 import { WorkApproachComposition } from "@/src/components/sections/WorkApproachSection";
 import { workImageUrl } from "@/src/features/work-experience/workDeskContent";
+import { isMediaCarouselValue, parseMediaList } from "@/src/lib/mediaCarousel";
 import type { Bilingual } from "@/src/types/siteSettings";
 import type { WorkApproachContent, WorkApproachModeContent, WorkApproachStep } from "@/src/types/workApproachContent";
 import { portfolioModeLabels, type PortfolioMode } from "@/src/types/portfolioMode";
@@ -44,9 +45,10 @@ export function WorkApproachContentEditor({ content, language, mode, onLabelChan
           <BilingualInput id={`${prefix}-description`} label="Deskripsi Singkat" value={copy.description} onChange={(value) => setModeField("description", value)} multiline />
         </FieldGroup>
         <Field>
-          <FieldLabel htmlFor={photoId}>Foto Section</FieldLabel>
+          <FieldLabel htmlFor={photoId}>Media Section</FieldLabel>
           <ImageUpload
-            label="Foto Section"
+            label="Foto atau Video Section"
+            allowVideo
             value={workImageUrl(copy.photoUrl)}
             onChange={(value) => setModeField("photoUrl", value)}
             className="mb-0"
@@ -54,22 +56,30 @@ export function WorkApproachContentEditor({ content, language, mode, onLabelChan
         </Field>
       </div>
       <Field className="lg:col-start-1 lg:row-start-2">
-        <Input
-          id={photoId}
-          aria-label="URL atau path gambar"
-          aria-describedby={`${photoId}-hint`}
-          value={copy.photoUrl}
-          onChange={(event) => setModeField("photoUrl", event.target.value)}
-          placeholder="https://… atau /assets/…"
-        />
-        <FieldDescription id={`${photoId}-hint`}>Kosongkan URL atau hapus foto untuk menyembunyikan media pada mode ini.</FieldDescription>
+        {isMediaCarouselValue(copy.photoUrl) ? (
+          <FieldDescription id={`${photoId}-hint`}>
+            Mode carousel aktif ({parseMediaList(copy.photoUrl).length} slide). Kelola urutan atau tambah media pada panel di atas.
+          </FieldDescription>
+        ) : (
+          <>
+            <Input
+              id={photoId}
+              aria-label="URL atau path media"
+              aria-describedby={`${photoId}-hint`}
+              value={copy.photoUrl}
+              onChange={(event) => setModeField("photoUrl", event.target.value)}
+              placeholder="https://… atau /assets/…"
+            />
+            <FieldDescription id={`${photoId}-hint`}>Unggah foto atau video, pilih Mode Carousel untuk beberapa foto, atau isi URL. Kosongkan untuk menyembunyikan media.</FieldDescription>
+          </>
+        )}
       </Field>
       <WorkApproachPreview content={content} language={language} mode={mode} />
       <BilingualInput
         id={`${prefix}-alt`}
-        label="Teks Alternatif Foto"
+        label="Teks Alternatif Media"
         hideLabel
-        hint="Teks alternatif foto untuk pembaca layar."
+        hint="Teks alternatif atau deskripsi media untuk pembaca layar."
         value={copy.photoAlt}
         onChange={(value) => setModeField("photoAlt", value)}
         className="lg:col-start-2 lg:row-start-2"

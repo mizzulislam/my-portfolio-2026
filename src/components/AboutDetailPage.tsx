@@ -24,6 +24,7 @@ import { getSafeImageUrl } from "../lib/imageHelper";
 import { useDocumentSeo, buildBreadcrumbSchema, SITE_NAME, SITE_ORIGIN } from "../lib/seo";
 import { getSubpageReturnTarget, markReturningToHome } from "../lib/homeReturnState";
 import { cn } from "../lib/utils";
+import { lockPageScroll } from "../lib/pageScrollLock";
 
 const FALLBACK_PORTFOLIO_PHOTOS = [
   {
@@ -59,7 +60,7 @@ interface AboutDetailPageProps {
   lang: "en" | "id";
   setLang: (lang: "en" | "id") => void;
   toggleMusic: () => void;
-  isMusicPlaying: boolean;
+  isMusicPlaying?: boolean;
   contactLabel: string;
   aboutText: string;
   stat1: string;
@@ -171,6 +172,14 @@ function TunnelPhotoCard({
   // Closer cards always stack cleanly in front of deeper distant cards
   const zIndex = useTransform(progress, (t) => Math.round((t + 1) * 100));
   const pointerEvents = useTransform(opacity, (o) => (o > 0.25 ? "auto" : "none"));
+  const photoButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const syncVisibility = (value: number) => {
+      if (photoButton.current) photoButton.current.inert = value <= 0.25;
+    };
+    syncVisibility(opacity.get());
+    return opacity.on("change", syncVisibility);
+  }, [opacity]);
 
   const sizeClass =
     node.aspect === "portrait"
@@ -181,6 +190,7 @@ function TunnelPhotoCard({
 
   return (
     <motion.button
+      ref={photoButton}
       type="button"
       onClick={() => onSelect(node)}
       style={{
@@ -250,6 +260,27 @@ export default function AboutDetailPage({
   const containerRef = useRef<HTMLDivElement>(null);
   const [activeChapter, setActiveChapter] = useState(0);
   const [selectedPhoto, setSelectedPhoto] = useState<PhotoNode | null>(null);
+  const closePreview = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!selectedPhoto) return;
+    const trigger = document.activeElement;
+    const unlock = lockPageScroll();
+    closePreview.current?.focus({ preventScroll: true });
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelectedPhoto(null);
+      // The close button is the only interactive element in this dialog.
+      if (event.key === "Tab") {
+        event.preventDefault();
+        closePreview.current?.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      unlock();
+      if (trigger instanceof HTMLElement) trigger.focus({ preventScroll: true });
+    };
+  }, [selectedPhoto]);
   const { items: aboutPhotos } = useAboutPhotos();
   const { about_page_content: aboutContent } = useSiteSettings();
   const chapters = aboutContent.chapters;
@@ -296,7 +327,7 @@ export default function AboutDetailPage({
       ...slot,
       id: `${ch.id || `ch${chapterIndex + 1}`}-${slotIdx + 1}`,
       chapterIndex,
-      src: `/assets/creative-ledger/about-me/ch${chapterIndex + 1}-${slotIdx + 1}.webp`,
+      src: FALLBACK_PORTFOLIO_PHOTOS[slotIdx % FALLBACK_PORTFOLIO_PHOTOS.length].src,
       captionId: `${ch.title.id} — Dokumentasi ${slotIdx + 1}`,
       captionEn: `${ch.title.en} — Archive ${slotIdx + 1}`,
       fallbackBg:
@@ -315,8 +346,6 @@ export default function AboutDetailPage({
   });
 
   useEffect(() => {
-    document.documentElement.style.overflow = "";
-    document.body.style.overflow = "";
     window.scrollTo(0, 0);
   }, []);
 
@@ -362,7 +391,7 @@ export default function AboutDetailPage({
     const ratio = clamped / Math.max(1, chapters.length - 1);
     window.scrollTo({
       top: ratio * maxScrollable,
-      behavior: "smooth",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
     });
   };
 
@@ -496,7 +525,7 @@ export default function AboutDetailPage({
                 type="button"
                 onClick={() => jumpToChapter(activeChapter - 1)}
                 disabled={activeChapter === 0}
-                aria-label="Previous chapter"
+                aria-label={lang === "id" ? "Bab sebelumnya" : "Previous chapter"}
                 className="p-1.5 rounded-full text-muted-foreground hover:text-foreground disabled:opacity-25 transition-colors cursor-pointer"
               >
                 <ChevronLeft className="size-4" />
@@ -551,7 +580,7 @@ export default function AboutDetailPage({
                 type="button"
                 onClick={() => jumpToChapter(activeChapter + 1)}
                 disabled={activeChapter === chapters.length - 1}
-                aria-label="Next chapter"
+                aria-label={lang === "id" ? "Bab berikutnya" : "Next chapter"}
                 className="p-1.5 rounded-full text-muted-foreground hover:text-foreground disabled:opacity-25 transition-colors cursor-pointer"
               >
                 <ChevronRight className="size-4" />
@@ -594,14 +623,14 @@ export default function AboutDetailPage({
               )}
             >
               {aboutContent.metrics.map((metric) => {
-                const match = metric.value.trim().match(/^(\d+)(\+?)$/);
+                const match = metric.value.trim().match(/^(0|[1-9]\d*)(\+?)$/);
                 return (
                   <div key={metric.id}>
                     <p className="font-display text-2xl sm:text-3xl md:text-[2.15rem] leading-none tracking-tight font-extrabold text-primary tabular-nums">
-                      {match ? (
+                      {match && Number.isSafeInteger(Number(match[1])) ? (
                         <>
                           <AnimatedCounter to={Number(match[1])} />
-                          {Number(match[1]) > 0 && match[2]}
+                          {match[2]}
                         </>
                       ) : (
                         metric.value
@@ -665,6 +694,9 @@ export default function AboutDetailPage({
             className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
           >
             <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="photo-caption"
               initial={{ scale: 0.92, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.92, opacity: 0 }}
@@ -674,7 +706,8 @@ export default function AboutDetailPage({
               <button
                 type="button"
                 onClick={() => setSelectedPhoto(null)}
-                aria-label="Close preview"
+                ref={closePreview}
+                aria-label={lang === "id" ? "Tutup pratinjau" : "Close preview"}
                 className="absolute top-3 right-3 z-10 size-8 rounded-full bg-black/50 text-white flex items-center justify-center hover:bg-black/75 transition-colors cursor-pointer"
               >
                 <X className="size-4" />
@@ -703,7 +736,7 @@ export default function AboutDetailPage({
                 />
               </div>
               <div className="p-4 flex items-center justify-between gap-3">
-                <p className="text-xs sm:text-sm font-medium">
+                <p id="photo-caption" className="text-xs sm:text-sm font-medium">
                   {lang === "id"
                     ? selectedPhoto.captionId
                     : selectedPhoto.captionEn}

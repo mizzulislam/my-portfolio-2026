@@ -1,5 +1,6 @@
-import { lazy, Suspense, useCallback, useLayoutEffect, useState, useEffect, useRef } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { lazy, memo, startTransition, Suspense, useCallback, useLayoutEffect, useMemo, useState, useEffect, useRef } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useIsMusicPlaying } from "../hooks/usePortfolioMusic";
 import { useLocation } from "react-router-dom";
 import { ReactLenis, useLenis } from "lenis/react";
 import {
@@ -11,6 +12,7 @@ import { preloadSection, sectionPreloadEnabled, useIdlePreload, useSectionPreloa
 import { useSiteSettings } from "../hooks/useSiteSettings";
 import { usePortfolioSkills } from "../hooks/usePortfolioSkills";
 import { useDocumentSeo, SITE_NAME, SITE_ORIGIN, DEFAULT_OG_IMAGE } from "../lib/seo";
+import type { LandingContent, SkillsOverviewContent } from "../types/siteSettings";
 import type { Translation } from "../types";
 
 // Layout Components
@@ -48,6 +50,166 @@ function DeskScene({ ready, id, children, onReady }: {
   if (!ready) return placeholder;
   return <Suspense fallback={placeholder}>{children}<DeskMounted onReady={onReady} /></Suspense>;
 }
+
+function Section3DesksSlot({
+  section3Slide,
+  setSection3Slide,
+  subscribeIntroStart,
+  requestedDesk,
+  landingContent,
+  fullName,
+  isDark,
+  lang,
+  isMenuOpen,
+}: {
+  section3Slide: "education" | "work";
+  setSection3Slide: (slide: "education" | "work") => void;
+  subscribeIntroStart: (listener: () => void) => () => void;
+  requestedDesk: boolean;
+  landingContent: LandingContent;
+  fullName: string;
+  isDark: boolean;
+  lang: "id" | "en";
+  isMenuOpen: boolean;
+}) {
+  const desksRef = useRef<HTMLDivElement>(null);
+  const [introStarted, setIntroStarted] = useState(false);
+  const [deskMounted, setDeskMounted] = useState(false);
+  const [isSliding, setIsSliding] = useState(false);
+  const prevSlideRef = useRef(section3Slide);
+  const onDeskReady = useCallback(() => setDeskMounted(true), []);
+
+  useEffect(() => {
+    if (prevSlideRef.current === section3Slide) return;
+    prevSlideRef.current = section3Slide;
+    setIsSliding(true);
+    const timer = window.setTimeout(() => setIsSliding(false), 580);
+    return () => window.clearTimeout(timer);
+  }, [section3Slide]);
+
+  useEffect(() => subscribeIntroStart(() => setIntroStarted(true)), [subscribeIntroStart]);
+
+  const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+  const prepareEarly = sectionPreloadEnabled && introStarted && !saveData && !requestedDesk;
+  const desksNear = useSectionPreload(desksRef, 1);
+  const earlyDesk = useIdlePreload(prepareEarly && !desksNear, 300);
+  const showActive = earlyDesk || desksNear || requestedDesk || deskMounted;
+  const otherReady = useIdlePreload(deskMounted && (!saveData || desksNear), 600);
+  const desksInView = useSectionPreload(desksRef, 0);
+  const showBoth = otherReady || desksInView;
+
+  return (
+    <div ref={desksRef} data-desks-track="true" className="relative z-30 w-full overflow-x-clip">
+      <motion.div
+        initial={false}
+        animate={{ x: section3Slide === "education" ? "0%" : "-50%" }}
+        transition={{
+          duration: 0.52,
+          ease: [0.22, 1, 0.36, 1],
+        }}
+        className={isSliding ? "flex w-[200%] items-stretch md:will-change-transform" : "flex w-[200%] items-stretch"}
+      >
+        <div
+          className={
+            section3Slide === "education"
+              ? "w-1/2 shrink-0"
+              : isSliding
+                ? "w-1/2 shrink-0 pointer-events-none"
+                : "w-1/2 shrink-0 pointer-events-none invisible"
+          }
+        >
+          <DeskScene id={educationSectionId} onReady={onDeskReady} ready={showBoth || (showActive && section3Slide === "education")}>
+            <EducationDeskShowcase
+              content={landingContent}
+              isDark={isDark}
+              lang={lang}
+              isActive={section3Slide === "education"}
+              autoStartGuide={!isMenuOpen}
+              onPrevSection={() => setSection3Slide("work")}
+              onNextSection={() => setSection3Slide("work")}
+            />
+          </DeskScene>
+        </div>
+        <div
+          className={
+            section3Slide === "work"
+              ? "w-1/2 shrink-0"
+              : isSliding
+                ? "w-1/2 shrink-0 pointer-events-none"
+                : "w-1/2 shrink-0 pointer-events-none invisible"
+          }
+        >
+          <DeskScene id={workSectionId} onReady={onDeskReady} ready={showBoth || (showActive && section3Slide === "work")}>
+            <WorkExperienceDeskShowcase
+              isDark={isDark}
+              lang={lang}
+              content={landingContent}
+              fullName={fullName}
+              isActive={section3Slide === "work"}
+              autoStartGuide={!isMenuOpen}
+              onPrevSection={() => setSection3Slide("education")}
+              onNextSection={() => setSection3Slide("education")}
+            />
+          </DeskScene>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+function SkillsOverviewSlot({
+  t,
+  lang,
+  content,
+}: {
+  t: Translation;
+  lang: "id" | "en";
+  content: SkillsOverviewContent;
+}) {
+  const skills = usePortfolioSkills(t, lang);
+  return <SkillsOverview t={t} lang={lang} data={skills.data} content={content} sectionRef={skills.overviewRef} />;
+}
+
+function CertificationSectionSlot({
+  lang,
+  t,
+  content,
+  modeQuery,
+  returningNearCert,
+}: {
+  lang: "id" | "en";
+  t: Translation;
+  content: LandingContent["certifications_overview"];
+  modeQuery: string;
+  returningNearCert: boolean;
+}) {
+  const certRef = useRef<HTMLElement>(null);
+  const certNear = useSectionPreload(certRef, 1.5);
+  const certificates = useCertificateCollection(certNear || returningNearCert);
+  return (
+    <CertificationSection
+      lang={lang}
+      sectionRef={certRef}
+      data={certificates}
+      content={content}
+      modeQuery={modeQuery}
+    />
+  );
+}
+
+const MemoSidebar = memo(Sidebar);
+const MemoNavbar = memo(Navbar);
+const MemoHero = memo(Hero);
+const MemoModeVideoShowcase = memo(ModeVideoShowcase);
+const MemoSection3DesksSlot = memo(Section3DesksSlot);
+const MemoWorkApproachSection = memo(WorkApproachSection);
+const MemoPixelTransition = memo(PixelTransition);
+const MemoProjectArchiveSection = memo(ProjectArchiveSection);
+const MemoSkillsOverviewSlot = memo(SkillsOverviewSlot);
+const MemoCertificationSectionSlot = memo(CertificationSectionSlot);
+const MemoContactPostcard = memo(ContactPostcard);
+const MemoCertificationContactTransition = memo(CertificationContactTransition);
+const MemoFooter = memo(Footer);
 
 const workSectionId = "experience-showcase";
 const educationSectionId = "education-showcase";
@@ -99,9 +261,9 @@ function captureHomeSnapshot(
   mode: "analyst" | "creator",
 ): HomeReturnSnapshot {
   const scrollY = Math.round(window.scrollY);
-  if (mode === "creator") {
+  if (mode === "creator" || scrollY <= 4) {
     return {
-      scrollY,
+      scrollY: Math.max(0, scrollY),
       sectionId: "hero",
       sectionOffset: Math.max(0, scrollY),
       slide,
@@ -348,7 +510,7 @@ interface HomePageProps {
   setLang: (lang: "id" | "en") => void;
   isDark: boolean;
   setIsDark: (dark: boolean) => void;
-  isMusicPlaying: boolean;
+  isMusicPlaying?: boolean;
   toggleMusic: () => void;
   onHeroScrollStart: () => void;
   onScrollMusicProgress: (progress: {
@@ -363,13 +525,13 @@ interface HomePageProps {
 }
 
 export default function HomePage({
-  t, lang, setLang, isDark, setIsDark, isMusicPlaying, toggleMusic,
+  t, lang, setLang, isDark, setIsDark, toggleMusic,
   onHeroScrollStart, onScrollMusicProgress,
   identityMode, setIdentityMode, section3Slide, setSection3Slide,
 }: HomePageProps) {
   const { state } = useLocation();
-  const [heroIntroRatio, setHeroIntroRatio] = useState(0);
   const heroIntroRatioRef = useRef(0);
+  const modeShowcaseTopRef = useRef<number | null>(null);
   const [initialReturn] = useState<HomeReturnSnapshot | null>(() =>
     consumeHomeReturnSnapshot(state),
   );
@@ -382,7 +544,6 @@ export default function HomePage({
   }, []);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [contactFormOpen, setContactFormOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
   const [deskNavigation, setDeskNavigation] = useState<{ id: string; direct: boolean } | null>(() => {
     if (initialReturn) return null;
     const id = linkedSection();
@@ -391,15 +552,27 @@ export default function HomePage({
       ? { id: id === "project-carousel" ? "my-projects" : id, direct: true }
       : null;
   });
-  const desksRef = useRef<HTMLDivElement>(null);
-  const [introStarted, setIntroStarted] = useState(false);
-  const [deskMounted, setDeskMounted] = useState(false);
-  const onIntroStart = useCallback(() => setIntroStarted(true), []);
-  const onDeskReady = useCallback(() => setDeskMounted(true), []);
-  const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-  const prepareEarly = sectionPreloadEnabled && introStarted && !saveData && !deskNavigation;
-  const desksNear = useSectionPreload(desksRef, 1);
-  const earlyDesk = useIdlePreload(prepareEarly && !desksNear, 300);
+  const introSignalRef = useRef<{ started: boolean; listeners: Set<() => void> }>({
+    started: false,
+    listeners: new Set(),
+  });
+  const onIntroStart = useCallback(() => {
+    const signal = introSignalRef.current;
+    if (signal.started) return;
+    signal.started = true;
+    signal.listeners.forEach((listener) => listener());
+  }, []);
+  const subscribeIntroStart = useCallback((listener: () => void) => {
+    const signal = introSignalRef.current;
+    if (signal.started) {
+      listener();
+      return () => {};
+    }
+    signal.listeners.add(listener);
+    return () => {
+      signal.listeners.delete(listener);
+    };
+  }, []);
   const requestedDesk =
     deskNavigation?.id === workSectionId ||
     deskNavigation?.id === educationSectionId ||
@@ -408,50 +581,49 @@ export default function HomePage({
         initialReturn.sectionId !== "hero" &&
         initialReturn.sectionId !== "mode-showcase",
     );
+  const navState = state as { explicitSectionTarget?: boolean; openFolderId?: string } | null;
   const returningSkipProjectIntro = Boolean(
-    initialReturn &&
+    (initialReturn &&
       ["my-projects", "skills", "certifications", "contact", "footer"].includes(
         initialReturn.sectionId,
-      ),
+      )) ||
+      (window.location.hash === "#my-projects" && (navState?.explicitSectionTarget || navState?.openFolderId)),
   );
   const returningNearCert = Boolean(
     initialReturn &&
       ["certifications", "contact", "footer"].includes(initialReturn.sectionId),
   );
-  const showActive = earlyDesk || desksNear || requestedDesk || deskMounted;
-  // Mount the other slide only after the active lazy module has committed.
-  // Keep both in place on approach, including during the horizontal animation.
-  const otherReady = useIdlePreload(deskMounted && (!saveData || desksNear), 600);
-  const desksInView = useSectionPreload(desksRef, 0);
-  const showBoth = otherReady || desksInView;
   const settings = useSiteSettings();
-  const skills = usePortfolioSkills(t, lang);
   const skillsPinRef = useRef<HTMLDivElement>(null);
-  const certRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const pin = skillsPinRef.current;
     if (!pin) return;
-    const syncTop = () => {
+    const applyPinHeight = (height: number) => {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (reduced) {
         pin.style.removeProperty("top");
         return;
       }
-      const excess = Math.max(0, pin.getBoundingClientRect().height - window.innerHeight);
+      const excess = Math.max(0, height - window.innerHeight);
       pin.style.top = `${-excess}px`;
     };
-    syncTop();
-    const ro = new ResizeObserver(syncTop);
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      const h =
+        entry?.borderBoxSize?.[0]?.blockSize ??
+        entry?.contentRect.height ??
+        pin.getBoundingClientRect().height;
+      applyPinHeight(h);
+    });
     ro.observe(pin);
-    window.addEventListener("resize", syncTop, { passive: true });
+    const onResize = () => applyPinHeight(pin.getBoundingClientRect().height);
+    window.addEventListener("resize", onResize, { passive: true });
     return () => {
       ro.disconnect();
-      window.removeEventListener("resize", syncTop);
+      window.removeEventListener("resize", onResize);
     };
   }, []);
-  const certNear = useSectionPreload(certRef, 1.5);
-  const certificates = useCertificateCollection(certNear || returningNearCert);
   const modeQuery = identityMode === "creator" ? "?mode=seni" : "";
   const { full_name, landing_content } = settings;
   const displayName = full_name?.trim() || SITE_NAME;
@@ -507,18 +679,31 @@ export default function HomePage({
     },
   });
 
-  const navigateToDesk = (id: string) => {
-    if (identityMode === "creator") {
-      setIdentityMode("analyst");
-    }
+  const identityModeRef = useRef(identityMode);
+  identityModeRef.current = identityMode;
+
+  const navigateToDesk = useCallback((id: string) => {
+    const valid =
+      id === workSectionId ||
+      id === educationSectionId ||
+      id === "mode-showcase" ||
+      id === "work-approach" ||
+      id === "my-projects" ||
+      isContentSection(id);
+    if (!valid) return false;
     if (isContentSection(id)) window.dispatchEvent(new Event("portfolio:navigate"));
     preloadSection(id);
-    if (id === workSectionId || id === educationSectionId) {
-      setSection3Slide(id === workSectionId ? "work" : "education");
-    } else if (id !== "mode-showcase" && id !== "work-approach" && id !== "my-projects" && !isContentSection(id)) return false;
-    setDeskNavigation({ id, direct: false });
+    startTransition(() => {
+      if (identityModeRef.current === "creator") {
+        setIdentityMode("analyst");
+      }
+      if (id === workSectionId || id === educationSectionId) {
+        setSection3Slide(id === workSectionId ? "work" : "education");
+      }
+      setDeskNavigation({ id, direct: false });
+    });
     return true;
-  };
+  }, [setIdentityMode, setSection3Slide]);
 
   useLayoutEffect(() => {
     if (!initialReturn) return;
@@ -540,26 +725,38 @@ export default function HomePage({
       writeHomeReturnSnapshot(captureHomeSnapshot(section3Slide, identityMode));
     };
     const handleScrollSave = () => {
-      if (timer !== null) return;
+      if (timer !== null) window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         timer = null;
         persistSnapshot();
-      }, 120);
+      }, 380);
     };
     const handleBeforeAction = () => {
       if (window.location.pathname !== "/") return;
       writeHomeReturnSnapshot(captureHomeSnapshot(section3Slide, identityMode));
     };
+    const handleVisibilitySave = () => {
+      if (document.hidden) persistSnapshot();
+    };
 
+    let initialTimer: number | null = null;
     if (!isRestoringReturnRef.current) {
-      persistSnapshot();
+      initialTimer = window.setTimeout(() => {
+        initialTimer = null;
+        persistSnapshot();
+      }, 750);
     }
     window.addEventListener("scroll", handleScrollSave, { passive: true });
+    window.addEventListener("pagehide", handleBeforeAction);
+    document.addEventListener("visibilitychange", handleVisibilitySave);
     document.addEventListener("click", handleBeforeAction, true);
     document.addEventListener("pointerdown", handleBeforeAction, true);
     return () => {
+      if (initialTimer !== null) window.clearTimeout(initialTimer);
       if (timer !== null) window.clearTimeout(timer);
       window.removeEventListener("scroll", handleScrollSave);
+      window.removeEventListener("pagehide", handleBeforeAction);
+      document.removeEventListener("visibilitychange", handleVisibilitySave);
       document.removeEventListener("click", handleBeforeAction, true);
       document.removeEventListener("pointerdown", handleBeforeAction, true);
     };
@@ -609,7 +806,8 @@ export default function HomePage({
         setContactFormOpen(openForm);
         return;
       }
-      window.scrollTo({ top: window.scrollY + target.getBoundingClientRect().top, behavior: instant ? "instant" : "smooth" });
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({ top: window.scrollY + target.getBoundingClientRect().top, behavior: instant || reduce ? "instant" : "smooth" });
     });
     return () => {
       cancelAnimationFrame(frame);
@@ -617,11 +815,9 @@ export default function HomePage({
     };
   }, [deskNavigation]);
 
-  useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 50);
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+  const heroOnly = identityMode === "creator";
+  const reduceMotion = useReducedMotion();
+  const skipIntro = !!reduceMotion || deskNavigation !== null || initialReturn !== null;
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -647,35 +843,58 @@ export default function HomePage({
     }
   }, [identityMode]);
 
-  const handleHeroIntroProgress = useCallback((ratio: number) => {
-    heroIntroRatioRef.current = ratio;
-    setHeroIntroRatio(ratio);
-  }, []);
-
-  const heroOnly = identityMode === "creator";
-
-  useEffect(() => {
-    const computeVerticalRatio = () => {
-      if (heroOnly) return 0;
-      const section2Top = getSectionDocumentTop("mode-showcase") ?? window.innerHeight;
-      const span = Math.max(1, section2Top);
-      return Math.max(0, Math.min(1, window.scrollY / span));
-    };
-
+  const syncScrollMusicProgress = useCallback(() => {
+    let verticalRatio = 0;
+    if (!heroOnly && window.scrollY > 0) {
+      if (modeShowcaseTopRef.current === null) {
+        modeShowcaseTopRef.current = getSectionDocumentTop("mode-showcase");
+      }
+      const span = Math.max(1, modeShowcaseTopRef.current ?? window.innerHeight);
+      verticalRatio = Math.max(0, Math.min(1, window.scrollY / span));
+    }
     onScrollMusicProgress({
       introRatio: heroIntroRatioRef.current,
-      verticalRatio: computeVerticalRatio(),
+      verticalRatio,
       heroOnly,
     });
-  }, [heroIntroRatio, heroOnly, onScrollMusicProgress]);
+  }, [heroOnly, onScrollMusicProgress]);
+
+  const handleHeroIntroProgress = useCallback(
+    (ratio: number) => {
+      if (heroIntroRatioRef.current === ratio) return;
+      heroIntroRatioRef.current = ratio;
+      syncScrollMusicProgress();
+    },
+    [syncScrollMusicProgress],
+  );
 
   useEffect(() => {
-    const getVerticalRatio = () => {
-      if (heroOnly) return 0;
-      const section2Top = getSectionDocumentTop("mode-showcase") ?? window.innerHeight;
-      return Math.max(0, Math.min(1, window.scrollY / Math.max(1, section2Top)));
+    if (heroOnly) {
+      modeShowcaseTopRef.current = null;
+      syncScrollMusicProgress();
+      return;
+    }
+    const invalidateAnchorTop = () => {
+      modeShowcaseTopRef.current = null;
+      if (window.scrollY > 0) syncScrollMusicProgress();
     };
+    if (initialReturn || (window.location.hash && window.location.hash !== "#hero")) {
+      if (window.scrollY > 0) invalidateAnchorTop();
+    }
+    const anchor =
+      document.querySelector<HTMLElement>("[data-mode-showcase-anchor]") ??
+      document.getElementById("mode-showcase");
+    const ro = new ResizeObserver(invalidateAnchorTop);
+    if (anchor) ro.observe(anchor);
+    ro.observe(document.documentElement);
+    window.addEventListener("resize", invalidateAnchorTop, { passive: true });
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", invalidateAnchorTop);
+    };
+  }, [heroOnly, syncScrollMusicProgress]);
 
+  useEffect(() => {
     let touchStartY: number | null = null;
     let touchSwiped = false;
     const mountedAt = performance.now();
@@ -689,11 +908,7 @@ export default function HomePage({
       ) {
         onHeroScrollStart();
       }
-      onScrollMusicProgress({
-        introRatio: heroIntroRatioRef.current,
-        verticalRatio: getVerticalRatio(),
-        heroOnly,
-      });
+      syncScrollMusicProgress();
     };
 
     const handleWheel = (e: WheelEvent) => {
@@ -747,16 +962,41 @@ export default function HomePage({
       window.removeEventListener("touchmove", handleTouchMove);
       window.removeEventListener("touchend", handleTouchEnd);
     };
-  }, [heroOnly, deskNavigation, onHeroScrollStart, onScrollMusicProgress]);
+  }, [heroOnly, deskNavigation, onHeroScrollStart, syncScrollMusicProgress]);
 
-  return (
-    <ReactLenis root>
+  const certBeforeSection = useMemo(
+    () => (
+      <MemoCertificationSectionSlot
+        lang={lang}
+        t={t}
+        content={landing_content.certifications_overview}
+        modeQuery={modeQuery}
+        returningNearCert={returningNearCert}
+      />
+    ),
+    [lang, t, landing_content.certifications_overview, modeQuery, returningNearCert],
+  );
+
+  const contactPostcardSection = useMemo(
+    () => (
+      <MemoContactPostcard
+        lang={lang}
+        settings={settings}
+        formOpen={contactFormOpen}
+        onFormOpenChange={setContactFormOpen}
+      />
+    ),
+    [lang, settings, contactFormOpen],
+  );
+
+  const page = (
+    <>
       <div
         className={`min-h-screen w-full overflow-x-clip font-sans transition-colors duration-500 ${isDark ? "bg-[#020617] text-slate-200" : "bg-slate-50 text-slate-900"}`}
       >
 
       {!heroOnly && (
-        <Sidebar
+        <MemoSidebar
           settings={settings}
           isMenuOpen={isMenuOpen}
           setIsMenuOpen={setIsMenuOpen}
@@ -765,21 +1005,19 @@ export default function HomePage({
           lang={lang}
           setLang={setLang}
           toggleMusic={toggleMusic}
-          isMusicPlaying={isMusicPlaying}
           t={t}
           navEnKeys={navEnKeys}
           onNavigateSection={navigateToDesk}
         />
       )}
 
-      <Navbar
-        scrolled={scrolled}
+      <MemoNavbar
+        isMenuOpen={isMenuOpen}
         isDark={isDark}
         setIsDark={setIsDark}
         lang={lang}
         setLang={setLang}
         toggleMusic={toggleMusic}
-        isMusicPlaying={isMusicPlaying}
         setIsMenuOpen={setIsMenuOpen}
         t={t}
         navEnKeys={navEnKeys}
@@ -788,7 +1026,7 @@ export default function HomePage({
       />
 
       <main tabIndex={-1} className="outline-none">
-        <Hero
+        <MemoHero
           hero={landing_content.hero}
           isDark={isDark}
           t={t}
@@ -798,77 +1036,43 @@ export default function HomePage({
           onIntroStart={onIntroStart}
           onScrollStart={onHeroScrollStart}
           onIntroProgress={handleHeroIntroProgress}
-          skipIntro={deskNavigation !== null || initialReturn !== null}
+          skipIntro={skipIntro}
         />
         {!heroOnly && (
           <>
-        <ModeVideoShowcase settings={settings} isDark={isDark} lang={lang} skipIntro={deskNavigation !== null || initialReturn !== null} prepareEarly={prepareEarly} />
+        <MemoModeVideoShowcase
+          settings={settings}
+          isDark={isDark}
+          lang={lang}
+          skipIntro={skipIntro}
+          subscribeIntroStart={deskNavigation === null ? subscribeIntroStart : undefined}
+        />
         <div className="relative z-20 bg-background">
           {/* Section 3: Horizontal Carousel between Education & Work/Organization */}
-          <div ref={desksRef} data-desks-track="true" className="relative z-30 w-full overflow-x-clip">
-            <motion.div
-              initial={false}
-              animate={{ x: section3Slide === "education" ? "0%" : "-50%" }}
-              transition={{
-                duration: 0.52,
-                ease: [0.22, 1, 0.36, 1],
-              }}
-              className="flex w-[200%] items-stretch md:will-change-transform"
-            >
-              <div
-                className={
-                  section3Slide === "education"
-                    ? "w-1/2 shrink-0"
-                    : "w-1/2 shrink-0 pointer-events-none"
-                }
-              >
-                <DeskScene id={educationSectionId} onReady={onDeskReady} ready={showBoth || (showActive && section3Slide === "education")}>
-                  <EducationDeskShowcase
-                    content={landing_content}
-                    isDark={isDark}
-                    lang={lang}
-                    isActive={section3Slide === "education"}
-                    autoStartGuide={!isMenuOpen}
-                    onPrevSection={() => setSection3Slide("work")}
-                    onNextSection={() => setSection3Slide("work")}
-                  />
-                </DeskScene>
-              </div>
-              <div
-                className={
-                  section3Slide === "work"
-                    ? "w-1/2 shrink-0"
-                    : "w-1/2 shrink-0 pointer-events-none"
-                }
-              >
-                <DeskScene id={workSectionId} onReady={onDeskReady} ready={showBoth || (showActive && section3Slide === "work")}>
-                  <WorkExperienceDeskShowcase
-                    isDark={isDark}
-                    lang={lang}
-                    content={landing_content}
-                    fullName={full_name}
-                    isActive={section3Slide === "work"}
-                    autoStartGuide={!isMenuOpen}
-                    onPrevSection={() => setSection3Slide("education")}
-                    onNextSection={() => setSection3Slide("education")}
-                  />
-                </DeskScene>
-              </div>
-            </motion.div>
-          </div>
+          <MemoSection3DesksSlot
+            section3Slide={section3Slide}
+            setSection3Slide={setSection3Slide}
+            subscribeIntroStart={subscribeIntroStart}
+            requestedDesk={requestedDesk}
+            landingContent={landing_content}
+            fullName={full_name}
+            isDark={isDark}
+            lang={lang}
+            isMenuOpen={isMenuOpen}
+          />
           <div className="relative z-20">
-            <WorkApproachSection isDark={isDark} lang={lang} mode={identityMode} content={landing_content.work_approach} />
-            <PixelTransition isDark={isDark} />
-            <ProjectArchiveSection
+            <MemoWorkApproachSection isDark={isDark} lang={lang} mode={identityMode} content={landing_content.work_approach} />
+            <MemoPixelTransition isDark={isDark} />
+            <MemoProjectArchiveSection
               t={t}
               isDark={isDark}
               setIsDark={setIsDark}
               lang={lang}
               setLang={setLang}
-              isMusicPlaying={isMusicPlaying}
+              identityMode={identityMode}
               toggleMusic={toggleMusic}
               content={landing_content.projects_overview}
-              skipIntro={returningSkipProjectIntro}
+              skipIntro={!!reduceMotion || returningSkipProjectIntro}
             />
           </div>
         {/* Section 7 follows the project archive; next section slides over it like Hero -> Section 2. */}
@@ -884,20 +1088,14 @@ export default function HomePage({
               if (stageTop < -1) window.scrollBy({ top: stageTop, behavior: "instant" });
             }}
           >
-            <SkillsOverview t={t} lang={lang} data={skills.data} content={landing_content.skills_overview} sectionRef={skills.overviewRef} />
+            <MemoSkillsOverviewSlot t={t} lang={lang} content={landing_content.skills_overview} />
           </div>
           <div className="relative z-10 bg-card text-foreground shadow-[0_-18px_48px_-16px_rgba(2,6,23,0.14)] dark:bg-background dark:shadow-[0_-24px_60px_-16px_rgba(0,0,0,0.65)]">
-            <CertificationContactTransition
+            <MemoCertificationContactTransition
               isDark={isDark}
               modeKey={identityMode}
-              beforeSection={
-                <CertificationSection lang={lang} sectionRef={certRef} data={certificates}
-                  content={landing_content.certifications_overview} modeQuery={modeQuery} />
-              }
-              contactSection={
-                <ContactPostcard lang={lang} settings={settings}
-                  formOpen={contactFormOpen} onFormOpenChange={setContactFormOpen} />
-              }
+              beforeSection={certBeforeSection}
+              contactSection={contactPostcardSection}
             />
           </div>
         </div>
@@ -907,7 +1105,7 @@ export default function HomePage({
       </main>
 
       {!heroOnly && (
-        <Footer
+        <MemoFooter
           isDark={isDark}
           lang={lang}
           identityMode={identityMode}
@@ -917,30 +1115,51 @@ export default function HomePage({
       )}
 
       {/* Music Notifier at Bottom Right */}
-      <AnimatePresence>
-        {isMusicPlaying && (
-          <motion.div
-            initial={{ opacity: 0, y: 10, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.96 }}
-            transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed bottom-3 right-3 sm:bottom-6 sm:right-6 z-[100] max-w-[calc(100vw-1.5rem)]"
-          >
-            <MusicPlayingIndicator
-              isDark={isDark}
-              lang={lang}
-              onToggle={toggleMusic}
-            />
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <MusicPlayingIndicatorSlot
+        isDark={isDark}
+        lang={lang}
+        onToggle={toggleMusic}
+      />
       </div>
       <HomeReturnRestorer
         snapshot={initialReturn}
         focusCertificateLink={Boolean((state as { focusCertificateLink?: boolean } | null)?.focusCertificateLink)}
         onFinish={finishReturnRestore}
       />
-    </ReactLenis>
+    </>
+  );
+  return reduceMotion ? page : <ReactLenis root>{page}</ReactLenis>;
+}
+
+function MusicPlayingIndicatorSlot({
+  isDark,
+  lang,
+  onToggle,
+}: {
+  isDark: boolean;
+  lang: "id" | "en";
+  onToggle: () => void;
+}) {
+  const isMusicPlaying = useIsMusicPlaying();
+
+  return (
+    <AnimatePresence>
+      {isMusicPlaying && (
+        <motion.div
+          initial={{ opacity: 0, y: 10, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 8, scale: 0.96 }}
+          transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+          className="fixed bottom-3 right-3 sm:bottom-6 sm:right-6 z-[100] max-w-[calc(100vw-1.5rem)]"
+        >
+          <MusicPlayingIndicator
+            isDark={isDark}
+            lang={lang}
+            onToggle={onToggle}
+          />
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -956,8 +1175,8 @@ function MusicPlayingIndicator({
   const statusLabel = lang === "id" ? "Sedang Diputar" : "Now Playing";
   const toggleLabel =
     lang === "id"
-      ? "Jeda musik: Perunggu — Gemilang"
-      : "Pause music: Perunggu — Gemilang";
+      ? `${statusLabel}: Perunggu — Gemilang (klik untuk jeda)`
+      : `${statusLabel}: Perunggu — Gemilang (click to pause)`;
 
   return (
     <button

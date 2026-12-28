@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { ArrowUpRight, Github, Instagram, Linkedin, Mail, MessageCircle, Youtube } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useLenis } from "lenis/react";
@@ -8,6 +8,7 @@ import { localize, resolveLink, type LinkItem } from "../../types/portfolioConte
 import type { SiteSettings } from "../../types/siteSettings";
 import type { PortfolioMode } from "../../types/portfolioMode";
 import { FooterWordmark } from "./FooterWordmark";
+import { AssetImage } from "../ui/creative-ledger/AssetImage";
 import "../sections/contactSection.css";
 import "./footer.css";
 
@@ -71,10 +72,22 @@ function LocalClock({ active, timeZone, location }: { active: boolean; timeZone:
   );
 }
 
+function FooterClock({
+  footerRef,
+  timeZone,
+  location,
+}: {
+  footerRef: RefObject<HTMLElement | null>;
+  timeZone: string;
+  location: string;
+}) {
+  const active = useSectionActivity(footerRef);
+  return <LocalClock active={active} timeZone={timeZone} location={location} />;
+}
+
 export function Footer({ isDark, lang, identityMode, settings: site, onNavigateSection, variant = "landing" }: FooterProps) {
   const isSubpage = variant === "subpage";
   const footerRef = useRef<HTMLElement>(null);
-  const active = useSectionActivity(footerRef);
   const lenis = useLenis();
   const reduced = useReducedMotionPreference();
   const id = lang === "id";
@@ -168,13 +181,13 @@ export function Footer({ isDark, lang, identityMode, settings: site, onNavigateS
             {(copy.brand || logo) && <a href={isSubpage ? "/" + modeQuery : "#hero"}
               className="footer-brand inline-flex items-center gap-3 font-display text-sm font-bold tracking-tight"
               onClick={event => handleAnchorClick(event, "hero")}>
-              {logo && <img src={logo} alt="" width={4480} height={2366} className="h-7 w-auto max-w-28 object-contain" />}
+              {logo && <AssetImage src={logo} alt="" width={4480} height={2366} className="h-7 w-auto max-w-28 object-contain" />}
               <span>{copy.brand}</span>
               <span className="sr-only">{id ? "Kembali ke atas" : "Back to top"}</span>
             </a>}
             {bioText && <p className="mt-4 max-w-[38ch] whitespace-pre-line text-sm leading-relaxed text-pretty text-muted-foreground">{bioText}</p>}
           </div>
-          {content.showClock && <LocalClock active={active} timeZone={content.timeZone} location={copy.location} />}
+          {content.showClock && <FooterClock footerRef={footerRef} timeZone={content.timeZone} location={copy.location} />}
         </div>
         {(["navigation", "archive", "network"] as const).map(group => {
           const links = renderLinks(content[group]);
@@ -190,7 +203,7 @@ export function Footer({ isDark, lang, identityMode, settings: site, onNavigateS
       ) : (
         <div className="footer-shore">
           {content.images.landscape && <div className="footer-landscape" aria-hidden="true">
-            <img src={content.images.landscape} alt="" loading="lazy" />
+            <AssetImage defer src={content.images.landscape} alt="" />
           </div>}
           <div className="showcase-gutter">
             {copy.wordmark && <FooterWordmark text={copy.wordmark} dark={isDark} reduced={reduced} />}

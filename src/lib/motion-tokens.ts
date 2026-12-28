@@ -5,6 +5,7 @@
  */
 
 export const MOTION_DURATIONS = {
+  ambient: 16,
   instant: 0.1,
   fast: 0.15,
   normal: 0.2,

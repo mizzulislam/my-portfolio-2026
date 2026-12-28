@@ -1,4 +1,8 @@
+import { validBlocks, validFrame } from "./blockValidation";
+import { mediaUrl, videoEmbed } from "../../lib/mediaUrl";
+import { validateMediaFieldValue } from "../../lib/mediaCarousel";
 import type { BlockItem, BlockStyle } from "./editorBlockTypes";
+import { isVideoMediaUrl } from "@/src/lib/mediaTypes";
 
 export type SpecsLayout = "right" | "left" | "hidden";
 
@@ -37,23 +41,46 @@ export function readProjectContent(raw = ""): ProjectContent {
   const source = raw?.trim();
   if (!source) return { blocks: [], specsLayout: "right" };
   if (/^[\[{]/.test(source)) {
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(source);
-      const blocks = Array.isArray(parsed) ? parsed : parsed?.blocks;
-      if (Array.isArray(blocks)) {
-        return {
-          blocks,
-          specsLayout: parsed.specsLayout === "left" || parsed.specsLayout === "hidden" ? parsed.specsLayout : "right",
-          frame: parsed?.frame && typeof parsed.frame === "object" ? parsed.frame : undefined,
-        };
-      }
+      parsed = JSON.parse(source);
     } catch {
-      // Text starting with a bracket can still be a valid legacy document.
+      // Legacy prose can start with a bracket. Never treat a truncated Studio document as HTML.
+      if (/^\[\s*\{|^\{\s*"(blocks|frame|specsLayout)"\s*:/.test(source)) {
+        throw new Error("Dokumen proyek tidak lengkap.");
+      }
+    }
+    if (parsed !== undefined) {
+      const document = Array.isArray(parsed) ? { blocks: parsed } : parsed;
+      if (!document || typeof document !== "object" || !("blocks" in document) || !validBlocks(document.blocks)) {
+        throw new Error("Blok proyek tidak valid.");
+      }
+      const layout = "specsLayout" in document ? document.specsLayout : undefined;
+      const frame = "frame" in document ? document.frame : undefined;
+      if (frame != null && !validFrame(frame)) throw new Error("Frame proyek tidak valid.");
+      return {
+        blocks: document.blocks,
+        specsLayout: layout === "left" || layout === "hidden" ? layout : "right",
+        frame: frame as FrameConfig | undefined,
+      };
     }
   }
   return { blocks: [{ id: "text-init", type: "text", data: { html: raw } }], specsLayout: "right" };
 }
 
 export function isProjectVideo(url: string) {
-  return /\.(mp4|webm|ogg|mov)([?#].*)?$/i.test(url);
+  return isVideoMediaUrl(url);
+}
+
+export function validProjectMedia(blocks: BlockItem[]) {
+  return blocks.every(({ type, data }) => {
+    if (type === "carousel") return !data?.images || (Array.isArray(data.images)
+      && data.images.every((url: unknown) => !!mediaUrl(url)));
+    if (type !== "media" && type !== "split-banner") return true;
+    const value = type === "media" ? data?.url : data?.mediaUrl;
+    if (!value) return true;
+    if (data.mediaType === "audio") return !!mediaUrl(value);
+    if (data.mediaType === "video") return !!mediaUrl(value) && (isProjectVideo(value) || !!videoEmbed(value));
+    return !!validateMediaFieldValue(value, mediaUrl);
+  });
 }

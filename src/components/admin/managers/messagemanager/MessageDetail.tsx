@@ -32,7 +32,7 @@ export default function MessageDetail({
           size={16}
           className="group-hover:-translate-x-1 transition-transform"
         />
-        Back to Inbox
+        Kembali ke Kotak Masuk
       </button>
 
       <div className="bg-card border border-border rounded-3xl p-6 sm:p-8 md:p-10 shadow-sm relative overflow-hidden">
@@ -81,7 +81,7 @@ export default function MessageDetail({
         <div className="relative z-10 space-y-4">
           <div>
             <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-4 ml-2">
-              Subject
+              Subjek
             </p>
             <div className="bg-muted/40 p-6 rounded-2xl border border-border text-foreground leading-relaxed min-h-[72px] whitespace-pre-wrap text-[15px] font-semibold">
               {selectedMessage.subject || "-"}
@@ -90,7 +90,7 @@ export default function MessageDetail({
 
           <div>
             <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest mb-4 ml-2">
-              Message Content
+              Isi Pesan
             </p>
             <div className="bg-muted/40 p-8 rounded-2xl border border-border text-foreground/90 leading-relaxed min-h-[160px] whitespace-pre-wrap text-[15px] font-medium">
               {selectedMessage.message}
@@ -104,14 +104,14 @@ export default function MessageDetail({
             onClick={onReply} // Memicu modal yang ada di index.tsx
             className="flex items-center gap-2.5 px-8 py-4 bg-blue-600 hover:bg-blue-500 text-white rounded-2xl font-black text-xs uppercase tracking-[0.15em] transition-all shadow-[0_0_20px] shadow-blue-600/40 hover:shadow-[0_0_30px] hover:shadow-blue-600/60"
           >
-            <Send size={16} /> Reply Message
+            <Send size={16} /> Balas Pesan
           </button>
 
           <button
             onClick={() => onDelete(selectedMessage.id!)} // Menggunakan fungsi hapus dari props
             className="flex items-center gap-2.5 px-8 py-4 bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 hover:text-red-300 rounded-2xl font-black text-xs uppercase tracking-[0.15em] transition-all"
           >
-            <Trash2 size={16} /> Delete
+            <Trash2 size={16} /> Hapus
           </button>
         </div>
       </div>

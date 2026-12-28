@@ -6,7 +6,8 @@ import type { User } from "@supabase/supabase-js";
 import { cmsAdminRoleMessage, hasPortfolioAdminAccess } from "../lib/adminAccess";
 import { motion, AnimatePresence } from "motion/react";
 import AdminLayout from "./admin/AdminLayout";
-import { User as UserIcon } from "lucide-react";
+import { LandingDrafts, useLandingDrafts } from "./admin/landingDrafts";
+import { AccessPanel } from "./admin/AccessPanel";
 import { Button } from "./ui/button";
 import { Spinner } from "./ui/empty";
 import { isSiteEditorMode } from "./admin/managers/siteEditorScope";
@@ -41,6 +42,10 @@ type AccessState =
 export default function Admin() {
   const [access, setAccess] = useState<AccessState>({ status: "checking" });
   const [accessAttempt, setAccessAttempt] = useState(0);
+  const drafts = useLandingDrafts(access.status === "ready" ? access.user.id : undefined);
+  const overviewCache = React.useMemo<{ current: import("./admin/managers/OverviewManager").OverviewCache | null }>(
+    () => ({ current: null }), [access],
+  );
   const [activeMenu, setActiveMenu] = useState("overview");
   const [portfolioMode, setPortfolioMode] = useState<PortfolioMode>(() => {
     try {
@@ -63,11 +68,16 @@ export default function Admin() {
 
   useEffect(() => {
     let active = true;
+    let verifiedId: string | undefined;
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (event === "SIGNED_OUT") {
         active = false;
         setAccess({ status: "anonymous" });
+      } else if (session && verifiedId && session.user.id !== verifiedId) {
+        active = false;
+        setAccess({ status: "checking" });
+        setAccessAttempt(n => n + 1);
       } else if (event === "TOKEN_REFRESHED" && session && !hasPortfolioAdminAccess(session.user)) {
         active = false;
         setAccess({ status: "forbidden" });
@@ -80,6 +90,7 @@ export default function Admin() {
       } else if (!data.user) {
         setAccess({ status: "anonymous" });
       } else if (hasPortfolioAdminAccess(data.user)) {
+        verifiedId = data.user.id;
         setAccess({ status: "ready", user: data.user });
       } else {
         setAccess({ status: "forbidden" });
@@ -115,29 +126,23 @@ export default function Admin() {
   if (access.status !== "ready") {
     const { title, message } = accessMessages[access.status];
     return (
-      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center">
-        <div className="size-20 rounded-2xl bg-primary/10 flex items-center justify-center mb-6 border border-primary/20">
-          <UserIcon className="text-primary size-9" />
-        </div>
-        <h1 className="text-2xl font-bold text-foreground mb-2 tracking-tight">
-          {title}
-        </h1>
-        <p className="text-muted-foreground text-sm mb-8 max-w-sm leading-relaxed">
+      <AccessPanel title={title}>
+        <p className="text-muted-foreground text-sm mb-6 text-center leading-relaxed">
           {message}
         </p>
         {access.status === "unavailable" ? (
-          <Button size="lg" onClick={() => {
+          <Button className="w-full" size="lg" onClick={() => {
             setAccess({ status: "checking" });
             setAccessAttempt((attempt) => attempt + 1);
           }}>
             Coba lagi
           </Button>
         ) : (
-          <Button asChild size="lg">
+          <Button className="w-full" asChild size="lg">
             <Link to="/login">Kembali ke login</Link>
           </Button>
         )}
-      </div>
+      </AccessPanel>
     );
   }
 
@@ -182,6 +187,7 @@ export default function Admin() {
   }
 
   return (
+    <LandingDrafts.Provider value={drafts}>
     <AdminLayout
       user={user}
       onLogout={handleLogout}
@@ -212,6 +218,7 @@ export default function Admin() {
             <>
               {activeMenu === "overview" && (
                 <OverviewManager
+                  cache={overviewCache}
                   onNavigate={handleMenuChange}
                   userEmail={user.email}
                 />
@@ -234,5 +241,6 @@ export default function Admin() {
       </AnimatePresence>
       </div>
     </AdminLayout>
+    </LandingDrafts.Provider>
   );
 }

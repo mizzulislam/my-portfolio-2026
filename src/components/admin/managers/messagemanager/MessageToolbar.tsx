@@ -44,11 +44,12 @@ export default function MessageToolbar({
       {/* Left: Checkbox + bulk actions */}
       <div className="flex shrink-0 items-center gap-3">
         <AdminCheckbox
+          className="relative before:absolute before:-inset-y-2 before:inset-x-0"
           checked={allCurrentSelected}
           onChange={handleSelectAll}
           label={
             <span className="text-[11px] text-muted-foreground uppercase tracking-wider font-semibold group-hover:text-foreground transition-colors">
-              {selectedIds.length > 0 ? `${selectedIds.length} selected` : "Select all"}
+              {selectedIds.length > 0 ? `${selectedIds.length} dipilih` : "Pilih semua"}
             </span>
           }
         />
@@ -62,21 +63,21 @@ export default function MessageToolbar({
               className="flex items-center gap-1.5"
             >
               <div className="w-px h-4 bg-border mx-1" />
-              <Tooltip label="Delete Selected" side="top">
+              <Tooltip label="Hapus pilihan pesan" side="top">
                 <button
                   type="button"
                   onClick={handleDeleteSelected}
-                  aria-label="Delete Selected"
+                  aria-label="Hapus pilihan pesan"
                   className="p-2 rounded-lg bg-destructive/10 border border-destructive/25 text-destructive hover:bg-destructive/20 transition-all cursor-pointer"
                 >
                   <Trash2 size={15} />
                 </button>
               </Tooltip>
-              <Tooltip label={selectedHasUnread ? "Mark as Read" : "Mark as Unread"} side="top">
+              <Tooltip label={selectedHasUnread ? "Tandai sudah dibaca" : "Tandai belum dibaca"} side="top">
                 <button
                   type="button"
                   onClick={handleToggleMarkSelected}
-                  aria-label={selectedHasUnread ? "Mark as Read" : "Mark as Unread"}
+                  aria-label={selectedHasUnread ? "Tandai sudah dibaca" : "Tandai belum dibaca"}
                   className="p-2 rounded-lg bg-card border border-input text-muted-foreground hover:text-accent-foreground hover:bg-accent transition-colors cursor-pointer"
                 >
                   {selectedHasUnread ? <MailOpen size={15} /> : <Mail size={15} />}
@@ -88,9 +89,9 @@ export default function MessageToolbar({
       </div>
 
       <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
-        <AdminListSearch label="Search messages" placeholder="Search messages…" value={searchQuery} onChange={setSearchQuery} className="sm:min-w-40 lg:w-64" />
+        <AdminListSearch label="Cari pesan" placeholder="Cari pesan…" value={searchQuery} onChange={setSearchQuery} className="sm:min-w-40 lg:w-64" />
         <AdminListFilter
-          label="Filter messages"
+          label="Filter pesan"
           heading="Status pesan"
           options={[
             { value: "all", label: "Semua pesan" },
@@ -101,9 +102,9 @@ export default function MessageToolbar({
           onChange={(next) => setFilterStatus(next === "read" || next === "unread" ? next : "all")}
         />
 
-        <Tooltip label="Refresh Pesan" side="bottom">
+        <Tooltip label="Muat ulang pesan" side="bottom">
           <Button type="button" variant="outline" size="icon" className="shrink-0"
-            onClick={onRefresh} disabled={isLoading} aria-label="Refresh Pesan" aria-busy={isLoading}>
+            onClick={onRefresh} disabled={isLoading} aria-label="Muat ulang pesan" aria-busy={isLoading}>
             <RefreshCw aria-hidden="true" className={isLoading ? "motion-safe:animate-spin" : undefined} />
           </Button>
         </Tooltip>

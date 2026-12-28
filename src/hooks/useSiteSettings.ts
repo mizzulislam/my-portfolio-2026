@@ -1,7 +1,9 @@
 import { subscribeToChanges } from "../lib/api/contentEvents";
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { siteSettingsApi, SITE_SETTINGS_UPDATED_EVENT } from "../lib/api/siteSettings";
 import { SiteSettings } from "../types/siteSettings";
+
+export const SiteSettingsContext = createContext<SiteSettings | null>(null);
 
 // Shared in-flight request so multiple sections only hit Supabase once per page load
 let inflight: Promise<SiteSettings> | null = null;
@@ -13,11 +15,13 @@ let inflight: Promise<SiteSettings> | null = null;
  * - Re-renders instantly when the admin saves settings in the same browser.
  */
 export function useSiteSettings(): SiteSettings {
+  const shared = useContext(SiteSettingsContext);
   const [settings, setSettings] = useState<SiteSettings>(() =>
-    siteSettingsApi.getCached(),
+    shared ?? siteSettingsApi.getCached(),
   );
 
   useEffect(() => {
+    if (shared) return;
     let active = true;
     if (!inflight) {
       inflight = siteSettingsApi.get().finally(() => {
@@ -28,7 +32,10 @@ export function useSiteSettings(): SiteSettings {
     }
     let revision = 0;
     inflight.then((data) => {
-      if (active && revision === 0) setSettings(data);
+      if (!active || revision !== 0) return;
+      setSettings((prev) =>
+        JSON.stringify(prev) === JSON.stringify(data) ? prev : data,
+      );
     });
     // If caching is disabled, the saving tab sends a notification without the content.
     const unsubscribe = subscribeToChanges("settings", () => {
@@ -59,7 +66,7 @@ export function useSiteSettings(): SiteSettings {
       window.removeEventListener(SITE_SETTINGS_UPDATED_EVENT, onUpdated);
       window.removeEventListener("storage", onStorage);
     };
-  }, []);
+  }, [shared]);
 
-  return settings;
+  return shared ?? settings;
 }

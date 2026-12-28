@@ -1,3 +1,5 @@
+import { validBlocks, validFrame } from "./blockValidation";
+import { validProjectMedia } from "@/src/features/projects/projectContent";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight,
@@ -15,6 +17,8 @@ import { translateProjectBlocks } from "./translateProjectBlocks";
 import type { TranslateLang } from "@/src/lib/translate";
 import { cn } from "@/src/lib/utils";
 
+import { showProjectConflict } from "./projectConflict";
+
 export interface StudioProtoPayload {
   project: Project;
   titles: { en: string; id: string };
@@ -22,26 +26,39 @@ export interface StudioProtoPayload {
   drafts: { en: BlockItem[]; id: BlockItem[] | null };
   specsLayout: SpecsLayout;
   frameConfig: FrameConfig;
+  localizedLayout?: Pick<StudioProtoPayload, "specsLayout" | "frameConfig">;
   updatedAt: number;
 }
 
-export const getProtoStorageKey = (projectId: string) => `studio_proto_preview_${projectId}`;
+export const getProtoStorageKey = (projectId: string, draftId: string) =>
+  `studio_proto_preview_${projectId}_${draftId}`;
 
-export function readProtoSnapshot(projectId: string): StudioProtoPayload | null {
+function readProtoSnapshot(projectId: string, draftId: string): StudioProtoPayload | null {
   try {
-    const raw = localStorage.getItem(getProtoStorageKey(projectId));
+    if (!draftId) return null;
+    const raw = localStorage.getItem(getProtoStorageKey(projectId, draftId));
     if (!raw) return null;
-    return JSON.parse(raw) as StudioProtoPayload;
+    const value = JSON.parse(raw) as StudioProtoPayload;
+    const validLayout = (layout: StudioProtoPayload["localizedLayout"]) =>
+      !!layout && ["left", "right", "hidden"].includes(layout.specsLayout) && validFrame(layout.frameConfig);
+    if (value.project?.id !== projectId || typeof value.titles?.en !== "string" || typeof value.titles.id !== "string"
+      || !["en", "id"].includes(value.language) || !validLayout(value)
+      || (value.localizedLayout != null && !validLayout(value.localizedLayout)) || !validBlocks(value.drafts?.en)
+      || (value.drafts.id !== null && !validBlocks(value.drafts.id))
+      || !Number.isFinite(value.updatedAt)) return null;
+    return value;
   } catch {
     return null;
   }
 }
 
-export function writeProtoSnapshot(projectId: string, payload: StudioProtoPayload) {
+export function writeProtoSnapshot(projectId: string, draftId: string, payload: StudioProtoPayload) {
   try {
-    localStorage.setItem(getProtoStorageKey(projectId), JSON.stringify(payload));
+    localStorage.setItem(getProtoStorageKey(projectId, draftId), JSON.stringify(payload));
+    return true;
   } catch {
-    /* ignore storage quota failures */
+    toast.error("Penyimpanan browser gagal. Pratinjau belum diperbarui.", { id: "snapshot-error" });
+    return false;
   }
 }
 
@@ -52,9 +69,10 @@ export default function ProjectPrototypePage({
   projectId: string;
   onOpenEditor: () => void;
 }) {
-  const [payload, setPayload] = useState<StudioProtoPayload | null>(() => readProtoSnapshot(projectId));
-  const [loading, setLoading] = useState(!readProtoSnapshot(projectId));
-  const [language, setLanguage] = useState<TranslateLang>(() => readProtoSnapshot(projectId)?.language || "en");
+  const [draftId] = useState(() => new URLSearchParams(window.location.search).get("draft") || "");
+  const [payload, setPayload] = useState<StudioProtoPayload | null>(() => readProtoSnapshot(projectId, draftId));
+  const [loading, setLoading] = useState(!payload);
+  const [language, setLanguage] = useState<TranslateLang>(() => payload?.language || "en");
   const [previewMode, setPreviewMode] = useState<"article" | "sheets">("article");
   const [previewScale, setPreviewScale] = useState<"actual" | "fit-screen" | "fit-width" | "responsive" | "fill">("fit-width");
   const [openMenu, setOpenMenu] = useState<"proto" | "scaling" | null>(null);
@@ -72,45 +90,59 @@ export default function ProjectPrototypePage({
   }, []);
 
   useEffect(() => {
-    const existing = readProtoSnapshot(projectId);
+    const existing = readProtoSnapshot(projectId, draftId);
     if (existing) {
+      const age = Math.max(0, Math.floor((Date.now() - existing.updatedAt) / 60000));
+      toast.info(`Draf lokal · ${age ? age + " menit lalu" : "baru saja"} · revisi ${existing.project.revision ?? "?"}`, { id: "preview-source" });
       setPayload(existing);
       setLoading(false);
+      return;
+    }
+    if (draftId) {
+      toast.error("Draf tidak tersedia. Buka ulang pratinjau dari editor.", { id: "preview-source" });
+      setLoading(false);
+      return;
     }
     const controller = new AbortController();
     void projectsApi.getById(projectId, controller.signal).then((proj) => {
-      if (controller.signal.aborted || !proj) return;
+      if (controller.signal.aborted) return;
+      setLoading(false);
+      if (!proj) return;
+      toast.info(`Versi database · revisi ${proj.revision ?? "?"}`, { id: "preview-source" });
       setPayload((prev) => {
         if (prev) return prev;
-        const parsedEn = readProjectContent(proj.detailed_content || "");
-        const parsedId = proj.detailed_content_id ? readProjectContent(proj.detailed_content_id) : null;
+        const parsedEn = readProjectContent(proj.detailed_content?.trim() || proj.detailed_content_id || "");
+        const parsedId = proj.detailed_content_id?.trim() ? readProjectContent(proj.detailed_content_id) : null;
         return {
           project: proj,
           titles: { en: proj.title || "", id: proj.title_id || proj.title || "" },
           language: "en",
           drafts: { en: parsedEn.blocks, id: parsedId ? parsedId.blocks : null },
+          localizedLayout: parsedId ? {
+            specsLayout: parsedId.specsLayout,
+            frameConfig: parsedId.frame || { x: 0, y: 0, w: liveSubpageWidth },
+          } : undefined,
           specsLayout: parsedEn.specsLayout || "right",
           frameConfig: parsedEn.frame || { x: 0, y: 0, w: liveSubpageWidth },
           updatedAt: Date.now(),
         };
       });
-      setLoading(false);
     }, () => {
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [projectId]);
+  }, [projectId, draftId]);
 
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
-      if (e.key === getProtoStorageKey(projectId)) {
-        const next = readProtoSnapshot(projectId);
+      if (e.key === getProtoStorageKey(projectId, draftId)) {
+        const next = readProtoSnapshot(projectId, draftId);
         if (next) setPayload(next);
       }
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [projectId]);
+  }, [projectId, draftId]);
 
   useEffect(() => {
     const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -181,25 +213,36 @@ export default function ProjectPrototypePage({
     if (!payload || isSaving) return;
     setIsSaving(true);
     try {
+      if (!validProjectMedia(payload.drafts.en) || !validProjectMedia(payload.drafts.id ?? [])) {
+        toast.error("Periksa URL media. Gunakan aset lokal, HTTPS, atau video YouTube dan Vimeo.");
+        return;
+      }
       const localized = payload.drafts.id ?? (await translateProjectBlocks(payload.drafts.en, "en", "id"));
       const payloadEn = JSON.stringify({
         specsLayout: payload.specsLayout,
         frame: payload.frameConfig,
         blocks: payload.drafts.en,
       });
+      const layoutId = payload.localizedLayout ?? payload;
       const payloadId = JSON.stringify({
-        specsLayout: payload.specsLayout,
-        frame: payload.frameConfig,
+        specsLayout: layoutId.specsLayout,
+        frame: layoutId.frameConfig,
         blocks: localized,
       });
-      await projectsApi.update(projectId, {
+      const published = await projectsApi.update(projectId, {
         title: payload.titles.en || payload.project.title || "",
         title_id: payload.titles.id || payload.project.title_id || payload.titles.en || "",
         detailed_content: payloadEn,
         detailed_content_id: payloadId,
-      });
+      }, payload.project.revision);
+      setPayload(current => current === payload ? { ...current, project: published } : current);
       toast.success("Detail proyek berhasil dipublikasikan.");
-    } catch {
+    } catch (error) {
+      if (showProjectConflict(error, payload, () => {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("draft");
+        window.location.replace(url);
+      })) return;
       toast.error("Gagal mempublikasikan proyek.");
     } finally {
       setIsSaving(false);
@@ -239,6 +282,7 @@ export default function ProjectPrototypePage({
   }
 
   const activeTitle = payload.titles[language] || payload.project.title || "Pratinjau Proyek";
+  const layout = language === "id" && payload.localizedLayout ? payload.localizedLayout : payload;
   const documentBlocks = payload.drafts[language] ?? payload.drafts.en;
 
   const surfaceWidthClass =
@@ -339,6 +383,7 @@ export default function ProjectPrototypePage({
             <button
               type="button"
               disabled={isSaving}
+              aria-label={isSaving ? "Menyimpan…" : "Publikasikan"}
               onClick={() => void handlePublishFromProto()}
               className="inline-flex h-7 items-center gap-1.5 rounded-md bg-[#0d99ff] px-3 text-xs font-medium text-white transition-colors hover:bg-[#0088ee] disabled:opacity-50 cursor-pointer"
             >
@@ -453,7 +498,7 @@ export default function ProjectPrototypePage({
                   title: payload.titles.en || payload.project.title,
                   title_id: payload.titles.id || payload.project.title_id,
                 }}
-                content={{ blocks: documentBlocks, specsLayout: payload.specsLayout, frame: payload.frameConfig }}
+                content={{ blocks: documentBlocks, specsLayout: layout.specsLayout, frame: layout.frameConfig }}
                 lang={language}
               />
             </div>

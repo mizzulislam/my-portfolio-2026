@@ -1,3 +1,5 @@
+import { mediaFieldUrl } from "@/src/types/portfolioContent";
+import { saveOrder } from "@/src/lib/api/saveOrder";
 import { AdminDraftActions, translateDraftFields } from "../AdminDraftActions";
 import { BilingualInput } from "../AdminBilingualInput";
 import { AdminDraftPreview, DraftContentCard } from "../AdminDraftPreview";
@@ -12,6 +14,7 @@ import { toast } from "sonner";
 import { certificationsApi } from "@/src/lib/api/certifications";
 import { useCertifications } from "@/src/hooks/useCertifications";
 import { getSafeImageUrl } from "@/src/lib/imageHelper";
+import { AssetImage } from "@/src/components/ui/creative-ledger/AssetImage";
 import {
   DndContext,
   closestCenter,
@@ -125,11 +128,10 @@ function SortableCertCard({ item, onEdit, onDelete, isDraggable, categoryName, c
       {/* Thumbnail */}
       <div className="h-14 w-16 shrink-0 overflow-hidden rounded-lg border border-border bg-background sm:h-16 sm:w-24">
         {item.image_url ? (
-          <img
+          <AssetImage
             src={getSafeImageUrl(item.image_url)}
             alt={item.title}
             className="size-full object-contain p-1"
-            referrerPolicy="no-referrer"
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center text-slate-600 text-xs font-bold">
@@ -284,10 +286,10 @@ export default function CertificateManager() {
     setSavingOrder(true);
     try {
       const next = arrayMove(dbCategories, index, index + offset);
-      const result = await Promise.allSettled(next.map((cat, n) =>
-        cat.order === n + 1 ? undefined : certificationsApi.updateCategory(cat.id, { order: n + 1 })));
-      if (result.some(r => r.status === "rejected")) toast.error("Sebagian urutan kategori gagal disimpan. Periksa kembali.");
-      else toast.success("Urutan kategori diperbarui.");
+      await saveOrder("cert_categories", next);
+      toast.success("Urutan kategori diperbarui.");
+    } catch {
+      toast.error("Gagal menyimpan urutan kategori. Daftar dimuat ulang.");
     } finally {
       await fetchAllData();
       setSavingOrder(false);
@@ -383,6 +385,10 @@ export default function CertificateManager() {
       return;
     }
 
+    if (form.image_url?.trim() && !mediaFieldUrl(form.image_url)) {
+      toast.error("Gunakan alamat media HTTPS atau jalur lokal yang diawali /.");
+      return;
+    }
     if (form.link?.trim() && !credentialUrl(form.link)) {
       toast.error("Gunakan alamat kredensial HTTPS yang lengkap.");
       return;
@@ -403,7 +409,7 @@ export default function CertificateManager() {
 
       const { expiry_month, expiry_year, ...draft } = form;
       const dataToSave = {
-        ...draft, title_id, link: credentialUrl(form.link),
+        ...draft, title_id, image_url: mediaFieldUrl(form.image_url), link: credentialUrl(form.link),
         ...(supportsExpiry ? { expiry_month, expiry_year } : {}),
       };
 
@@ -486,13 +492,10 @@ export default function CertificateManager() {
     setSavingOrder(true);
     setConfirmModal(null);
     try {
-      const result = await Promise.allSettled(pendingOrder.map((item, index) =>
-        item.order === index + 1 ? undefined : certificationsApi.updateOrder(item.id!, index + 1)));
-      if (result.some(r => r.status === "rejected")) {
-        toast.error("Sebagian urutan gagal disimpan. Periksa kembali daftar terbaru.");
-      } else {
-        toast.success("Urutan berhasil disimpan");
-      }
+      await saveOrder("certifications", pendingOrder);
+      toast.success("Urutan berhasil disimpan");
+    } catch {
+      toast.error("Gagal menyimpan urutan sertifikat. Daftar dimuat ulang.");
     } finally {
       await fetchAllData();
       handleDiscardOrder();
@@ -749,13 +752,13 @@ export default function CertificateManager() {
               <ImageUpload
                 value={form.image_url}
                 onChange={(url) => setForm(current => ({ ...current, image_url: url }))}
-                label="Unggah Gambar Sertifikat"
+                label="Unggah Media Sertifikat"
                 resetKey={imageResetKey}
                 previewClassName="h-[3.875rem]"
               />
             }
           >
-            {(lang) => <DraftContentCard title={(lang === "id" && form.title_id) || form.title} subtitle={dbCategories.find((category) => category.id === form.category_id)?.[lang === "id" ? "name_id" : "name"] || dbCategories.find((category) => category.id === form.category_id)?.name} detail={[form.issuer, [form.issue_month, form.issue_year].filter(Boolean).join(" "), form.credential_id].filter(Boolean).join(" · ")} image={form.image_url} imageStyle="contain" imagePlaceholder="Unggah gambar untuk melihat tampilan sertifikat." />}
+            {(lang) => <DraftContentCard title={(lang === "id" && form.title_id) || form.title} subtitle={dbCategories.find((category) => category.id === form.category_id)?.[lang === "id" ? "name_id" : "name"] || dbCategories.find((category) => category.id === form.category_id)?.name} detail={[form.issuer, [form.issue_month, form.issue_year].filter(Boolean).join(" "), form.credential_id].filter(Boolean).join(" · ")} image={form.image_url} imageStyle="contain" imagePlaceholder="Unggah foto atau video untuk melihat tampilan sertifikat." />}
           </AdminDraftPreview>
         }
         bilingual

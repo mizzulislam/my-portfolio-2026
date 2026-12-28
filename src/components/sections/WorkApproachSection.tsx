@@ -1,5 +1,7 @@
 import { useSectionPreload } from "../../hooks/useSectionPreload";
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type Ref } from "react";
+import { useSectionActivity } from "../../hooks/useSectionActivity";
+import { isVideoMediaUrl } from "@/src/lib/mediaTypes";
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type Ref, type RefObject } from "react";
 import { ArrowDownRight } from "lucide-react";
 import { useLenis } from "lenis/react";
 import { animate, cubicBezier, motion, transform, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform, type MotionStyle, type MotionValue } from "motion/react";
@@ -64,7 +66,7 @@ function AnimatedWorkApproachText({ text, time, start, className }: {
   className: string;
 }) {
   const textRef = useRef<HTMLSpanElement>(null);
-  const near = useSectionPreload(textRef);
+  const near = useSectionPreload(textRef, 2.2);
   const reduced = useReducedMotion();
   const [lines, setLines] = useState<string[]>([]);
   const lineStagger = Math.min(revealTiming.lineStagger,
@@ -291,27 +293,24 @@ export function WorkApproachSection({ lang, mode, isDark, content }: WorkApproac
       const viewportHeight = document.documentElement.clientHeight;
       const section = scene?.parentElement?.getBoundingClientRect();
 
-      // A fast gesture can cross the end of the sticky range before the scroll callback runs.
+      // Freeze smoothly where the sticky composition already sits (clamp only if near bottom edge).
       if (scene && spacer && track && section && section.top <= 1 && section.bottom > viewportHeight / 4 && !lenis?.isStopped) {
         const trackTop = track.getBoundingClientRect().top + window.scrollY - viewportHeight;
-        const pinY = Math.round(trackTop + track.offsetHeight * (revealTrigger + 0.05));
+        const maxSafePinY = Math.round(trackTop + Math.max(0, track.offsetHeight - 8));
+        const pinY = Math.min(maxSafePinY, Math.round(window.scrollY));
+        const needsClamp = window.scrollY > maxSafePinY + 2;
         if (lenis) {
           lenis.stop();
-          lenis.scrollTo(pinY, { immediate: true, force: true });
-          lenis.start();
-        } else {
-          window.scrollTo({ top: pinY, behavior: "instant" });
+          if (needsClamp) {
+            lenis.scrollTo(pinY, { duration: 0.16, force: true });
+          }
+        } else if (needsClamp) {
+          window.scrollTo({ top: pinY, behavior: "smooth" });
         }
 
-        // Keep the scene and its space in the document in sync in the same frame.
-        scene.style.position = "fixed";
-        scene.style.inset = "0";
-        spacer.hidden = false;
-
-        // Only the viewport is locked. Changing body overflow can displace sticky content.
         const root = document.documentElement;
-        const hadOverflowLock = root.classList.contains("overflow-hidden");
-        root.classList.add("overflow-hidden");
+        const prevOverscroll = root.style.overscrollBehaviorY;
+        root.style.overscrollBehaviorY = "none";
         const blockGesture = (event: WheelEvent | TouchEvent) => {
           if (event.ctrlKey || ("touches" in event && event.touches.length > 1)) return;
           event.preventDefault();
@@ -321,6 +320,7 @@ export function WorkApproachSection({ lang, mode, isDark, content }: WorkApproac
           const { top, bottom } = track.getBoundingClientRect();
           const viewportBottom = document.documentElement.clientHeight;
           if (top > viewportBottom + 2 || bottom < viewportBottom - 2) unlock();
+          else if (Math.abs(window.scrollY - pinY) > 2) window.scrollTo({ top: pinY, behavior: "instant" });
         };
         const blockScrollbarDrag = (event: PointerEvent) => {
           if (!(event.target instanceof Element) || !event.target.closest("[data-overlay-scrollbar]")) return;
@@ -336,10 +336,8 @@ export function WorkApproachSection({ lang, mode, isDark, content }: WorkApproac
           window.removeEventListener("touchmove", blockGesture, true);
           window.removeEventListener("pointerdown", blockScrollbarDrag, true);
           window.removeEventListener("scroll", releaseOnNavigation);
-          if (!hadOverflowLock) root.classList.remove("overflow-hidden");
-          scene.style.removeProperty("position");
-          scene.style.removeProperty("inset");
-          spacer.hidden = true;
+          root.style.overscrollBehaviorY = prevOverscroll;
+          lenis?.start();
         };
       }
 
@@ -384,8 +382,8 @@ export function WorkApproachSection({ lang, mode, isDark, content }: WorkApproac
       initialPhotoScale.set(Math.max(bounds.width / frame.width, openingHeight / frame.height));
       initialPhotoX.set(bounds.left + bounds.width / 2 - (frame.left + frame.width / 2));
       initialPhotoY.set(bounds.top + openingHeight / 2 - (frame.top + frame.height / 2));
+      // ResizeObserver fires on initial layout right before paint without forcing sync reflow during mount.
     };
-    measurePhoto();
     const observer = new ResizeObserver(measurePhoto);
     observer.observe(scene);
     observer.observe(composition);
@@ -438,6 +436,7 @@ export function WorkApproachSection({ lang, mode, isDark, content }: WorkApproac
           isDark={isDark}
           content={content}
           animation={{
+            sceneRef,
             contentRef,
             photoSlotRef,
             contentY,
@@ -473,6 +472,7 @@ export function WorkApproachSection({ lang, mode, isDark, content }: WorkApproac
   );
 }
 interface WorkApproachAnimation {
+  sceneRef: Ref<HTMLDivElement>;
   contentRef: Ref<HTMLDivElement>;
   photoSlotRef: Ref<HTMLDivElement>;
   contentY: MotionValue<number>;
@@ -487,6 +487,41 @@ interface WorkApproachAnimation {
   onProjectsFocus: (event: FocusEvent<HTMLAnchorElement>) => void;
 }
 
+function WorkApproachProjectsCta({
+  animation,
+  isDark,
+  projectsLabel,
+}: {
+  animation?: WorkApproachAnimation;
+  isDark: boolean;
+  projectsLabel: string;
+}) {
+  const controlRef = useRef<HTMLAnchorElement | HTMLSpanElement | null>(null);
+  const isActive = useSectionActivity(controlRef as RefObject<HTMLElement | null>);
+  const ProjectsControl = animation ? "a" : "span";
+
+  return (
+    <motion.div
+      style={animation?.ctaStyle}
+      className="mt-6 ml-auto w-fit focus-within:pointer-events-auto! focus-within:transform-none! focus-within:opacity-100! motion-reduce:pointer-events-auto! motion-reduce:transform-none! motion-reduce:opacity-100! @min-[64rem]:ml-0"
+    >
+      <ProjectsControl
+        ref={controlRef as Ref<HTMLAnchorElement & HTMLSpanElement>}
+        href={animation ? "#my-projects" : undefined}
+        onClick={animation?.onProjectsClick}
+        onFocus={animation?.onProjectsFocus}
+        data-glow-theme={isDark ? "dark" : "light"}
+        data-glow-paused={animation && !isActive ? "true" : undefined}
+        className={`glow-border-control mobile-live-glow group inline-flex min-h-11 items-center gap-4 rounded-full border bg-transparent px-5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 ${isDark ? "border-white/35" : "border-black/35"}`}
+      >
+        <span aria-hidden="true" className="glow-border-stroke" />
+        <span className="relative z-10">{projectsLabel}</span>
+        <ArrowDownRight aria-hidden="true" className="relative z-10 size-4 motion-safe:transition-transform motion-safe:duration-160 motion-safe:group-hover:translate-x-[3px] motion-safe:group-hover:translate-y-[3px] motion-safe:group-focus-visible:translate-x-[3px] motion-safe:group-focus-visible:translate-y-[3px]" />
+      </ProjectsControl>
+    </motion.div>
+  );
+}
+
 export function WorkApproachComposition({ lang, mode, isDark, content, animation }: WorkApproachSectionProps & {
   animation?: WorkApproachAnimation;
 }) {
@@ -497,8 +532,9 @@ export function WorkApproachComposition({ lang, mode, isDark, content, animation
   const description = copy.description[lang].trim();
   const steps = getWorkApproachSteps(copy.steps, lang);
   const hasPhoto = !!copy.photoUrl;
+  const isVideo = isVideoMediaUrl(copy.photoUrl);
   const photo = photos[mode];
-  const isDefaultPhoto = copy.photoUrl === DEFAULT_WORK_APPROACH[mode].photoUrl;
+  const isDefaultPhoto = !isVideo && copy.photoUrl === DEFAULT_WORK_APPROACH[mode].photoUrl;
   const photoPath = `/assets/portfolio/${photo.asset}`;
   const completedTime = useMotionValue(Infinity);
   const completedProgress = useMotionValue(1);
@@ -540,7 +576,7 @@ export function WorkApproachComposition({ lang, mode, isDark, content, animation
         {hasPhoto && <div ref={animation?.photoSlotRef} className="relative z-20 aspect-[16/10] w-full @min-[64rem]:aspect-[4/3] @min-[64rem]:self-stretch">
           <motion.figure
             style={{ transform: animation?.photoTransform }}
-            className={`absolute inset-0 overflow-hidden motion-reduce:transform-none! ${isDark ? "bg-black" : "bg-neutral-100"}`}
+            className={`absolute inset-0 overflow-hidden will-change-transform motion-reduce:transform-none! ${isDark ? "bg-black" : "bg-neutral-100"}`}
           >
             <AssetImage
               defer={!!animation}
@@ -552,12 +588,12 @@ export function WorkApproachComposition({ lang, mode, isDark, content, animation
               alt={copy.photoAlt[lang]}
               loading="lazy"
               decoding="async"
-              className={`h-full w-full object-cover ${photo.position}`}
+              className={`h-full w-full object-cover ${isVideo ? "object-center" : photo.position}`}
             />
             {animation && <motion.div
               aria-hidden="true"
               style={{ opacity: animation.photoExpansion }}
-              className="pointer-events-none absolute inset-0 bg-slate-950/50 motion-reduce:hidden"
+              className="pointer-events-none absolute inset-0 z-10 bg-slate-950/50 motion-reduce:hidden"
             />}
           </motion.figure>
         </div>}
@@ -579,22 +615,13 @@ export function WorkApproachComposition({ lang, mode, isDark, content, animation
             ))}
           </motion.ol>}
 
-          {projectsLabel && <motion.div
-            style={animation?.ctaStyle}
-            className="mt-6 ml-auto w-fit focus-within:pointer-events-auto! focus-within:transform-none! focus-within:opacity-100! motion-reduce:pointer-events-auto! motion-reduce:transform-none! motion-reduce:opacity-100! @min-[64rem]:ml-0"
-          >
-            <ProjectsControl
-              href={animation ? "#my-projects" : undefined}
-              onClick={animation?.onProjectsClick}
-              onFocus={animation?.onProjectsFocus}
-              data-glow-theme={isDark ? "dark" : "light"}
-              className={`glow-border-control mobile-live-glow group inline-flex min-h-11 items-center gap-4 rounded-full border bg-transparent px-5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 ${isDark ? "border-white/35" : "border-black/35"}`}
-            >
-              <span aria-hidden="true" className="glow-border-stroke" />
-              <span className="relative z-10">{projectsLabel}</span>
-              <ArrowDownRight aria-hidden="true" className="relative z-10 size-4 motion-safe:transition-transform motion-safe:duration-160 motion-safe:group-hover:translate-x-[3px] motion-safe:group-hover:translate-y-[3px] motion-safe:group-focus-visible:translate-x-[3px] motion-safe:group-focus-visible:translate-y-[3px]" />
-            </ProjectsControl>
-          </motion.div>}
+          {projectsLabel && (
+            <WorkApproachProjectsCta
+              animation={animation}
+              isDark={isDark}
+              projectsLabel={projectsLabel}
+            />
+          )}
         </div>
       </div>
     </motion.div>

@@ -1,11 +1,15 @@
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { hasPortfolioAdminAccess } from "../src/lib/adminAccess";
+import { contactEmail, contactLimits, contactMinimum, type ContactField } from "../src/lib/contactContract";
 
 const DEFAULT_ALLOWED_ORIGINS = [
   "http://localhost:3000",
   "http://localhost:3001",
   "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "http://localhost:4173",
+  "http://127.0.0.1:4173",
   "https://mizzulislam.site",
   "https://www.mizzulislam.site",
   "https://izzuls-portfolio.vercel.app",
@@ -20,15 +24,20 @@ export function escapeHtml(input: string): string {
     .replace(/'/g, "&#39;");
 }
 
+const field = (key: ContactField) => z.string().trim().max(contactLimits[key])
+  .refine(value => Array.from(value).length >= contactMinimum[key]);
 export const contactSchema = z.object({
-  name: z.string().trim().min(2, "Nama minimal 2 huruf").max(50),
-  lastName: z.string().trim().max(50).optional().default(""),
-  email: z.string().trim().email("Format email salah").max(120),
-  message: z.string().trim().min(10, "Pesan minimal 10 karakter").max(2000),
+  requestId: z.string().uuid(),
+  name: field("name"),
+  lastname: field("lastname"),
+  email: field("email").regex(contactEmail),
+  subject: field("subject"),
+  message: field("message"),
+  website: z.literal("").optional(),
 });
 
 export const replySchema = z.object({
-  to: z.string().trim().email("Format email tujuan tidak valid").max(120),
+  to: z.string().trim().email("Format email tujuan tidak valid").max(contactLimits.email),
   subject: z.string().trim().min(1, "Subjek tidak boleh kosong").max(150),
   replyText: z.string().trim().min(1, "Isi balasan tidak boleh kosong").max(5000),
 });

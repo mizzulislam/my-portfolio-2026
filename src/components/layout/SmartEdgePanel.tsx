@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { motion } from "motion/react";
 import { Sun, Moon, Volume2, VolumeX, Mail, ChevronRight } from "lucide-react";
 import { clearSubpageReturnState } from "../../lib/homeReturnState";
+import { useIsMusicPlaying } from "../../hooks/usePortfolioMusic";
 import { Tooltip } from "../ui/Tooltip";
 
 interface SmartEdgePanelProps {
@@ -10,7 +11,7 @@ interface SmartEdgePanelProps {
   lang: "en" | "id";
   setLang: (lang: "en" | "id") => void;
   toggleMusic: () => void;
-  isMusicPlaying: boolean;
+  isMusicPlaying?: boolean;
   contactLabel: string;
   contactHref?: string;
   onContactClick?: () => void;
@@ -29,6 +30,8 @@ export function SmartEdgePanel({
   onContactClick,
   className = "",
 }: SmartEdgePanelProps) {
+  const storeMusicPlaying = useIsMusicPlaying();
+  const activeMusicPlaying = isMusicPlaying ?? storeMusicPlaying;
   const [edgeOpen, setEdgeOpen] = useState(false);
   const edgeRef = useRef<HTMLDivElement>(null);
 
@@ -137,6 +140,7 @@ export function SmartEdgePanel({
             <button
               type="button"
               data-music-toggle="true"
+              aria-pressed={activeMusicPlaying}
               onClick={toggleMusic}
               aria-label={lang === "id" ? "Putar atau jeda musik" : "Toggle music player"}
               className={`size-11 rounded-lg flex items-center justify-center transition-colors cursor-pointer sm:rounded-xl ${
@@ -145,7 +149,7 @@ export function SmartEdgePanel({
                   : "hover:bg-white/15 text-white"
               }`}
             >
-              {isMusicPlaying ? <Volume2 size={17} /> : <VolumeX size={17} />}
+              {activeMusicPlaying ? <Volume2 size={17} /> : <VolumeX size={17} />}
             </button>
             </Tooltip>
 

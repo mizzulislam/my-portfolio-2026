@@ -34,7 +34,7 @@ function styleSpacingCost(block: BlockItem) {
 function expandBlock(block: BlockItem): BlockItem[] {
   if (block.type === "grid" && Array.isArray(block.data?.items) && block.data.items.length > 1) {
     const items = block.data.items;
-    return items.map((item: unknown, idx: number) => ({
+    return items.map((item, idx) => ({
       ...block,
       id: `${block.id}--grid-${idx}`,
       style: block.style
@@ -50,7 +50,7 @@ function expandBlock(block: BlockItem): BlockItem[] {
 
   if (block.type === "accordion" && Array.isArray(block.data?.items) && block.data.items.length > 1) {
     const items = block.data.items;
-    return items.map((item: unknown, idx: number) => ({
+    return items.map((item, idx) => ({
       ...block,
       id: `${block.id}--acc-${idx}`,
       style: block.style

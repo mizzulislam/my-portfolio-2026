@@ -87,6 +87,7 @@ export function Hero({
   const maxStep = shrinkStep + portfolioLetters.length + 4;
 
   const [step, setStep] = useState<number>(() => {
+    if (skipIntro) return maxStep;
     if (typeof window !== "undefined") {
       if (
         mode === "creator" ||
@@ -295,7 +296,7 @@ export function Hero({
             mode === "creator" && "grayscale",
           )}
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-background/55 via-background/25 to-background/80" />
+        <div className="absolute inset-0 z-[1] bg-gradient-to-b from-background/55 via-background/25 to-background/80" />
       </div>
 
       {/* Top Spacer */}
@@ -464,6 +465,7 @@ export function Hero({
               </span>
               {portfolioLetters.map((letter, idx) => {
                 const isVisible = idx < visibleLetterCount;
+                const keepWillChange = step > shrinkStep && !showDivider;
                 return (
                   <span
                     key={`${lang}-letter-${idx}`}
@@ -474,13 +476,13 @@ export function Hero({
                       initial={{ opacity: 0, y: 16 }}
                       animate={{ opacity: isVisible ? 1 : 0, y: isVisible ? 0 : 16 }}
                       transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
-                      className="inline-block will-change-transform"
+                      className={keepWillChange ? "inline-block will-change-transform" : "inline-block"}
                     >
                       <motion.span
                         initial={{ filter: "blur(12px)" }}
                         animate={{ filter: isVisible ? "blur(0px)" : "blur(12px)" }}
                         transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
-                        className="inline-block will-change-[filter]"
+                        className={keepWillChange ? "inline-block will-change-[filter]" : "inline-block"}
                       >
                         {letter}
                       </motion.span>

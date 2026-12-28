@@ -119,7 +119,7 @@
   position: relative;
 }
 
-.postcard-desk img {
+.postcard-desk :is(img, video) {
   display: block;
   width: 100%;
   height: 100%;
@@ -237,7 +237,7 @@
   letter-spacing: -.03em;
 }
 
-.postcard-paper img.postcard-signature { width: 34%; height: 30%; }
+.postcard-paper :is(img, video).postcard-signature { width: 34%; height: 30%; }
 .postcard-signature {
   position: absolute;
   left: 3.4cqw;

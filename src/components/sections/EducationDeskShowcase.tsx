@@ -356,9 +356,9 @@ export function EducationDeskShowcase({
       ref={sectionRef}
       id="education-showcase"
       {...touch.sectionHandlers}
-      className="h-dvh md:h-screen min-h-[640px] w-full min-w-0 flex flex-col pt-8 sm:pt-10 pb-0 px-6 sm:px-10 md:px-14 relative z-20 overflow-x-clip bg-background shadow-[0_-24px_60px_rgba(0,0,0,0.28)]"
+      className="h-dvh md:h-screen min-h-[640px] w-full min-w-0 flex flex-col pt-8 sm:pt-10 pb-0 px-6 sm:px-10 md:px-14 relative z-20 overflow-x-clip [contain:layout_paint] bg-background shadow-[0_-24px_60px_rgba(0,0,0,0.28)]"
     >
-      <InteractiveGrid isDark={isDark} />
+      <InteractiveGrid isDark={isDark} active={isActive} />
 
       {/* Room Backdrop for Dark & Light Mode — locked strictly to section bounds so drawer opening never shifts or scales it */}
       <div
@@ -373,6 +373,7 @@ export function EducationDeskShowcase({
               : educationDeskAssets.lightRoom
           }
           alt=""
+          decoding="async"
           className="w-full h-full object-cover object-top max-lg:scale-[1] max-lg:translate-x-0 max-lg:translate-y-0 transition-opacity duration-300"
         />
       </div>
@@ -429,7 +430,7 @@ export function EducationDeskShowcase({
                     }}
                   >
                     <span
-                      className="absolute inset-[-150%] animate-[spin_2.2s_linear_infinite]"
+                      className="absolute inset-[-150%] group-hover:animate-[spin_2.2s_linear_infinite]"
                       style={{
                         background: isDark
                           ? "conic-gradient(from 0deg, transparent 0deg, transparent 190deg, #60a5fa 265deg, #ffffff 330deg, transparent 360deg)"
@@ -491,7 +492,7 @@ export function EducationDeskShowcase({
                     }}
                   >
                     <span
-                      className="absolute inset-[-150%] animate-[spin_2.2s_linear_infinite]"
+                      className="absolute inset-[-150%] group-hover:animate-[spin_2.2s_linear_infinite]"
                       style={{
                         background: isDark
                           ? "conic-gradient(from 0deg, transparent 0deg, transparent 190deg, #60a5fa 265deg, #ffffff 330deg, transparent 360deg)"
@@ -600,7 +601,8 @@ export function EducationDeskShowcase({
             <div
               data-desk-frame
               className={cn(
-                "relative w-full md:transition-[filter] md:duration-300",
+                "relative w-full",
+                isActive && "md:[transform:translateZ(0)] md:[backface-visibility:hidden]",
                 isDark
                   ? "md:brightness-[0.82] md:contrast-[1.06] md:saturate-[0.85]"
                   : "md:brightness-[1.02] md:saturate-[1.04]",
@@ -610,7 +612,7 @@ export function EducationDeskShowcase({
                 src={educationDeskAssets.desk}
                 alt={lang === "id" ? "Meja Belajar" : "Study Desk"}
                 className={cn(
-                  "relative z-[2] w-full h-auto block opacity-100 md:transition-[filter] md:duration-300",
+                  "relative z-[2] w-full h-auto block opacity-100",
                   isDark
                     ? "md:drop-shadow-[-14px_20px_26px_rgba(2,6,23,0.58)]"
                     : "md:drop-shadow-[-12px_18px_22px_rgba(120,65,20,0.25)]",
@@ -914,7 +916,7 @@ export function EducationDeskShowcase({
                       damping: 28,
                     }}
                     className={cn(
-                      "group/paper absolute left-[9%] top-[12%] w-[82%] h-[57%] z-20 text-left focus:outline-none transition-opacity duration-200",
+                      "group/paper absolute left-[11%] top-[11%] w-[78%] aspect-[987/263] z-20 text-left focus:outline-none transition-opacity duration-200",
                       isDrawerOpen
                         ? "opacity-100 cursor-pointer"
                         : "opacity-0 pointer-events-none",
@@ -939,9 +941,8 @@ export function EducationDeskShowcase({
                             ? "Kertas Ringkasan Pendidikan"
                             : "Education Summary Paper"
                         }
-                        style={{ height: "100%" }}
                         className={cn(
-                          "block size-full object-fill transition-[filter] duration-200",
+                          "block size-full object-cover transition-[filter] duration-200",
                           touch.preview?.object === "education-paper"
                             ? deskTouchGlow
                             : "drop-shadow-[0_6px_12px_rgba(0,0,0,0.2)] group-hover/paper:drop-shadow-[0_0_16px_rgba(96,165,250,0.65)] group-hover/paper:brightness-[1.03]",

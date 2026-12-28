@@ -411,7 +411,7 @@ export default function ExperienceManager({ type, onOpenDesk }: { type: Experien
               <ImageUpload
                 value={form.logo_url ?? ""}
                 onChange={(url) => setForm({ ...form, logo_url: url })}
-                label="Unggah Logo"
+                label="Unggah Logo / Media"
                 previewClassName="h-[3.875rem]"
               />
             }

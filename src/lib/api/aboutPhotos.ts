@@ -1,3 +1,4 @@
+import { requireRow } from "./contentEvents";
 import { supabase } from "../supabase";
 import { AboutPhoto } from "@/src/types";
 import { getSafeImageUrl } from "../imageHelper";
@@ -25,6 +26,7 @@ export const aboutPhotosApi = {
       .insert([photo])
       .select();
     if (error) throw error;
+    requireRow(data);
     auditLogger.log("Create About Photo", "about", `Foto profil/about baru "${photo.caption || "Untitled"}" ditambahkan.`);
     return data[0] as AboutPhoto;
   },
@@ -36,25 +38,28 @@ export const aboutPhotosApi = {
       .eq("id", id)
       .select();
     if (error) throw error;
+    requireRow(data, id);
     auditLogger.log("Update About Photo", "about", `Foto about ID ${id} diperbarui.`);
     return data[0] as AboutPhoto;
   },
 
   delete: async (id: string) => {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("about_photos")
       .delete()
-      .eq("id", id);
+      .eq("id", id).select("id");
     if (error) throw error;
+    requireRow(data, id);
     auditLogger.log("Delete About Photo", "about", `Foto about ID ${id} dihapus.`, "warning");
   },
 
   updateOrder: async (id: string, order: number) => {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("about_photos")
       .update({ order })
-      .eq("id", id);
+      .eq("id", id).select("id");
     if (error) throw error;
+    requireRow(data, id);
     auditLogger.log("Reorder About Photo", "about", `Urutan foto about ID ${id} diubah ke posisi ${order}.`);
   },
 };

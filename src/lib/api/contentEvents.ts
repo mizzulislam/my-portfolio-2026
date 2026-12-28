@@ -27,6 +27,13 @@ export function subscribeToChanges(collection: Collection, refresh: () => void) 
   };
 }
 
+export function requireRow<T extends { id?: string | number }>(rows: T[] | null, expectedId?: string) {
+  if (rows?.length !== 1 || rows[0].id == null || (expectedId != null && String(rows[0].id) !== expectedId)) {
+    throw new Error("Perubahan tidak terkonfirmasi. Muat ulang data.");
+  }
+  return rows[0];
+}
+
 export function confirmRow<T>(rows: T[] | null, collection: Collection) {
   if (rows?.length !== 1) throw new Error("Data tidak ditemukan atau perubahan tidak diizinkan. Muat ulang CMS.");
   publishChange(collection);

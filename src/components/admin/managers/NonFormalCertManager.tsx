@@ -383,11 +383,11 @@ export default function NonFormalCertManager() {
             fill
             controls={
               <div className="grid gap-3 sm:grid-cols-2 [&>div]:mb-0">
-                <ImageUpload label="Unggah Aset Rak" value={form.shelfImage} previewClassName="h-[3.875rem]" onChange={(shelfImage) => {
+                <ImageUpload label="Unggah Aset Rak (Foto / Video)" value={form.shelfImage} previewClassName="h-[3.875rem]" onChange={(shelfImage) => {
                   setForm((current) => ({ ...current, shelfImage }));
                   setPreviewMode("shelf");
                 }} />
-                <ImageUpload label="Unggah Aset Modal" value={form.fullImage} previewClassName="h-[3.875rem]" onChange={(fullImage) => {
+                <ImageUpload label="Unggah Aset Modal (Foto / Video)" value={form.fullImage} previewClassName="h-[3.875rem]" onChange={(fullImage) => {
                   setForm((current) => ({ ...current, fullImage }));
                   setPreviewMode("detail");
                 }} />
@@ -410,7 +410,7 @@ export default function NonFormalCertManager() {
                         {detailImage ? (
                           <AssetImage src={getSafeImageUrl(detailImage)} alt={alt} className="h-auto max-h-80 w-full object-contain lg:absolute lg:inset-0 lg:h-full lg:max-h-none lg:p-4" />
                         ) : (
-                          <p className="text-center text-sm text-muted-foreground">Unggah gambar untuk melihat detail sertifikat.</p>
+                          <p className="text-center text-sm text-muted-foreground">Unggah foto atau video untuk melihat detail sertifikat.</p>
                         )}
                       </div>
                       {(title || form.issuer || metadata.length > 0) && (

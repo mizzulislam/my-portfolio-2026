@@ -15,33 +15,44 @@ export function useMessages() {
   const [messagesPerPage, setMessagesPerPage] = useState<number>(10);
   const MESSAGES_PER_PAGE = messagesPerPage;
 
-  const fetchMessages = async () => {
+  const [totalCount, setTotalCount] = useState(0);
+  const [refresh, setRefresh] = useState(0);
+  const fetchMessages = () => setRefresh(n => n + 1);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     setIsLoading(true);
-    try {
-      const data = await messagesApi.getAll();
-      setMessages(data);
-    } catch (error) {
-      toast.error("Gagal memuat pesan");
-      console.error(error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchMessages();
-  }, []);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, filterStatus, messagesPerPage]);
+    setSelectedIds([]);
+    const timer = setTimeout(async () => {
+      try {
+        const result = await messagesApi.getPage(searchQuery, filterStatus, currentPage, messagesPerPage, signal);
+        if (signal.aborted) return;
+        setMessages(result.data);
+        setTotalCount(result.count);
+        setCurrentPage(page => Math.min(page, Math.max(1, Math.ceil(result.count / messagesPerPage))));
+      } catch {
+        if (!signal.aborted) {
+          setMessages([]);
+          setTotalCount(0);
+          toast.error("Gagal memuat pesan");
+        }
+      } finally {
+        if (!signal.aborted) setIsLoading(false);
+      }
+    }, searchQuery ? 240 : 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchQuery, filterStatus, currentPage, messagesPerPage, refresh]);
 
   const handleOpenMessage = async (msg: Message) => {
     setSelectedMessage(msg);
     if (!msg.is_read) {
       try {
         await messagesApi.markAsRead(msg.id);
-        setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, is_read: true } : m)));
+        fetchMessages();
       } catch {
         toast.error("Gagal menandai pesan sebagai dibaca.");
       }
@@ -56,7 +67,7 @@ export function useMessages() {
       return;
     }
     const changed = new Set(data.map((row) => row.id));
-    setMessages((prev) => prev.filter((m) => !changed.has(m.id)));
+    fetchMessages();
     setSelectedIds((prev) => prev.filter((id) => !changed.has(id)));
     if (changed.size < selectedIds.length) toast.error("Sebagian pesan tidak dapat dihapus.");
   };
@@ -73,9 +84,7 @@ export function useMessages() {
       return;
     }
     const changed = new Set(data.map((row) => row.id));
-    setMessages((prev) =>
-      prev.map((m) => (changed.has(m.id) ? { ...m, is_read: markAsRead } : m))
-    );
+    fetchMessages();
     setSelectedIds((prev) => prev.filter((id) => !changed.has(id)));
     if (changed.size < selectedIds.length) toast.error("Status sebagian pesan tidak dapat diperbarui.");
   };
@@ -86,30 +95,8 @@ export function useMessages() {
     );
   };
 
-  const filteredMessages = messages.filter((m) => {
-    const matchSearch =
-      m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      m.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      m.message.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchFilter =
-      filterStatus === "all"
-        ? true
-        : filterStatus === "unread"
-          ? !m.is_read
-          : m.is_read;
-    return matchSearch && matchFilter;
-  });
-
-  const totalPages = Math.max(1, Math.ceil(filteredMessages.length / MESSAGES_PER_PAGE));
-
-  useEffect(() => {
-    setCurrentPage((page) => Math.min(page, totalPages));
-  }, [totalPages]);
-
-  const paginatedMessages = filteredMessages.slice(
-    (currentPage - 1) * MESSAGES_PER_PAGE,
-    currentPage * MESSAGES_PER_PAGE
-  );
+  const totalPages = Math.max(1, Math.ceil(totalCount / MESSAGES_PER_PAGE));
+  const paginatedMessages = messages;
 
   const allCurrentSelected =
     paginatedMessages.length > 0 &&
@@ -128,7 +115,6 @@ export function useMessages() {
     }
   };
 
-  const unreadCount = messages.filter((m) => !m.is_read).length;
 
   const formatGmailDate = (timestamp: string) => {
     const date = new Date(timestamp);
@@ -159,8 +145,8 @@ export function useMessages() {
     isLoading,
     selectedMessage, setSelectedMessage,
     selectedIds,
-    searchQuery, setSearchQuery,
-    filterStatus, setFilterStatus,
+    searchQuery, setSearchQuery: (value: string) => { setCurrentPage(1); setSearchQuery(value); },
+    filterStatus, setFilterStatus: (value: typeof filterStatus) => { setCurrentPage(1); setFilterStatus(value); },
     currentPage, setCurrentPage,
     fetchMessages,
     handleOpenMessage,
@@ -168,14 +154,13 @@ export function useMessages() {
     selectedHasUnread,
     handleToggleMarkSelected,
     toggleSelect,
-    filteredMessages,
+    totalCount,
     totalPages,
     paginatedMessages,
     allCurrentSelected,
     handleSelectAll,
-    unreadCount,
     formatGmailDate,
     MESSAGES_PER_PAGE,
-    setMessagesPerPage
+    setMessagesPerPage: (value: number) => { setCurrentPage(1); setMessagesPerPage(value); }
   };
 }

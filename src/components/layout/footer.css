@@ -55,11 +55,11 @@
 .portfolio-footer nav a:is(:hover,:focus-visible) span::after {transform: scaleX(1)}
 .portfolio-footer nav a:is(:hover,:focus-visible) svg:last-child {transform: translate(2px,-2px); opacity: 1}
 .portfolio-footer a:focus-visible {outline: 2px solid currentColor; outline-offset: 4px}
-.footer-brand:hover img {transform: translateY(-2px) rotate(-4deg)}
+.footer-brand:hover :is(img, video) {transform: translateY(-2px) rotate(-4deg)}
 .footer-clock:hover svg {transform: scale(1.12)}
 @media (prefers-reduced-motion: no-preference) {
   .portfolio-footer nav a, .portfolio-footer nav a span::after,
-  .portfolio-footer nav svg, .footer-brand img, .footer-clock svg {
+  .portfolio-footer nav svg, .footer-brand :is(img, video), .footer-clock svg {
     transition: color .2s, transform .26s var(--contact-ease), opacity .2s;
   }
 }
@@ -86,7 +86,7 @@
   pointer-events: none;
   z-index: -1;
 }
-.footer-landscape img {
+.footer-landscape :is(img, video) {
   content: "";
   position: absolute;
   inset: 0;
@@ -105,14 +105,14 @@
     black 92%
   );
 }
-.dark .footer-landscape img {opacity: .84; filter: saturate(.9)}
+.dark .footer-landscape :is(img, video) {opacity: .84; filter: saturate(.9)}
 .dark .footer-landscape::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 1;
   opacity: .65;
-  background: radial-gradient(circle at 9.36% 49.6%, #fffce9, #ffe48f 2px, #ffd77588 6px, transparent 15px);
+  background: radial-gradient(circle at 9.45% 50.2%, #fffce9, #ffe48f 2px, #ffd77588 6px, transparent 15px);
 }
 .footer-shore::after, .dark .footer-shore::before {
   content: "";
@@ -222,11 +222,13 @@
   .footer-clock > span {font-size: .625rem; letter-spacing: .065em}
   .footer-credits {text-align: center; font-size: .72rem; gap: .15rem; padding: .55rem 0 .75rem}
   .footer-credits nav {width: 100%; gap: .125rem .5rem; justify-content: space-between}
-  .footer-credits nav a {font-size: .6875rem; min-height: 1.375rem}
+  .footer-credits nav a {position: relative; font-size: .6875rem; min-height: 1.375rem}
+  /* Share the 2px row gap equally without changing the footer layout. */
+  .footer-credits nav a::before {content: ""; position: absolute; inset: -1px 0}
   .footer-wordmark {aspect-ratio: 6.45}
   .footer-shore {padding-top: 1.75rem}
   .footer-landscape {width: max(100%, 42rem)}
-  .footer-landscape img {
+  .footer-landscape :is(img, video) {
     mask-image: linear-gradient(
       to bottom,
       transparent 0%,

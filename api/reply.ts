@@ -104,15 +104,16 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       `,
     });
 
-    if (error) {
-      console.error("Resend API Error:", error);
+    if (error || !data?.id) {
+      console.error("admin_reply", { status: "unconfirmed" });
       return res.status(502).json({
         success: false,
         error: "Gagal mengirim email balasan melalui layanan mailer.",
       });
     }
 
-    return res.status(200).json({ success: true, data });
+    console.info("admin_reply", { status: "accepted", id: data.id });
+    return res.status(200).json({ success: true, status: "accepted", data: { id: data.id } });
   } catch (error: unknown) {
     if (error instanceof z.ZodError) {
       return res.status(400).json({
@@ -120,7 +121,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       });
     }
 
-    console.error("Reply API Error:", error);
+    console.error("admin_reply", { status: "unconfirmed" });
     return res.status(500).json({
       error: "Terjadi kesalahan saat mengirim balasan.",
     });

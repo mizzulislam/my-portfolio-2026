@@ -1,3 +1,4 @@
+import { auditLogger } from "../lib/auditLogger";
 import React, { useState } from "react";
 import { Send } from "lucide-react";
 import { toast } from "sonner";
@@ -71,15 +72,18 @@ export const ReplyModal = ({
 
       const responseData = await response.json();
 
-      if (response.ok) {
-        toast.success("Email balasan berhasil dikirim!");
+      if (response.ok && responseData.data?.id) {
+        auditLogger.log("Reply Accepted", "messages", `Balasan diterima penyedia email. ID ${responseData.data.id}`);
+        toast.success("Balasan diterima penyedia email.");
         setReplyText("");
         onSuccess();
         onClose();
       } else {
+        auditLogger.log("Reply Unconfirmed", "messages", `Balasan belum terkonfirmasi. HTTP ${response.status}`, "error");
         toast.error(responseData.error || "Gagal mengirim email balasan.");
       }
     } catch {
+      auditLogger.log("Reply Unconfirmed", "messages", "Koneksi gagal. Periksa status sebelum mengirim ulang.", "warning");
       toast.error("Terjadi kesalahan koneksi ke server.");
     } finally {
       setIsSending(false);

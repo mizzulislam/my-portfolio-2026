@@ -1,9 +1,20 @@
+import { videoEmbed } from "../src/lib/mediaUrl.ts";
+import { validProjectMedia } from "../src/features/projects/projectContent.ts";
 // Run with node --import tsx --test scripts/portfolio-content.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeLandingContent, normalizeSiteSettings } from "../src/types/siteSettings.ts";
-import { linkTarget, localize, mediaUrl, resolveLink, validateContactChannels } from "../src/types/portfolioContent.ts";
+import { linkTarget, localize, mediaFieldUrl, mediaUrl, resolveLink, validateContactChannels } from "../src/types/portfolioContent.ts";
 import { confirmRow } from "../src/lib/api/contentEvents.ts";
+import { isVideoFile, isVideoMediaUrl, resolveVideoExtension } from "../src/lib/mediaTypes.ts";
+import { isMediaCarouselValue, parseMediaList, serializeMediaList } from "../src/lib/mediaCarousel.ts";
+import {
+  buildMediaPresentationUrl,
+  getMediaPresentationStyle,
+  parseMediaPresentation,
+  resolveVideoClipDurationMs,
+} from "../src/lib/mediaFragments.ts";
+import { workImageUrl } from "../src/features/work-experience/workDeskContent.ts";
 
 test("existing profiles inherit footer biographies and missing language defaults", () => {
   const { landing_content: landing } = normalizeSiteSettings({
@@ -91,4 +102,114 @@ test("media and navigation only allow supported destinations", () => {
 
 test("mutations that affect no row or multiple rows never report success", () => {
   for (const data of [null, [], [{}, {}]]) assert.throws(() => confirmRow(data, "skills"), /tidak ditemukan/);
+});
+
+test("video media detection supports uploaded and relative video paths while rejecting images", () => {
+  for (const url of [
+    "https://example.supabase.co/storage/v1/object/public/portfolio/uploads/123-demo.mp4",
+    "/assets/creative-ledger/hero/mode-fat.webm?v=2",
+    "https://cdn.example.com/clip.MOV#t=1",
+    "/assets/demo.m4v",
+    "/assets/demo.ogv",
+  ]) {
+    assert.equal(isVideoMediaUrl(url), true);
+  }
+  for (const url of ["/assets/portfolio/izzul-2.webp", "https://example.com/photo.jpg", "", null]) {
+    assert.equal(isVideoMediaUrl(url), false);
+  }
+  assert.equal(isVideoFile({ name: "clip", type: "video/webm" }), true);
+  assert.equal(isVideoFile({ name: "clip.mp4", type: "" }), true);
+  assert.equal(isVideoFile({ name: "photo.webp", type: "image/webp" }), false);
+  assert.equal(resolveVideoExtension({ name: "clip", type: "video/quicktime" }), "mov");
+});
+
+test("media carousel serializes multiple items, collapses single items, and validates every slide URL", () => {
+  assert.equal(serializeMediaList([]), "");
+  assert.equal(serializeMediaList(["/assets/one.webp"]), "/assets/one.webp");
+  const serialized = serializeMediaList([
+    "/assets/one.webp",
+    "https://example.supabase.co/storage/v1/object/public/portfolio/uploads/two.webp",
+  ]);
+  assert.equal(isMediaCarouselValue(serialized), true);
+  assert.deepEqual(parseMediaList(serialized), [
+    "/assets/one.webp",
+    "https://example.supabase.co/storage/v1/object/public/portfolio/uploads/two.webp",
+  ]);
+  assert.equal(mediaFieldUrl(serialized), serialized);
+  assert.equal(workImageUrl(serialized), serialized);
+  assert.equal(mediaUrl(serialized), "");
+  assert.equal(mediaFieldUrl('carousel:["/assets/ok.webp","javascript:alert(1)"]'), "");
+  assert.equal(workImageUrl('carousel:["/assets/ok.webp","//evil.example/a.png"]'), "");
+
+  const settings = normalizeSiteSettings({
+    landing_content: {
+      hero: { backdrop_url: serialized },
+      work_approach: { analyst: { photoUrl: serialized } },
+    },
+  });
+  assert.equal(settings.landing_content.hero.backdrop_url, serialized);
+  assert.equal(settings.landing_content.work_approach.analyst.photoUrl, serialized);
+});
+
+test("media presentation fragments encode crop/pan position and video clip durations cleanly", () => {
+  const positioned = buildMediaPresentationUrl("/assets/portfolio/izzul-2.webp", {
+    posX: 25,
+    posY: 80,
+    zoom: 1.35,
+  });
+  assert.equal(positioned, "/assets/portfolio/izzul-2.webp#pos=25,80&zoom=1.35");
+  const parsedImg = parseMediaPresentation(positioned);
+  assert.equal(parsedImg.cleanUrl, "/assets/portfolio/izzul-2.webp");
+  assert.equal(parsedImg.objectPosition, "25% 80%");
+  assert.equal(parsedImg.zoom, 1.35);
+  const style = getMediaPresentationStyle(positioned);
+  assert.equal(style?.objectPosition, "25% 80%");
+  assert.equal(style?.transform, "scale(1.35)");
+  assert.equal(mediaFieldUrl(positioned), positioned);
+
+  const trimmedVideo = buildMediaPresentationUrl(
+    "https://example.supabase.co/storage/v1/object/public/portfolio/uploads/clip.mp4",
+    { videoStart: 2, videoEnd: 7.5 },
+  );
+  assert.equal(
+    trimmedVideo,
+    "https://example.supabase.co/storage/v1/object/public/portfolio/uploads/clip.mp4#t=2,7.5",
+  );
+  assert.equal(isVideoMediaUrl(trimmedVideo), true);
+  assert.equal(resolveVideoClipDurationMs(trimmedVideo), 5500);
+  const parsedVid = parseMediaPresentation(trimmedVideo);
+  assert.equal(parsedVid.videoStart, 2);
+  assert.equal(parsedVid.videoEnd, 7.5);
+  assert.equal(mediaFieldUrl(trimmedVideo), trimmedVideo);
+  assert.equal(workImageUrl(trimmedVideo), trimmedVideo);
+
+  const resetImg = buildMediaPresentationUrl(positioned, { clearPosition: true });
+  assert.equal(resetImg, "/assets/portfolio/izzul-2.webp");
+  const resetVid = buildMediaPresentationUrl(trimmedVideo, { clearTrim: true });
+  assert.equal(
+    resetVid,
+    "https://example.supabase.co/storage/v1/object/public/portfolio/uploads/clip.mp4",
+  );
+});
+
+test("URLs for media and trusted players match editor validation", () => {
+  const valid = url => validProjectMedia([{type:"media",data:{mediaType:"video",url}}]);
+  const id = "abc12345678";
+  for (const raw of ["http://example.com/a", "data:text/html,hello", "javascript:alert(1)", "blob:local", "a.jpg",
+    "//example.org", "https://u:p@example.org/", "https://example.org\\x"]) {
+    assert.equal(mediaUrl(raw), "");
+    assert.equal(valid(raw), false);
+  }
+  for (const raw of ["/assets/file.svg", "https://example.com/x.svg", "https://youtube.com.example.com/embed/"+id,
+    "https://youtube.com:123/embed/"+id, "https://www.youtube.com/embed/file.svg", "https://player.vimeo.com/abc"]) {
+    assert.equal(videoEmbed(raw), "");
+    assert.equal(valid(raw), false);
+  }
+  assert.equal(mediaUrl("/icons/logo.svg"), "/icons/logo.svg");
+  assert.equal(valid("/uploads/video.webm"),true);
+  assert.equal(valid("https://example.supabase.co/storage/v1/object/public/portfolio/clip.mp4#t=1"),true);
+  assert.equal(videoEmbed("https://youtu.be/"+id+"?t=90s"), "https://www.youtube.com/embed/"+id+"?start=90");
+  assert.equal(videoEmbed("https://www.youtube.com/watch?v="+id), "https://www.youtube.com/embed/"+id);
+  assert.equal(videoEmbed("https://www.youtube-nocookie.com/embed/"+id), "https://www.youtube-nocookie.com/embed/"+id);
+  assert.equal(videoEmbed("https://vimeo.com/123456"),"https://player.vimeo.com/video/123456");
 });

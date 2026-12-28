@@ -6,6 +6,7 @@ import { BilingualInput } from "../AdminBilingualInput";
 import { AdminCard, AdminBtn } from "../AdminSharedUI";
 import { siteSettingsApi } from "../../../lib/api/siteSettings";
 import { getSafeImageUrl } from "../../../lib/imageHelper";
+import { AssetImage } from "../../../components/ui/creative-ledger/AssetImage";
 import type { CertificationOverview, SiteSettings } from "../../../types/siteSettings";
 import type { Certificate, CertificateRows } from "../../../types/certification";
 import { certificateSummary, featuredItems, localizeCollection, TRAIL_LIMIT, trailItems } from "../../../features/certifications/collection";
@@ -107,7 +108,7 @@ function ImageSelection({ kind, disabled, manual, images, items, onChange }: {
       </p>
       <ol className="grid gap-1">
         {images.map((item, index) => <li key={item.id} className="flex min-w-0 items-center gap-2 border-b py-1">
-          <img className="h-10 w-12 object-contain" src={getSafeImageUrl(item.image)} loading="lazy" alt="" />
+          <AssetImage className="h-10 w-12 object-contain" src={getSafeImageUrl(item.image)} loading="lazy" alt="" />
           <span className="min-w-0 flex-1 break-words">
             {featured && <span className="block text-xs text-muted-foreground">{["Depan", "Kiri", "Kanan"][index]}</span>}
             {item.title}

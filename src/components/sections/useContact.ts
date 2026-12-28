@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { whatsappNumber, type ContactContent, type Localized } from "../../types/portfolioContent";
 import type { SiteSettings } from "../../types/siteSettings";
-import { supabase } from "../../lib/supabase";
+import { contactEmail, contactLimits, contactMinimum, normalizeContact, type ContactField } from "../../lib/contactContract";
 
 type Language = "id" | "en";
-type FieldName = "name" | "lastname" | "email" | "subject" | "message";
+type FieldName = ContactField;
 
-export const MESSAGE_MAX_LENGTH = 1000;
+export const MESSAGE_MAX_LENGTH = contactLimits.message;
 export type ContactText = Localized<ContactContent["text"]>;
 
 /**
@@ -85,6 +85,8 @@ export function useContactForm(lang: Language, content: ContactContent) {
   });
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [honeypot, setHoneypot] = useState("");
+  const submission = useRef<{ body: string; id: string } | null>(null);
+  const sending = useRef(false);
   const [submitError, setSubmitError] = useState("");
   const [touched, setTouched] = useState<Record<FieldName, boolean>>({
     name: false,
@@ -103,10 +105,12 @@ export function useContactForm(lang: Language, content: ContactContent) {
 
   const getFieldError = (field: FieldName, value: string): string => {
     const trimmed = value.trim();
-    if (field === "name" && trimmed.length < 2) {
+    if (trimmed.length > contactLimits[field]) return lang === "id" ? "Isian terlalu panjang." : "This field is too long.";
+    const tooShort = Array.from(trimmed).length < contactMinimum[field];
+    if (field === "name" && tooShort) {
       return lang === "id" ? "Tulis nama depan minimal 2 karakter." : "Enter at least 2 characters for your first name.";
     }
-    if (field === "lastname" && trimmed === "") {
+    if (field === "lastname" && tooShort) {
       return lang === "id" ? "Masukkan nama belakang Anda." : "Enter your last name.";
     }
     if (field === "email") {
@@ -115,7 +119,7 @@ export function useContactForm(lang: Language, content: ContactContent) {
           ? "Masukkan alamat email agar saya dapat membalas."
           : "Enter an email address so I can reply.";
       }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      if (!contactEmail.test(trimmed)) {
         return lang === "id"
           ? "Gunakan format email valid (contoh: nama@domain.com)."
           : "Use a valid email format (example: name@domain.com).";
@@ -127,13 +131,13 @@ export function useContactForm(lang: Language, content: ContactContent) {
           ? "Tulis subjek pesan Anda."
           : "Enter a subject for your message.";
       }
-      if (trimmed.length < 3) {
+      if (tooShort) {
         return lang === "id"
           ? "Subjek minimal terdiri dari 3 karakter."
           : "Subject must be at least 3 characters.";
       }
     }
-    if (field === "message" && trimmed.length < 10) {
+    if (field === "message" && tooShort) {
       return lang === "id"
         ? "Tulis pesan minimal 10 karakter agar konteksnya jelas."
         : "Write at least 10 characters so I can understand your inquiry.";
@@ -168,7 +172,7 @@ export function useContactForm(lang: Language, content: ContactContent) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (status === "loading" || status === "success") return;
+    if (sending.current || status === "loading" || status === "success") return;
 
     if (honeypot !== "") {
       setStatus("success");
@@ -216,18 +220,27 @@ export function useContactForm(lang: Language, content: ContactContent) {
     setStatus("loading");
     setSubmitError("");
 
+    sending.current = true;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
     try {
-      const { error } = await supabase.from("messages").insert([
-        {
-          name: formData.name.trim(),
-          lastname: formData.lastname.trim(),
-          email: formData.email.trim(),
-          subject: formData.subject.trim(),
-          message: formData.message.trim(),
-        },
-      ]);
-
-      if (error) throw error;
+      const fields = normalizeContact(formData);
+      const body = JSON.stringify(fields);
+      if (submission.current?.body !== body) submission.current = { body, id: crypto.randomUUID() };
+      const requestId = submission.current.id;
+      const response = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...fields, requestId, website: honeypot }),
+        signal: controller.signal,
+      });
+      if (response.status === 429) {
+        setStatus("error");
+        setSubmitError(lang === "id" ? "Batas pengiriman tercapai. Coba lagi dalam 10 menit." : "Submission limit reached. Try again in 10 minutes.");
+        return;
+      }
+      if (!response.ok || (await response.json())?.id !== requestId) throw new Error("Unconfirmed submission");
+      submission.current = null;
 
       setStatus("success");
       setFormData({ name: "", lastname: "", email: "", subject: "", message: "" });
@@ -243,6 +256,9 @@ export function useContactForm(lang: Language, content: ContactContent) {
         (lang === "id" ? "Pesan gagal terkirim." : "Message could not be sent.");
       setStatus("error");
       setSubmitError(fallbackMsg);
+    } finally {
+      window.clearTimeout(timeout);
+      sending.current = false;
     }
   };
 

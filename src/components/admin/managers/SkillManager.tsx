@@ -1,6 +1,6 @@
 import { AdminDraftActions, translateDraftFields } from "../AdminDraftActions";
 import { WorkDeskImageField } from "./WorkDeskContentEditor";
-import { mediaUrl } from "@/src/types/portfolioContent";
+import { mediaFieldUrl } from "@/src/types/portfolioContent";
 import { BilingualInput } from "../AdminBilingualInput";
 import { Button } from "@/src/components/ui/button";
 import { AdminListSearch, matchesListSearch } from "../AdminListControls";
@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { skillsApi } from "@/src/lib/api/skills";
 import { useSkills } from "@/src/hooks/useSkills";
 import { getSafeImageUrl } from "@/src/lib/imageHelper";
+import { AssetImage } from "@/src/components/ui/creative-ledger/AssetImage";
 import { siteSettingsApi } from "@/src/lib/api/siteSettings";
 import { DEFAULT_SITE_SETTINGS, type SkillsOverviewContent, type SiteSettings } from "@/src/types/siteSettings";
 import {
@@ -49,8 +50,8 @@ function SkillsOverviewContentEditor() {
 
   const save = async () => {
     if (!settings) return;
-    if (Object.values(form.illustrations).some(url => url.trim() && !mediaUrl(url))) {
-      toast.error("Periksa alamat ilustrasi. Gunakan URL HTTP(S) atau jalur lokal yang diawali /.");
+    if (Object.values(form.illustrations).some(url => url.trim() && !mediaFieldUrl(url))) {
+      toast.error("Periksa alamat ilustrasi. Gunakan URL HTTPS atau jalur lokal yang diawali /.");
       return;
     }
     setSaving(true);
@@ -530,7 +531,7 @@ function TechnicalSkillsManager({ technicalSkills, setTechnicalSkills, fetchAllS
               <ImageUpload
                 value={form.logo_url ?? ""}
                 onChange={(url) => setForm({ ...form, logo_url: url })}
-                label="Unggah Logo Tool"
+                label="Unggah Logo / Media Tool"
                 resetKey={imageResetKey}
                 previewClassName="h-[3.875rem]"
               />
@@ -587,11 +588,10 @@ function TechnicalSkillsManager({ technicalSkills, setTechnicalSkills, fetchAllS
                 {/* Logo preview */}
                 <div className="w-14 h-14 rounded-2xl bg-white border border-border flex items-center justify-center overflow-hidden">
                   {item.logo_url ? (
-                    <img
+                    <AssetImage
                       src={getSafeImageUrl(item.logo_url)}
                       alt={item.name}
                       className="w-full h-full object-contain p-1.5"
-                      referrerPolicy="no-referrer"
                     />
                   ) : (
                     <Tag size={20} className="text-slate-500" />

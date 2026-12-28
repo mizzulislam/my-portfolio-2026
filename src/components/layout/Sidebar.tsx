@@ -1,3 +1,4 @@
+import { mediaUrl } from "@/src/lib/mediaUrl";
 import React from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 import { SidebarProps } from "../../types";
 import type { SiteSettings } from "../../types/siteSettings";
+import { lockPageScroll } from "../../lib/pageScrollLock";
 
 const sectionNumbers: Record<string, string> = {
   "mode-showcase": "02", "education-showcase": "03", "experience-showcase": "04",
@@ -33,11 +35,56 @@ export function Sidebar({
   navEnKeys,
   onNavigateSection,
 }: SidebarProps & { settings: SiteSettings }) {
+  const panel = React.useRef<HTMLElement>(null);
+  const backdrop = React.useRef<HTMLButtonElement>(null);
+  React.useLayoutEffect(() => {
+    const node = panel.current;
+    if (!isMenuOpen || !node) return;
+    const trigger = document.getElementById("portfolio-menu-trigger");
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const closeOnResize = () => { if (desktop.matches) setIsMenuOpen(false); };
+    const unlock = lockPageScroll();
+    const inert: HTMLElement[] = [];
+    node.inert = false;
+    node.querySelector("button")?.focus({ preventScroll: true });
+    for (let child: HTMLElement = node; child.parentElement && child !== document.body; child = child.parentElement) {
+      for (const sibling of child.parentElement.children) {
+        if (sibling instanceof HTMLElement && sibling !== child && sibling !== backdrop.current && !sibling.inert) {
+          sibling.inert = true;
+          inert.push(sibling);
+        }
+      }
+    }
+    const keydown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setIsMenuOpen(false);
+      }
+      if (e.key !== "Tab") return;
+      const items = [...node.querySelectorAll<HTMLElement>("a[href],button:not(:disabled)")]
+        .filter(item => item.tabIndex >= 0 && item.getClientRects().length);
+      const first = items[0], last = items.at(-1);
+      if (!node.contains(document.activeElement) || document.activeElement === (e.shiftKey ? first : last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first)?.focus();
+      }
+    };
+    desktop.addEventListener("change", closeOnResize);
+    document.addEventListener("keydown", keydown, true);
+    return () => {
+      document.removeEventListener("keydown", keydown, true);
+      desktop.removeEventListener("change", closeOnResize);
+      node.inert = true;
+      inert.forEach(sibling => { sibling.inert = false; });
+      unlock();
+      if (!desktop.matches) trigger?.focus({ preventScroll: true });
+    };
+  }, [isMenuOpen, setIsMenuOpen]);
   const socials = [
-    { href: settings.linkedin_url, label: "LinkedIn", icon: Linkedin },
-    { href: settings.instagram_url, label: "Instagram", icon: Instagram },
-    { href: settings.youtube_url, label: "YouTube", icon: Youtube },
-    { href: settings.github_url, label: "GitHub", icon: Github },
+    { href: mediaUrl(settings.linkedin_url), label: "LinkedIn", icon: Linkedin },
+    { href: mediaUrl(settings.instagram_url), label: "Instagram", icon: Instagram },
+    { href: mediaUrl(settings.youtube_url), label: "YouTube", icon: Youtube },
+    { href: mediaUrl(settings.github_url), label: "GitHub", icon: Github },
   ].filter((social) => social.href?.trim());
 
   const navigateTo = (targetId: string) => {
@@ -55,6 +102,9 @@ export function Sidebar({
       {isMenuOpen && (
         <>
           <motion.button
+            ref={backdrop}
+            tabIndex={-1}
+            aria-hidden="true"
             type="button"
             aria-label="Tutup menu"
             initial={{ opacity: 0 }}
@@ -65,6 +115,11 @@ export function Sidebar({
           />
 
           <motion.aside
+            ref={panel}
+            role="dialog"
+            aria-modal="true"
+            id="portfolio-mobile-menu"
+            data-lenis-prevent
             initial={{ x: "-100%" }}
             animate={{ x: 0 }}
             exit={{ x: "-100%" }}

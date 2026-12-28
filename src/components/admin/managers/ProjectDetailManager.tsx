@@ -1,5 +1,7 @@
+import { migrateBlocks, normalizeLegacyBlocks } from "@/src/features/projects/blockMigration";
+import { validProjectMedia } from "@/src/features/projects/projectContent";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
-import { ArrowLeft, Layers, LayoutGrid, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, Hash, Layers, LayoutGrid, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import type { Project } from "@/src/types/project";
 import { projectsApi } from "@/src/lib/api/projects";
@@ -15,7 +17,8 @@ import {
 } from "@/src/features/projects/BlockProperties";
 import { constrainPosition } from "@/src/features/projects/CanvasBlockWrapper";
 import { ProjectCanvas, blockLabel } from "@/src/features/projects/ProjectCanvas";
-import { writeProtoSnapshot } from "@/src/features/projects/ProjectPrototypePage";
+import { showProjectConflict } from "@/src/features/projects/projectConflict";
+import { getProtoStorageKey, writeProtoSnapshot } from "@/src/features/projects/ProjectPrototypePage";
 import { StudioHeader, STUDIO_TEMPLATES, type StudioTemplateKey } from "@/src/features/projects/StudioHeader";
 import { StudioLeftDrawer, StudioSidebarRail, type StudioLeftTab } from "@/src/features/projects/StudioLeftSidebar";
 import type { StudioToolMode } from "@/src/features/projects/StudioBottomDock";
@@ -32,7 +35,7 @@ import {
   type FrameConfig,
   type SpecsLayout,
 } from "@/src/features/projects/projectContent";
-import type { BlockItem, BlockStyle, BlockType, ShapeKind } from "@/src/features/projects/editorBlockTypes";
+import type { BlockItem, BlockPreset, BlockStyle, BlockType, ShapeKind } from "@/src/features/projects/editorBlockTypes";
 import { translateProjectBlocks } from "@/src/features/projects/translateProjectBlocks";
 import type { TranslateLang } from "@/src/lib/translate";
 import "../admin-theme.css";
@@ -55,54 +58,6 @@ type StudioSnapshot = {
 const DEFAULT_FRAME: FrameConfig = { x: 0, y: 0, w: liveSubpageWidth };
 
 const desktopQuery = "(min-width: 64rem)";
-
-const DEFAULT_BLOCK_HEIGHTS: Record<string, number> = {
-  text: 48,
-  divider: 25,
-  media: 240,
-  "split-banner": 220,
-  table: 180,
-  grid: 160,
-  carousel: 220,
-  accordion: 160,
-  shape: 120,
-};
-
-function migrateBlocks(loaded: BlockItem[], targetWidth = liveSubpageWidth) {
-  let nextY = 44;
-  return loaded.map((block) => {
-    const pos = block.position ?? { x: 0, y: nextY, w: targetWidth, h: DEFAULT_BLOCK_HEIGHTS[block.type] ?? 160 };
-    const position = {
-      x: Number(pos.x),
-      y: Number(pos.y),
-      w: Number(pos.w),
-      h: Number(pos.h),
-      ...(typeof pos.rotation === "number" && pos.rotation !== 0 ? { rotation: Number(pos.rotation) } : {}),
-    };
-    if (block.container !== "canvas") {
-      nextY = Math.max(nextY, position.y + position.h + 20);
-    }
-    return { ...block, position };
-  });
-}
-
-function normalizeLegacyBlocks(list: BlockItem[], targetWidth: number): BlockItem[] {
-  const isLegacyUnpositionedOrCramped =
-    list.length > 0 &&
-    list.every(
-      (b) =>
-        b.container !== "canvas" &&
-        (!b.position || (b.position.x === 50 && b.position.w <= 700)),
-    );
-  if (!isLegacyUnpositionedOrCramped) return list;
-  let nextY = 44;
-  return list.map((b) => {
-    const prevH = b.position?.h ?? DEFAULT_BLOCK_HEIGHTS[b.type] ?? 160;
-    const pos = { x: 0, y: nextY, w: targetWidth, h: prevH };
-    nextY += prevH + 20;
-    return { ...b, position: pos };
-  });
-}
 
 function isEditableEventTarget(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false;
@@ -552,7 +507,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
     };
   };
 
-  const insertPresetBlock = (preset: { type: BlockType; data: any; style?: BlockStyle; w?: number; h?: number }) => {
+  const insertPresetBlock = (preset: BlockPreset) => {
     const fw = frameConfig.w || liveSubpageWidth;
     const newBlock: BlockItem = {
       id: generateId(),
@@ -573,7 +528,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
 
   const addBlock = (type: BlockType, media?: MediaEntry) => {
     const fw = frameConfig.w || liveSubpageWidth;
-    let defaultData: any = {};
+    let defaultData: BlockItem["data"] = {};
     let w = fw;
     let h = 200;
 
@@ -741,16 +696,20 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
   const handleSave = useCallback(async () => {
     setIsSaving(true);
     try {
+      if (!validProjectMedia(drafts.en) || !validProjectMedia(drafts.id ?? [])) {
+        toast.error("Periksa URL media. Gunakan aset lokal, HTTPS, atau video YouTube dan Vimeo.");
+        return;
+      }
       const localized = drafts.id ?? await translateProjectBlocks(drafts.en, "en", "id");
       const payloadEn = JSON.stringify({ specsLayout, frame: frameConfig, blocks: drafts.en });
       const payloadId = JSON.stringify({ specsLayout, frame: frameConfig, blocks: localized });
 
-      await projectsApi.update(projectId, {
+      const published = await projectsApi.update(projectId, {
         title: titles.en || project?.title || "",
         title_id: titles.id || project?.title_id || titles.en || "",
         detailed_content: payloadEn,
         detailed_content_id: payloadId,
-      });
+      }, project?.revision);
       const nextDrafts = { ...drafts, id: localized };
       userEditedRef.current = false;
       autoFitHeightsRef.current = false;
@@ -762,6 +721,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
       setDrafts((current) => (current === drafts ? nextDrafts : current));
       setProject((current) => current && {
         ...current,
+        revision: published.revision,
         title: titles.en || current.title,
         title_id: titles.id || current.title_id,
         detailed_content: payloadEn,
@@ -769,8 +729,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
       });
       toast.success("Detail proyek berhasil dipublikasikan.");
     } catch (err) {
-      console.error(err);
-      toast.error("Gagal menyimpan detail proyek");
+      if (!showProjectConflict(err, { titles, drafts, specsLayout, frameConfig })) toast.error("Gagal menyimpan detail proyek");
     } finally {
       setIsSaving(false);
     }
@@ -994,10 +953,17 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
     frameSelected, frameConfig, updateFrame,
   ]);
 
-  // Sync live drafts to localStorage so any open Prototype Tab automatically mirrors updates
+  // One storage key per editor. Only mirror drafts when preview has been requested.
+  const [draftId] = useState(() => crypto.randomUUID());
+  const previewOpened = useRef(false);
+  useEffect(() => () => {
+    if (!previewOpened.current) return;
+    try { localStorage.removeItem(getProtoStorageKey(projectId, draftId)); }
+    catch { /* Storage may have been disabled after opening the preview. */ }
+  }, [projectId, draftId]);
   useEffect(() => {
-    if (!project) return;
-    writeProtoSnapshot(projectId, {
+    if (!project || !previewOpened.current) return;
+    writeProtoSnapshot(projectId, draftId, {
       project,
       titles,
       language,
@@ -1006,7 +972,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
       frameConfig,
       updatedAt: Date.now(),
     });
-  }, [projectId, project, titles, language, drafts, specsLayout, frameConfig]);
+  }, [projectId, draftId, project, titles, language, drafts, specsLayout, frameConfig]);
 
   const applyTemplate = (layoutType: StudioTemplateKey) => {
     setConfirm({
@@ -1287,7 +1253,7 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
         : "Halaman";
 
   const openPrototypeInNewTab = () => {
-    writeProtoSnapshot(projectId, {
+    if (!writeProtoSnapshot(projectId, draftId, {
       project,
       titles,
       language,
@@ -1295,8 +1261,9 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
       specsLayout,
       frameConfig,
       updatedAt: Date.now(),
-    });
-    const url = `${window.location.origin}/admin/projects/preview/${projectId}?lang=${language}`;
+    })) return;
+    previewOpened.current = true;
+    const url = `${window.location.origin}/admin/projects/preview/${projectId}?lang=${language}&draft=${draftId}`;
     const win = window.open(url, "_blank");
     if (!win) {
       toast.info("Izinkan popup di browser agar pratinjau dapat terbuka di tab baru.");
@@ -1542,18 +1509,27 @@ export default function ProjectDetailManager({ projectId, onBack }: ProjectDetai
 
           {/* Mobile Quick Drawer Triggers */}
           {!desktop && (
-            <div className="fixed top-14 left-2 z-30 flex items-center gap-1 rounded-lg border border-border bg-card/95 p-1 shadow-lg backdrop-blur-md">
-              <Button size="sm" variant="ghost" className="h-7 gap-1 px-2 text-xs"
+            <div className="studio-tabs fixed top-14 left-2 z-30 flex items-center gap-1 rounded-lg border border-border bg-card/95 p-1 shadow-lg backdrop-blur-md">
+              <Button aria-label="Lapisan" size="sm" variant="ghost" className="h-7 gap-1 px-2 text-xs"
                 onClick={() => { setLeftTab("layers"); setMobileSheet("left"); }}>
                 <Layers size={13} /> Lapisan
               </Button>
-              <Button size="sm" variant="ghost" className="h-7 gap-1 px-2 text-xs"
+              <Button aria-label="Aset" size="sm" variant="ghost" className="h-7 gap-1 px-2 text-xs"
                 onClick={() => { setLeftTab("assets"); setMobileSheet("left"); }}>
                 <LayoutGrid size={13} /> Aset
               </Button>
-              <Button size="sm" variant="secondary" className="h-7 gap-1 px-2 text-xs"
+              <Button aria-label="Desain" size="sm" variant="secondary" className="h-7 gap-1 px-2 text-xs"
                 onClick={() => setMobileSheet("right")}>
                 <SlidersHorizontal size={13} /> Desain
+              </Button>
+              <Button aria-label="Atur Frame" title="Atur Frame" aria-haspopup="dialog"
+                size="sm" variant="ghost" className="h-7 gap-1 px-2 text-xs"
+                onClick={() => {
+                  setSelectedIds([]);
+                  setFrameSelected(true);
+                  setMobileSheet("right");
+                }}>
+                <Hash size={12} className="shrink-0 text-primary" />
               </Button>
             </div>
           )}

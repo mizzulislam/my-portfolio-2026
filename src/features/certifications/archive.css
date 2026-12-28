@@ -71,7 +71,7 @@
   box-shadow: 0 0 0 1px #0f172a24, 0 2px 3px #0f172a22, 0 7px 18px #0f172a0f;
   overflow: hidden;
 }
-.cert-paper img { height: 100%; }
+.cert-paper :is(img, video) { height: 100%; }
 .cert-paper > .glow-border-stroke { inset: 0; }
 .cert-caption { display: grid; gap: .6rem; margin-top: 1.25rem; overflow-wrap: anywhere; }
 .cert-caption strong { font: 600 1rem/1.4 var(--font-display); letter-spacing: -.025em; }
@@ -224,5 +224,5 @@
   .cert-filters button { transition: border-color .15s, color .15s; }
   .cert-gallery, .cert-information-body, .cert-caption { animation: cert-fade .2s ease-out; }
   .cert-description[open] p { animation: cert-fade .32s var(--cert-ease); }
-  .cert-paper img { animation: cert-fade .2s ease-out; }
+  .cert-paper :is(img, video) { animation: cert-fade .2s ease-out; }
 }

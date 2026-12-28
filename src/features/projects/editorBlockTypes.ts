@@ -51,6 +51,41 @@ export interface BlockStyle {
   effectType?: "drop" | "inner" | "blur";
 }
 
+// Each block stores only its own subset. blockValidation checks required fields on read.
+export interface BlockData {
+  columns?: number;
+  items?: { title: string; content: string; continuation?: boolean }[];
+  images?: string[];
+  objectFit?: "cover" | "contain";
+  headers?: string[];
+  rows?: string[][];
+  columnWidths?: string[];
+  rowHeights?: (string | number)[];
+  kind?: ShapeKind;
+  radius?: number;
+  strokeWidth?: number;
+  html?: string;
+  mode?: string;
+  title?: string;
+  content?: string;
+  layout?: string;
+  mediaType?: string;
+  mediaUrl?: string;
+  url?: string;
+  caption?: string;
+  aspectRatio?: string;
+  cellPadding?: string;
+  rowHeight?: string | number;
+  headerBg?: string;
+  color?: string;
+  style?: string;
+  stroke?: string;
+  fill?: string;
+  label?: string;
+  viewBox?: string;
+  pathData?: string;
+}
+
 export interface BlockItem {
   id: string;
   type: BlockType;
@@ -61,5 +96,7 @@ export interface BlockItem {
   isHidden?: boolean;
   isLocked?: boolean;
   style?: BlockStyle;
-  data: any;
+  data: BlockData;
 }
+
+export type BlockPreset = Pick<BlockItem, "type" | "data" | "style"> & { w?: number; h?: number };
