@@ -8,6 +8,7 @@ import { SectionProps } from "../../types";
 import { cn } from "../../lib/utils";
 import { lockPageScroll } from "../../lib/pageScrollLock";
 import { useSectionActivity } from "../../hooks/useSectionActivity";
+import { isMusicControl } from "../../hooks/usePortfolioMusic";
 import { DEFAULT_LANDING_CONTENT, Bilingual } from "../../types/siteSettings";
 
 interface HeroProps extends SectionProps {
@@ -186,6 +187,7 @@ export function Hero({
     const releaseScroll = lockPageScroll();
 
     const handleWheel = (e: WheelEvent) => {
+      if (isMusicControl(e)) return;
       e.preventDefault();
       e.stopPropagation();
       if (e.deltaY > 0) {
@@ -202,6 +204,7 @@ export function Hero({
     };
 
     const handleTouchMove = (e: TouchEvent) => {
+      if (isMusicControl(e)) return;
       e.preventDefault();
       e.stopPropagation();
       if (touchStartYRef.current === null || !e.touches[0]) return;
@@ -221,6 +224,7 @@ export function Hero({
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isMusicControl(e)) return;
       if (e.key === "ArrowDown" || e.key === "PageDown" || e.key === " ") {
         e.preventDefault();
         onScrollStart?.();

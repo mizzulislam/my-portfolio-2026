@@ -6,6 +6,32 @@ import { migrateBlocks, normalizeLegacyBlocks } from "../src/features/projects/b
 import { validBlocks } from "../src/features/projects/blockValidation.ts";
 import { parsePortfolioRows, validateProjectDocuments } from "../src/lib/api/portfolioRows.ts";
 import { DEFAULT_WORK_DESK as desk } from "../src/features/work-experience/workDeskContent.ts";
+import { getSubpageReturnTarget, writeHomeReturnSnapshot } from "../src/lib/homeReturnState.ts";
+
+test("breadcrumbs restore matching positions without overriding another section or mode", (t) => {
+  const storage = new Map();
+  globalThis.window = { sessionStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) } };
+  t.after(() => { delete globalThis.window; });
+
+  const target = "/#certifications";
+  const focus = { focusCertificateLink: true };
+  assert.equal(getSubpageReturnTarget(target, focus).to, target);
+  writeHomeReturnSnapshot({ mode: "analyst", sectionId: "certifications", scrollY: 950, sectionOffset: 8 });
+  const matching = getSubpageReturnTarget(target, focus);
+  assert.equal(matching.state.focusCertificateLink, true);
+  assert.equal(matching.state.explicitSectionTarget, undefined);
+  assert.deepEqual(getSubpageReturnTarget("/?mode=seni"), {
+    to: "/?mode=seni", state: { explicitSectionTarget: true },
+  });
+  writeHomeReturnSnapshot({ mode: "analyst", sectionId: "my-projects", scrollY: 640, sectionOffset: 24 });
+  assert.deepEqual(getSubpageReturnTarget(target, focus), {
+    to: target, state: { ...focus, explicitSectionTarget: true },
+  });
+  const project = getSubpageReturnTarget("/#my-projects", { projectId: "42" });
+  assert.equal(project.to, "/#my-projects");
+  assert.equal(project.state.projectId, "42");
+  assert.equal(project.state.explicitSectionTarget, undefined);
+});
 
 const block = { id: "intro", type: "text", data: { html: "<p>Teks lama</p>" } };
 const frame = { x: -2, y: 33, w: 850, h: 420, style: { backgroundColor: "#fff" } };

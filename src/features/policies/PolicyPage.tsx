@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowUpRight, Check, ChevronRight } from "lucide-react";
+import { SubpageBreadcrumb, SubpageHeader } from "@/src/components/layout/SubpageBreadcrumb";
+import { ArrowUpRight, Check, ChevronRight } from "lucide-react";
 import { SmartEdgePanel } from "../../components/layout/SmartEdgePanel";
 import { SubpageFooter } from "../../components/layout/SubpageFooter";
 import { useSiteSettings } from "../../hooks/useSiteSettings";
@@ -115,8 +116,7 @@ export default function PolicyPage({ path, modeQuery, ...panel }: PolicyProps) {
     heading.current?.focus({ preventScroll: true });
   }, [title]);
 
-  const footerReturn = getSubpageReturnTarget(home + "#footer");
-  const logoReturn = getSubpageReturnTarget(home);
+  const homeReturn = getSubpageReturnTarget(home);
 
   return (
     <>
@@ -129,13 +129,19 @@ export default function PolicyPage({ path, modeQuery, ...panel }: PolicyProps) {
             navigate(home + "#contact", { state: { explicitSectionTarget: true } });
           }}
         />
-        <div className="showcase-gutter">
-          <header className="policy-top">
-            <Link to={footerReturn.to} state={footerReturn.state} onClick={markReturningToHome}><ArrowLeft aria-hidden="true" size={19} />{id ? "Kembali ke footer" : "Back to footer"}</Link>
-            <Link to={logoReturn.to} state={logoReturn.state} onClick={markReturningToHome} aria-label={id ? "Beranda" : "Home"}>
+        <SubpageHeader className="sticky top-0 z-40">
+          <div className="policy-top showcase-gutter">
+            <SubpageBreadcrumb
+              lang={lang}
+              current={title}
+              currentLang="en"
+            />
+            <Link to={homeReturn.to} state={homeReturn.state} onClick={markReturningToHome} aria-label={id ? "Beranda" : "Home"}>
               <img alt="" width="48" height="25" src={`/assets/creative-ledger/brand/${isDark ? "dark" : "light"}-mode-logo.svg`} />
             </Link>
-          </header>
+          </div>
+        </SubpageHeader>
+        <div className="showcase-gutter">
           <div className="policy-grid">
             <nav aria-label={id ? "Kebijakan situs" : "Site policies"} lang="en">
               {policyPages.map(page => (

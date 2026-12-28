@@ -1,7 +1,8 @@
 import { CertificateButton } from "./CertificateControls";
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, GalleryHorizontal, Layers } from "lucide-react";
+import { SubpageBreadcrumb, SubpageHeader } from "@/src/components/layout/SubpageBreadcrumb";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { GalleryHorizontal, Layers } from "lucide-react";
 import { useReducedMotionPreference } from "../../hooks/useReducedMotionPreference";
 import { getSubpageReturnTarget, markReturningToHome } from "../../lib/homeReturnState";
 import { useDocumentSeo, buildBreadcrumbSchema, SITE_NAME, SITE_ORIGIN } from "../../lib/seo";
@@ -147,14 +148,22 @@ export default function CertificateArchivePage({ mode, ...controls }: ArchivePro
   return <div className="cert-archive flex min-h-dvh flex-col bg-card text-foreground dark:bg-background" lang={lang}>
     <a href="#certificate-archive-heading" className="sr-only focus:not-sr-only">{id ? "Ke arsip" : "Skip to archive"}</a>
     <SmartEdgePanel {...controls} contactHref={home + "#contact"} />
-    <header className="cert-top showcase-gutter flex min-h-16 items-center justify-between gap-4 border-b">
-      <Link className="inline-flex min-h-11 items-center gap-2 text-sm font-medium" to={backReturn.to} state={backReturn.state} onClick={markReturningToHome}>
-        <ArrowLeft aria-hidden="true" size={19} /> {id ? "Kembali ke sertifikasi" : "Back to certifications"}
-      </Link>
-      {active && <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
-        {position + 1} {id ? "dari" : "of"} {items.length}
-      </span>}
-    </header>
+    <SubpageHeader className="sticky top-0 z-40">
+      <div className="cert-top showcase-gutter flex min-h-16 items-center justify-between gap-4 pb-px">
+        <SubpageBreadcrumb
+          lang={lang}
+          parents={[{
+            label: id ? "Sertifikasi" : "Certifications",
+            ...backReturn,
+            onClick: markReturningToHome,
+          }]}
+          current={id ? "Arsip" : "Archive"}
+        />
+        {active && <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
+          {position + 1} {id ? "dari" : "of"} {items.length}
+        </span>}
+      </div>
+    </SubpageHeader>
     <main className="cert-main showcase-gutter flex-1 pt-5 pb-14 sm:pt-6">
       <div className="flex flex-wrap items-end justify-between gap-6">
         <h1 className={title ? "cert-title" : "sr-only"} id="certificate-archive-heading" tabIndex={-1} ref={heading}>

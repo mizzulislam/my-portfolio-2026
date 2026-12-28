@@ -1,6 +1,6 @@
 import { lazy, memo, startTransition, Suspense, useCallback, useLayoutEffect, useMemo, useState, useEffect, useRef } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useIsMusicPlaying } from "../hooks/usePortfolioMusic";
+import { motion, useReducedMotion } from "motion/react";
+import { isMusicControl } from "../hooks/usePortfolioMusic";
 import { useLocation } from "react-router-dom";
 import { ReactLenis, useLenis } from "lenis/react";
 import {
@@ -510,7 +510,6 @@ interface HomePageProps {
   setLang: (lang: "id" | "en") => void;
   isDark: boolean;
   setIsDark: (dark: boolean) => void;
-  isMusicPlaying?: boolean;
   toggleMusic: () => void;
   onHeroScrollStart: () => void;
   onScrollMusicProgress: (progress: {
@@ -912,12 +911,14 @@ export default function HomePage({
     };
 
     const handleWheel = (e: WheelEvent) => {
+      if (isMusicControl(e)) return;
       if (Math.abs(e.deltaY) > 1) {
         onHeroScrollStart();
       }
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isMusicControl(e)) return;
       if (
         e.key === "ArrowDown" ||
         e.key === "PageDown" ||
@@ -931,7 +932,7 @@ export default function HomePage({
 
     const handleTouchStart = (e: TouchEvent) => {
       touchSwiped = false;
-      touchStartY = e.touches[0]?.clientY ?? null;
+      touchStartY = isMusicControl(e) ? null : e.touches[0]?.clientY ?? null;
     };
 
     const handleTouchMove = (e: TouchEvent) => {
@@ -1113,13 +1114,6 @@ export default function HomePage({
           onNavigateSection={navigateToDesk}
         />
       )}
-
-      {/* Music Notifier at Bottom Right */}
-      <MusicPlayingIndicatorSlot
-        isDark={isDark}
-        lang={lang}
-        onToggle={toggleMusic}
-      />
       </div>
       <HomeReturnRestorer
         snapshot={initialReturn}
@@ -1129,99 +1123,4 @@ export default function HomePage({
     </>
   );
   return reduceMotion ? page : <ReactLenis root>{page}</ReactLenis>;
-}
-
-function MusicPlayingIndicatorSlot({
-  isDark,
-  lang,
-  onToggle,
-}: {
-  isDark: boolean;
-  lang: "id" | "en";
-  onToggle: () => void;
-}) {
-  const isMusicPlaying = useIsMusicPlaying();
-
-  return (
-    <AnimatePresence>
-      {isMusicPlaying && (
-        <motion.div
-          initial={{ opacity: 0, y: 10, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 8, scale: 0.96 }}
-          transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-          className="fixed bottom-3 right-3 sm:bottom-6 sm:right-6 z-[100] max-w-[calc(100vw-1.5rem)]"
-        >
-          <MusicPlayingIndicator
-            isDark={isDark}
-            lang={lang}
-            onToggle={onToggle}
-          />
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
-}
-
-function MusicPlayingIndicator({
-  isDark,
-  lang,
-  onToggle,
-}: {
-  isDark: boolean;
-  lang: "id" | "en";
-  onToggle: () => void;
-}) {
-  const statusLabel = lang === "id" ? "Sedang Diputar" : "Now Playing";
-  const toggleLabel =
-    lang === "id"
-      ? `${statusLabel}: Perunggu — Gemilang (klik untuk jeda)`
-      : `${statusLabel}: Perunggu — Gemilang (click to pause)`;
-
-  return (
-    <button
-      type="button"
-      data-music-toggle="true"
-      onClick={onToggle}
-      aria-label={toggleLabel}
-      title={toggleLabel}
-      data-glow-theme={isDark ? "dark" : "light"}
-      className={`glow-border-control group relative inline-flex min-h-11 items-center gap-2.5 rounded-full border backdrop-blur-md px-3.5 py-1.5 text-left cursor-pointer transition-transform duration-150 ease-out active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
-        isDark
-          ? "bg-card/82 border-white/15 text-foreground"
-          : "bg-card/88 border-border/85 text-foreground"
-      }`}
-    >
-      <span aria-hidden="true" className="glow-border-stroke" />
-
-      <span
-        aria-hidden="true"
-        className="relative z-10 flex h-3.5 items-end gap-[2px]"
-      >
-        {[
-          { delay: "0s", peak: "100%" },
-          { delay: "0.2s", peak: "62%" },
-          { delay: "0.1s", peak: "88%" },
-        ].map((bar, i) => (
-          <span
-            key={i}
-            className="w-[2px] rounded-full bg-primary animate-music-bar"
-            style={{
-              height: bar.peak,
-              animationDelay: bar.delay,
-            }}
-          />
-        ))}
-      </span>
-
-      <span className="relative z-10 flex min-w-0 flex-col">
-        <span className="text-[9px] font-medium leading-none uppercase tracking-[0.14em] text-muted-foreground">
-          {statusLabel}
-        </span>
-        <span className="mt-1 truncate text-xs font-medium leading-none tracking-tight text-foreground">
-          Perunggu — Gemilang
-        </span>
-      </span>
-    </button>
-  );
 }

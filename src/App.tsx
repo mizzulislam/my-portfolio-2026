@@ -16,6 +16,7 @@ import { Toaster } from "./components/ui/sonner";
 import { OverlayScrollbar } from "./components/layout/OverlayScrollbar";
 import { PageReady } from "./components/layout/PageReady";
 import { usePortfolioMusic } from "./hooks/usePortfolioMusic";
+import { MusicPlayer } from "./features/music/MusicPlayer";
 import { trackPublicRouteVisit } from "./lib/homeReturnState";
 import type { PortfolioMode } from "./types/portfolioMode";
 
@@ -45,7 +46,8 @@ export default function App() {
   const [section3Slide, setSection3Slide] = useState<'education' | 'work'>('education');
   const { pathname } = useLocation();
   trackPublicRouteVisit(pathname);
-  const { audioRef, setIsMusicPlaying, toggleMusic, attemptScrollPlay, handleScrollMusicProgress } = usePortfolioMusic(pathname);
+  const music = usePortfolioMusic(pathname);
+  const { toggleMusic, attemptScrollPlay, handleScrollMusicProgress } = music;
   const t = translations[lang];
 
   useEffect(() => {
@@ -58,16 +60,7 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <Toaster theme={isDark ? "dark" : "light"} />
       <OverlayScrollbar isDark={isDark} />
-      <audio
-        ref={audioRef}
-        loop
-        preload="none"
-        onPlaying={() => setIsMusicPlaying(true)}
-        onError={() => setIsMusicPlaying(false)}
-        onPause={() => setIsMusicPlaying(false)}
-        onEnded={() => setIsMusicPlaying(false)}
-        src="/assets/portfolio/perunggu-gemilang.mp3"
-      />
+      <MusicPlayer music={music} lang={lang} pathname={pathname} />
       <RouteBoundary lang={lang} home={home}>
       <Suspense fallback={null}>
       <PageReady lang={lang} />

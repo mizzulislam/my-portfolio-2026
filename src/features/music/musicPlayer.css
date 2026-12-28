@@ -1,0 +1,244 @@
+.music-dock {
+  --gap: clamp(12px, 2vw, 26px);
+  --available: calc(100vw - 2 * var(--gap));
+  --tile: 62px;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  position: fixed;
+  z-index: 80;
+  right: max(var(--gap), env(safe-area-inset-right));
+  bottom: max(var(--gap), env(safe-area-inset-bottom));
+  color: var(--card-foreground);
+  font-family: var(--font-sans);
+}
+
+.music-panel {
+  background: color-mix(in srgb, var(--card) 95%, transparent);
+  backdrop-filter: blur(18px);
+  border: 1px solid color-mix(in srgb, var(--card-foreground) 15%, transparent);
+  box-shadow: 0 8px 24px #02061730, 0 2px 6px #0206171f, inset 0 1px 0 #ffffff12;
+  border-radius: 16px;
+}
+
+.music-dock :is(button, a) {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.music-dock :focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* The right edge stays anchored. The same disc slides with the left edge. */
+.music-strip {
+  --button: 24px;
+  --panel-width: min(var(--available), 198px);
+  display: flex;
+  align-items: center;
+  height: var(--tile);
+  width: var(--tile);
+  overflow: clip;
+  transition: width 300ms 75ms var(--ease);
+}
+
+.music-strip[data-expanded="true"] {
+  width: var(--panel-width);
+  transition: width 390ms var(--ease);
+}
+
+.music-tile {
+  position: relative;
+  flex: none;
+  width: calc(var(--tile) - 2px);
+  height: 100%;
+  padding: 5px;
+  border-radius: 15px;
+}
+
+.music-tile svg {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  border-radius: 50%;
+  background: var(--card-foreground);
+  color: var(--card);
+  padding: 2px;
+  width: 16px;
+  height: 16px;
+  transition: opacity 120ms;
+}
+
+.music-strip[data-expanded="true"] .music-tile svg { opacity: 0; }
+
+.vinyl {
+  display: grid;
+  place-items: center;
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #ffffff70, 0 0 0 2px #81889460, 0 2px 5px #03081b40;
+}
+
+.vinyl img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  animation: record-turn 12s linear infinite;
+}
+
+.vinyl::after {
+  content: "";
+  position: absolute;
+  width: 24%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, #111827 0 12%, #e4e5e9 15% 26%, #a7abb4 29% 32%, #fff 35%);
+  box-shadow: 0 0 0 1px #0f172a22, 0 1px 2px #03081b40;
+}
+
+@keyframes record-turn { to { transform: rotate(1turn); } }
+
+.music-controls {
+  display: flex;
+  align-items: center;
+}
+
+/* Keep the two rows aligned while the disc travels left. */
+.music-strip .music-controls {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--button);
+  grid-template-rows: var(--button) 2px var(--button);
+  row-gap: 2px;
+  width: calc(var(--panel-width) - var(--tile));
+  padding: 2px 6px 0 0;
+}
+
+.music-strip .music-controls > * {
+  opacity: 0;
+  transform: translateX(-8px);
+  transition: opacity 100ms, transform 150ms var(--ease);
+}
+.music-strip[data-expanded="true"] .music-controls > * {
+  opacity: 1;
+  transform: translateX(0);
+  transition: opacity 160ms, transform 240ms var(--ease);
+  transition-delay: 100ms;
+}
+.music-strip[data-expanded="true"] .music-controls > :nth-child(2) { transition-delay: 150ms; }
+.music-strip[data-expanded="true"] .music-controls > :nth-child(3) { transition-delay: 200ms; }
+.music-strip[data-expanded="true"] .music-controls > :nth-child(4) { transition-delay: 250ms; }
+
+.music-heading {
+  min-width: 0;
+  padding-left: 6px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.music-heading > * { overflow-x: clip; text-overflow: ellipsis; }
+
+.music-heading strong {
+  display: block;
+  font: 700 9px/1 var(--font-display);
+  letter-spacing: -.02em;
+}
+
+.music-heading span {
+  display: block;
+  margin-top: 2px;
+  font-size: 6.8px;
+  color: var(--muted-foreground);
+}
+
+.music-controls :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--button, 44px);
+  min-width: var(--button, 44px);
+  border-radius: 50%;
+}
+
+.music-controls button svg { width: 16px; height: 16px; }
+.music-transport button svg { width: 11px; height: 11px; }
+.music-transport .music-play svg { width: 13px; height: 13px; }
+.music-controls button:disabled { pointer-events: none; color: var(--muted-foreground); }
+.music-list { color: var(--accent-foreground); }
+
+.spotify-icon {
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  mask: url("./spotify.svg") center / contain no-repeat;
+}
+
+.music-progress {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: calc(100% - 12px);
+  height: 2px;
+  appearance: none;
+  border: none;
+  border-radius: 999px;
+  overflow: hidden;
+  color: var(--accent-foreground);
+  background: color-mix(in srgb, currentColor 15%, var(--muted));
+  pointer-events: none;
+}
+
+.music-progress::-webkit-progress-bar { background: transparent; }
+.music-progress::-webkit-progress-value { background: currentColor; border-radius: inherit; }
+.music-progress::-moz-progress-bar { background: currentColor; border-radius: inherit; }
+
+.music-transport {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+}
+
+.music-spotify {
+  width: min(368px, var(--available));
+  padding: 0 7px 7px;
+  border-radius: 22px;
+}
+
+.music-spotify a {
+  gap: 4px;
+  padding: 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 14px;
+}
+
+.music-spotify iframe {
+  display: block;
+  width: 100%;
+  border: 0;
+  max-height: calc(100dvh - 2 * var(--gap) - 54px);
+  border-radius: 14px;
+  background-color: var(--muted);
+}
+
+.music-spotify[data-small="true"] iframe { height: 80px; }
+
+@media (hover: hover) {
+  .music-controls :where(button:enabled, a):hover {
+    background-color: var(--secondary);
+    color: var(--accent-foreground);
+  }
+}
+
+@media (pointer: coarse) {
+  .music-strip { --panel-width: min(var(--available), 210px); }
+  .music-strip .music-controls { grid-template-columns: minmax(0, 1fr) 44px; }
+  .music-strip .music-controls button { min-width: 44px; border-radius: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vinyl img { animation: none; }
+  .music-strip, .music-tile svg, .music-strip .music-controls > * {
+    transition: none !important;
+  }
+}

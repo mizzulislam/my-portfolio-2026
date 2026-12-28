@@ -136,7 +136,9 @@ export function SmartEdgePanel({
             </Tooltip>
 
             {/* 3. Toggle Music */}
-            <Tooltip side="right" offset={18} label="Perunggu - Gemilang">
+            <Tooltip side="right" offset={18} label={lang === "id"
+              ? (activeMusicPlaying ? "Jeda musik" : "Putar musik")
+              : (activeMusicPlaying ? "Pause music" : "Play music")}>
             <button
               type="button"
               data-music-toggle="true"

@@ -154,6 +154,14 @@ export function getSubpageReturnTarget(
     };
   }
   const modeSearch = snapshot.mode === "creator" ? "?mode=seni" : "";
+  // A direct link can share a tab with a previous visit to a different mode or section.
+  const [home, section] = fallbackTo.split("#");
+  if (home !== `/${modeSearch}` || (section && section !== snapshot.sectionId)) {
+    return {
+      to: fallbackTo,
+      state: { ...extraState, explicitSectionTarget: true },
+    };
+  }
   const keepProjectHash =
     Boolean(extraState?.projectId) && snapshot.sectionId === "my-projects";
   return {

@@ -1,3 +1,4 @@
+import { folderNumber } from "./folderNumber";
 import { toast } from "sonner";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
@@ -30,7 +31,6 @@ type Props = {
 };
 
 const pageSize = 8;
-const number = (index: number) => String(index + 1).padStart(2, "0");
 const folderColors = ["navy", "emerald", "cobalt", "kraft", "slate", "terracotta", "indigo", "teal"];
 const folderColor = (i: number) => folderColors[i % pageSize];
 
@@ -251,7 +251,7 @@ export function ProjectArchiveSection({
           <div className="showcase-gutter mb-5 flex items-center gap-3 font-mono text-sm">
             <button className="archive-action" disabled={!page} onClick={() => setPage(page - 1)}
               aria-label={id ? "Arsip sebelumnya" : "Previous files"}><ChevronLeft size={16} /></button>
-            <span aria-live="polite">{number(start)}–{number(start + rows.length - 1)}</span>
+            <span aria-live="polite">{folderNumber(start)}–{folderNumber(start + rows.length - 1)}</span>
             <button className="archive-action" disabled={start + pageSize >= projects.length} onClick={() => setPage(page + 1)}
               aria-label={id ? "Arsip berikutnya" : "Next files"}><ChevronRight size={16} /></button>
           </div>
@@ -319,7 +319,7 @@ export function ProjectArchiveSection({
                     <div className="archive-back" />
                     <div className="archive-sheet">
                       <div className="archive-meta">
-                        <span className="archive-number">{number(displayed.index)} / {total}</span>
+                        <span className="archive-number">{folderNumber(displayed.index)} / {total}</span>
                         <strong className="archive-title">{displayed.project.title}</strong>
                       </div>
                       <div className="archive-body">
@@ -353,7 +353,7 @@ export function ProjectArchiveSection({
       {FolderPreparation && visible && intro.ready && !requested && candidate && details.has(candidate.id) && (
         <FolderPreparation
           project={candidate}
-          assetNumber={number(start + candidateIndex)}
+          assetNumber={folderNumber(start + candidateIndex)}
           targeted={!!highlight}
           lang={lang}
         />
@@ -379,7 +379,7 @@ export function ProjectArchiveSection({
           identityMode={identityMode}
           isMusicPlaying={isMusicPlaying} toggleMusic={toggleMusic}
           instantOpen={instantOpen}
-          assetNumber={number(openIndex)}
+          assetNumber={folderNumber(openIndex)}
           color={folderColorFor(openIndex)}
           prevColor={folderColorFor((openIndex + projects.length - 1) % projects.length)}
           nextColor={folderColorFor((openIndex + 1) % projects.length)}

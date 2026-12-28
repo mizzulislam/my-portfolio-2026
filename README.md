@@ -19,6 +19,14 @@ View your app in AI Studio: https://ai.studio/apps/55574ff7-f21c-48df-b5bc-de8a8
 3. Run the app:
    `npm run dev`
 
+## Pemutar musik
+
+Piringan muncul saat lagu mulai diputar. Arahkan kursor ke piringan atau ketuk di layar sentuh untuk membuka kontrol. Jeda menyembunyikan pemutar sampai pengunjung menekan tombol volume di Smart Edge Panel. Garis progres hanya menunjukkan posisi lagu. Tombol sebelumnya dan berikutnya aktif jika ada lebih dari satu lagu di `localTracks`. Lagu lokal `public/assets/portfolio/perunggu-gemilang.mp3` dapat diputar tanpa login dan memakai sampul [Dalam Dinamika oleh Perunggu](https://music.apple.com/us/album/dalam-dinamika/1830230456).
+
+Ikon Spotify menjeda audio lokal dan memuat [pemutar resmi Spotify](https://developer.spotify.com/documentation/embeds/tutorials/creating-an-embed). Tombol volume mengontrol Spotify sampai playlist ditutup dengan ×. Bila browser memblokir [iFrame API](https://developer.spotify.com/documentation/embeds/references/iframe-api), situs mencoba sematan biasa tanpa sinkronisasi kontrol. Pengunjung tanpa login dapat mendengarkan cuplikan yang tersedia.
+
+Perubahan isi playlist di Spotify akan ikut tampil saat pemutar dimuat ulang. Untuk mengganti playlist, ubah `playlist.id` dan `playlist.title` di [MusicPlayer.tsx](src/features/music/MusicPlayer.tsx). Ambil ID dari bagian sesudah `/playlist/` hingga sebelum `?` pada tautan publik, lalu build dan deploy ulang situs. Pemutar ini tidak memerlukan kunci API.
+
 ## Mengaktifkan akses administrator Supabase
 
 Jika login menampilkan “Izin administrator belum aktif”, buka proyek Supabase yang digunakan aplikasi. Di **Authentication → Users**, salin UUID akun CMS yang sudah diverifikasi. Jalankan kueri berikut di **SQL Editor** proyek tersebut dengan UUID akun tadi.

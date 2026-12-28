@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { SubpageBreadcrumb, SubpageHeader } from "@/src/components/layout/SubpageBreadcrumb";
 import {
   motion,
   useScroll,
@@ -8,7 +8,6 @@ import {
   MotionValue,
 } from "motion/react";
 import {
-  ArrowLeft,
   ChevronLeft,
   ChevronRight,
   X,
@@ -22,9 +21,9 @@ import { useAboutPhotos } from "../hooks/useAboutPhotos";
 import { useSiteSettings } from "../hooks/useSiteSettings";
 import { getSafeImageUrl } from "../lib/imageHelper";
 import { useDocumentSeo, buildBreadcrumbSchema, SITE_NAME, SITE_ORIGIN } from "../lib/seo";
-import { getSubpageReturnTarget, markReturningToHome } from "../lib/homeReturnState";
 import { cn } from "../lib/utils";
 import { lockPageScroll } from "../lib/pageScrollLock";
+import { clearSubpageReturnState } from "../lib/homeReturnState";
 
 const FALLBACK_PORTFOLIO_PHOTOS = [
   {
@@ -359,6 +358,9 @@ export default function AboutDetailPage({
   const footerWrapRef = useRef<HTMLDivElement>(null);
   const [inSectionTwo, setInSectionTwo] = useState(false);
   const [inFooter, setInFooter] = useState(false);
+  const homeAboutTarget = identityMode === "creator"
+    ? "/?mode=seni#mode-showcase"
+    : "/#mode-showcase";
 
   useEffect(() => {
     const unsubscribe = scrollYProgress.on("change", (latest) => {
@@ -397,10 +399,6 @@ export default function AboutDetailPage({
 
   const currentChapter = chapters[activeChapter] || chapters[0];
 
-  const homeReturn = getSubpageReturnTarget(
-    identityMode === "creator" ? "/?mode=seni" : "/",
-  );
-
   return (
     <div
       className={cn(
@@ -409,49 +407,28 @@ export default function AboutDetailPage({
       )}
     >
       {/* Fixed Top Navigation Bar */}
-      <header
+      <SubpageHeader
+        backgroundVisible={activeChapter === chapters.length - 1 || inSectionTwo}
         inert={inFooter || undefined}
         className={cn(
           "fixed top-0 inset-x-0 z-40 px-4 sm:px-8 py-4 flex items-center justify-between pointer-events-none transition-opacity duration-200",
           inFooter && "opacity-0",
         )}
       >
-        <Link
-          to={homeReturn.to}
-          state={homeReturn.state}
-          onClick={markReturningToHome}
-          className={cn(
-            "group relative inline-flex items-center gap-2 px-5 py-2 rounded-full border bg-transparent text-xs sm:text-sm font-medium italic transition-all duration-300",
-            inFooter ? "pointer-events-none" : "pointer-events-auto",
-            isDark
-              ? "border-white/75 text-white hover:border-transparent hover:shadow-[0_0_20px_rgba(96,165,250,0.55)]"
-              : "border-slate-900/75 text-slate-900 hover:border-transparent hover:shadow-[0_0_20px_rgba(37,99,235,0.45)]",
-          )}
-        >
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -inset-[1px] rounded-full p-[1.5px] opacity-0 group-hover:opacity-100 transition-opacity duration-300 overflow-hidden"
-            style={{
-              WebkitMask:
-                "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
-              WebkitMaskComposite: "xor",
-              maskComposite: "exclude",
-            }}
-          >
-            <span
-              className="absolute inset-[-150%] animate-[spin_2.2s_linear_infinite]"
-              style={{
-                background: isDark
-                  ? "conic-gradient(from 0deg, transparent 0deg, transparent 190deg, #60a5fa 265deg, #ffffff 330deg, transparent 360deg)"
-                  : "conic-gradient(from 0deg, transparent 0deg, transparent 190deg, #38bdf8 265deg, #2563eb 330deg, transparent 360deg)",
-              }}
-            />
-          </span>
-          <ArrowLeft className="relative z-10 size-3.5 not-italic transition-transform duration-300 group-hover:-translate-x-0.5" />
-          <span className="relative z-10">
-            {lang === "id" ? "Beranda" : "Home"}
-          </span>
-        </Link>
+        <div className="flex h-[34px] min-w-0 flex-1 items-center sm:h-[38px]">
+          <SubpageBreadcrumb
+            lang={lang}
+            parents={[{
+              label: lang === "id" ? "Tentang Saya" : "About Me",
+              to: homeAboutTarget,
+              state: { explicitSectionTarget: true },
+              onClick: clearSubpageReturnState,
+            }]}
+            current={inSectionTwo
+              ? (lang === "id" ? "Profil Ringkas" : "Profile Summary")
+              : currentChapter?.title?.[lang] || (lang === "id" ? "Tentang Saya" : "About Me")}
+          />
+        </div>
 
         {currentChapter && <div
           className={cn(
@@ -464,7 +441,7 @@ export default function AboutDetailPage({
             {String(chapters.length).padStart(2, "0")}
           </span>
         </div>}
-      </header>
+      </SubpageHeader>
 
       {/* Left-Center Smart Edge Panel */}
       <SmartEdgePanel

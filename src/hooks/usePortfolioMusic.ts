@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { isPublicSubpagePath } from "../lib/homeReturnState";
 
+export function isMusicControl(event: Event) {
+  return event.target instanceof Element && !!event.target.closest("[data-music-toggle]");
+}
+
 let musicPlayingState = false;
 const musicPlayingListeners = new Set<() => void>();
 
@@ -31,6 +35,7 @@ export function useIsMusicPlaying() {
 
 export function usePortfolioMusic(pathname: string) {
   const audioRef = useRef<HTMLAudioElement>(null);
+  const playlistToggleRef = useRef<(() => void) | null>(null);
   const userPausedMusicRef = useRef(false);
   const scrollInitiatedMusicRef = useRef(false);
   const pendingActivationAfterScrollRef = useRef(false);
@@ -41,7 +46,7 @@ export function usePortfolioMusic(pathname: string) {
 
   // No audio on private routes, even when entered with client-side navigation.
   useEffect(() => {
-    if (!pathname.startsWith("/admin") && pathname !== "/login") return;
+    if (!pathname.startsWith("/admin") && !pathname.startsWith("/login")) return;
     pendingActivationAfterScrollRef.current = false;
     scrollInitiatedMusicRef.current = false;
     audioRef.current?.pause();
@@ -179,8 +184,7 @@ export function usePortfolioMusic(pathname: string) {
       ) {
         return;
       }
-      const target = event.target as Element | null;
-      if (target?.closest?.("[data-music-toggle]")) return;
+      if (isMusicControl(event)) return;
       const audio = audioRef.current;
       if (!audio || !audio.paused) {
         pendingActivationAfterScrollRef.current = false;
@@ -203,24 +207,37 @@ export function usePortfolioMusic(pathname: string) {
     };
   }, [pathname]);
 
+  // Selecting a different source must also cancel any pending scroll activation.
+  const pauseMusic = useCallback(() => {
+    userPausedMusicRef.current = true;
+    pendingActivationAfterScrollRef.current = false;
+    if (audioRef.current && !audioRef.current.paused) audioRef.current.pause();
+    setMusicPlayingState(false);
+  }, []);
+
   const toggleMusic = useCallback(() => {
+    if (playlistToggleRef.current) {
+      playlistToggleRef.current();
+      return;
+    }
     const audio = audioRef.current;
     if (!audio) return;
-    pendingActivationAfterScrollRef.current = false;
     if (!audio.paused) {
-      userPausedMusicRef.current = true;
-      audio.pause();
-      setMusicPlayingState(false);
+      pauseMusic();
     } else {
+      pendingActivationAfterScrollRef.current = false;
       userPausedMusicRef.current = false;
+      if (audio.error) audio.load();
       audio.volume = clampVolume(targetVolumeRef.current);
       audio.play().catch(() => setMusicPlayingState(audio.paused === false && !audio.error));
     }
-  }, []);
+  }, [pauseMusic]);
 
   return {
     audioRef,
+    playlistToggleRef,
     setIsMusicPlaying: setMusicPlayingState,
+    pauseMusic,
     toggleMusic,
     attemptScrollPlay,
     handleScrollMusicProgress,

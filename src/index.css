@@ -221,29 +221,6 @@
   transform: rotateY(180deg);
 }
 
-@keyframes music-bar {
-  0%,
-  100% {
-    transform: scaleY(0.28);
-  }
-
-  50% {
-    transform: scaleY(1);
-  }
-}
-
-.animate-music-bar {
-  transform-origin: bottom center;
-  animation: music-bar 0.85s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .animate-music-bar {
-    animation: none;
-    transform: scaleY(0.65);
-  }
-}
-
 @keyframes marquee {
   0% {
     transform: translateX(0%);

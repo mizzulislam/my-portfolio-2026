@@ -1,0 +1,120 @@
+.subpage-header {
+  --bar-fill: rgb(255 255 255 / 85%);
+  --bar-line: #e2e8f0;
+  isolation: isolate;
+}
+.dark .subpage-header,
+.archive-reader[data-glow-theme="dark"] .subpage-header {
+  --bar-fill: rgb(2 6 23 / 85%);
+  --bar-line: rgb(255 255 255 / 5%);
+}
+.archive-reader[data-glow-theme="light"] .subpage-header {
+  --bar-fill: rgb(255 255 255 / 85%);
+  --bar-line: #e2e8f0;
+}
+.subpage-header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--bar-fill);
+  box-shadow: inset 0 -1px var(--bar-line);
+  backdrop-filter: blur(12px);
+  opacity: 0;
+}
+.subpage-header[data-scrolled]::before { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .subpage-header::before { transition: opacity 300ms ease-out; }
+}
+span.subpage-trail { font-weight: 600; }
+
+/* Keep the existing header in charge of its height, gutters and scroll behavior. */
+.subpage-trail {
+  container-type: inline-size;
+  flex: 1;
+  min-width: 0;
+  font: 500 0.8125rem/1.2 var(--font-sans);
+  white-space: nowrap;
+}
+@media (min-width: 640px) {
+  .subpage-trail { font-size: 0.875rem; }
+}
+
+.subpage-trail ol,
+.subpage-trail li,
+.subpage-trail a {
+  display: flex;
+  align-items: center;
+}
+.subpage-trail li { flex: none; }
+.subpage-trail li[aria-current] {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-weight: 600;
+}
+.subpage-trail .trail-divider {
+  margin-inline: 0.5rem;
+  opacity: 0.55;
+}
+.subpage-trail a[aria-label] {
+  position: relative;
+  min-height: 2rem;
+  justify-content: center;
+  border-radius: 0.25rem;
+  font: inherit;
+  color: color-mix(in srgb, currentColor 82%, transparent);
+  text-underline-offset: 0.25em;
+  pointer-events: auto;
+  transition: color 160ms, background-color 160ms;
+}
+/* Enlarge the hit area without changing the line box or pushing the page down. */
+.subpage-trail a::before {
+  content: "";
+  position: absolute;
+  inset-inline: -3px;
+  top: 50%;
+  transform: translateY(-50%);
+  height: max(100%, 44px);
+}
+.subpage-trail a[aria-label]:is(:hover, :focus-visible, :active) {
+  color: var(--accent-foreground);
+}
+.subpage-trail a:is(:hover, :focus-visible, :active) span {
+  text-decoration: underline;
+}
+.subpage-trail a[aria-label]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+.subpage-trail a:active {
+  background: color-mix(in srgb, var(--accent-foreground) 10%, transparent);
+}
+.subpage-trail svg, .subpage-trail .trail-short { display: none; }
+.subpage-trail .trail-current {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (prefers-reduced-motion: reduce) {
+  .subpage-trail a[aria-label] { transition: none; }
+}
+
+/* Use the space left after the counter or folder controls, not the viewport. */
+@container (max-width: 12rem) {
+  .subpage-trail .trail-current:has(+ .trail-short) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+  }
+  .subpage-trail .trail-short { display: inline; }
+}
+@container (max-width: 15rem) {
+  .subpage-trail .trail-divider { margin-inline: 0.3rem; }
+}
+@container (max-width: 9rem) {
+  .subpage-trail .trail-divider { margin-inline: 0.125rem; }
+  .subpage-trail a:has(svg) span { display: none; }
+  .subpage-trail a svg { display: block; }
+  .subpage-trail a:has(svg) { min-width: 2rem; }
+}

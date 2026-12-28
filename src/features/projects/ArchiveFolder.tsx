@@ -7,6 +7,7 @@ import { MOTION_SPRINGS } from "../../lib/motion-tokens";
 import { Tooltip } from "../../components/ui/Tooltip";
 import { OverlayScrollbar } from "../../components/layout/OverlayScrollbar";
 import { SmartEdgePanel } from "../../components/layout/SmartEdgePanel";
+import { SubpageBreadcrumb, SubpageHeader } from "../../components/layout/SubpageBreadcrumb";
 import { SubpageFooter } from "../../components/layout/SubpageFooter";
 import type { PortfolioMode } from "../../types/portfolioMode";
 import type { NormalizedProject } from "./usePortfolioProjects";
@@ -687,7 +688,19 @@ export function ArchiveFolder({
   const previous = (index + projects.length - 1) % projects.length;
   const next = (index + 1) % projects.length;
   const { copy } = project;
-  const heading = copy.heading;
+  const navigateFromFolder = (sectionId: string) => {
+    skipRestoreRef.current = true;
+    onClose();
+    if (onNavigateSection) {
+      onNavigateSection(sectionId);
+    } else {
+      window.requestAnimationFrame(() => {
+        if (sectionId === "hero") window.scrollTo({ top: 0, behavior: "smooth" });
+        else document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth" });
+      });
+    }
+    return true;
+  };
   const stackLabel = id ? "Mode tumpuk" : "Stack papers";
   const arrangeLabel = id ? "Rapikan dokumen" : "Arrange papers";
   const zoomOutLabel = id ? "Perkecil tampilan" : "Zoom out";
@@ -732,17 +745,7 @@ export function ArchiveFolder({
               isMusicPlaying={isMusicPlaying}
               contactLabel={copy.contact}
               contactHref="#contact"
-              onContactClick={() => {
-                skipRestoreRef.current = true;
-                onClose();
-                if (onNavigateSection) {
-                  onNavigateSection("contact");
-                } else {
-                  window.requestAnimationFrame(() => {
-                    document.getElementById("contact")?.scrollIntoView({ behavior: "smooth" });
-                  });
-                }
-              }}
+              onContactClick={() => navigateFromFolder("contact")}
             />
           )}
           <motion.div
@@ -752,21 +755,19 @@ export function ArchiveFolder({
             animate={{ opacity: 1 }}
             transition={{ duration: instantOpen ? 0 : 0.22, ease: "easeOut" }}
           >
-            <div className="file-toolbar-wrap">
+            <SubpageHeader className="file-toolbar-wrap">
               <div className="file-toolbar">
-                <nav className="file-breadcrumb" aria-label={id ? "Jejak navigasi" : "Breadcrumb"}>
-                  <ol>
-                    {heading && <li>
-                      <a href="#my-projects" onClick={(event) => { event.preventDefault(); onClose(); }}>
-                        {heading}
-                      </a>
-                    </li>}
-                    <li aria-current="page">
-                      {heading && <span aria-hidden="true">/</span>}
-                      {copy.folder} {assetNumber}
-                    </li>
-                  </ol>
-                </nav>
+                <SubpageBreadcrumb
+                  lang={lang}
+                  folder
+                  parents={[{
+                    label: id ? "Proyek" : "Projects",
+                    to: "#my-projects",
+                    onClick: (event) => { event.preventDefault(); onClose(); },
+                  }]}
+                  current={`${copy.folder} ${assetNumber}`}
+                  shortCurrent={assetNumber}
+                />
                 <div className="file-tools">
                   <div className="file-mode-switch" role="group" aria-label={id ? "Tata letak kertas" : "Paper layout"}>
                     <Tooltip label={stackLabel} side="bottom">
@@ -828,7 +829,7 @@ export function ArchiveFolder({
                   </div>
                 </div>
               </div>
-            </div>
+            </SubpageHeader>
 
             <header className="file-heading">
               <div className="file-title-group">
@@ -940,19 +941,7 @@ export function ArchiveFolder({
             isDark={!light}
             lang={lang}
             identityMode={identityMode}
-            onNavigateSection={(sectionId) => {
-              skipRestoreRef.current = true;
-              onClose();
-              if (onNavigateSection) {
-                onNavigateSection(sectionId);
-              } else {
-                window.requestAnimationFrame(() => {
-                  if (sectionId === "hero") window.scrollTo({ top: 0, behavior: "smooth" });
-                  else document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth" });
-                });
-              }
-              return true;
-            }}
+            onNavigateSection={navigateFromFolder}
           />
         </Dialog.Content>
       </Dialog.Portal>

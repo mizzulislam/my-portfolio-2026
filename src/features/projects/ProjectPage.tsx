@@ -1,5 +1,9 @@
-import { lazy, Suspense, useLayoutEffect } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
+import { getCachedProjects } from "@/src/lib/api/projects";
+import { readPortfolioRows } from "@/src/lib/api/readPortfolioRows";
+import { folderNumber } from "./folderNumber";
+import { SubpageBreadcrumb, SubpageHeader } from "@/src/components/layout/SubpageBreadcrumb";
+import { useNavigate, useParams } from "react-router-dom";
 import { SmartEdgePanel } from "@/src/components/layout/SmartEdgePanel";
 import { SubpageFooter } from "@/src/components/layout/SubpageFooter";
 import { SiteSettingsContext, useSiteSettings } from "@/src/hooks/useSiteSettings";
@@ -8,6 +12,21 @@ import {
   getSubpageReturnTarget,
   markReturningToHome,
 } from "@/src/lib/homeReturnState";
+
+function useFolderNumber(id?: string) {
+  const [archive, setArchive] = useState(getCachedProjects);
+  useEffect(() => {
+    if (archive) return;
+    const controller = new AbortController();
+    // Deep links have no archive cache. Use its exact sort order, including ties.
+    readPortfolioRows("projects", "id,title", controller.signal)
+      .then(rows => { if (!controller.signal.aborted) setArchive(rows); })
+      .catch(() => { /* Keep the folder link usable without guessing its number. */ });
+    return () => controller.abort();
+  }, [archive, id]);
+  const index = archive?.findIndex(project => String(project.id) === id) ?? -1;
+  return index < 0 ? null : folderNumber(index);
+}
 
 const ProjectDetail = lazy(() => import("@/src/components/ProjectDetail"));
 
@@ -57,6 +76,7 @@ export function ProjectPage({
   modeQuery?: string;
 }) {
   const { id } = useParams();
+  const number = useFolderNumber(id);
   const settings = useSiteSettings();
   const copy = settings.landing_content.projects_overview;
   const navigate = useNavigate();
@@ -64,7 +84,6 @@ export function ProjectPage({
   const idLang = lang === "id";
   const identityMode = modeQuery === "?mode=seni" ? "creator" : "analyst";
   const backReturn = getSubpageReturnTarget(backTo, { projectId: id });
-  const archiveBackTo = `/${modeQuery}#my-projects`;
 
   useLayoutEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -88,39 +107,28 @@ export function ProjectPage({
           navigate(`/${modeQuery}#contact`, { state: { explicitSectionTarget: true } });
         }}
       />
-      <header className="relative z-40 border-b bg-card/95 backdrop-blur-md dark:bg-background/95">
+      <SubpageHeader className="sticky top-0 z-40 pb-px">
         <div className={`${projectGutter} flex min-h-14 items-center justify-between gap-4 py-2.5 md:min-h-16 md:py-3`}>
-          <nav aria-label={idLang ? "Jejak navigasi" : "Breadcrumb"} className="min-w-0 font-sans text-[0.74rem] font-medium leading-[1.2] whitespace-nowrap min-[681px]:text-[0.78rem]">
-            <ol className="flex items-center overflow-hidden text-ellipsis">
-              <li className="flex items-center">
-                <Link
-                  to={archiveBackTo}
-                  state={{ explicitSectionTarget: true }}
-                  onClick={clearSubpageReturnState}
-                  className="inline-flex min-h-8 items-center hover:underline hover:underline-offset-[0.25em] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                >
-                  {idLang ? "Proyek Saya" : "My Projects"}
-                </Link>
-              </li>
-              <li className="flex items-center">
-                <span aria-hidden="true" className="mx-[0.45rem] opacity-60 min-[681px]:mx-[0.65rem]">/</span>
-                <Link
-                  to={archiveBackTo}
-                  state={{ ...backReturn.state, openFolderId: id }}
-                  onClick={markReturningToHome}
-                  className="inline-flex min-h-8 items-center hover:underline hover:underline-offset-[0.25em] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                >
-                  {idLang ? "Arsip Proyek" : "Project Archive"}
-                </Link>
-              </li>
-              <li aria-current="page" className="flex min-w-0 items-center text-foreground/68">
-                <span aria-hidden="true" className="mx-[0.45rem] opacity-60 min-[681px]:mx-[0.65rem]">/</span>
-                <span className="truncate">{idLang ? "Detail Proyek" : "Project Details"}</span>
-              </li>
-            </ol>
-          </nav>
+          <SubpageBreadcrumb
+            lang={lang}
+            parents={[
+              {
+                label: idLang ? "Proyek" : "Projects",
+                to: backTo,
+                state: { explicitSectionTarget: true },
+                onClick: clearSubpageReturnState,
+              },
+              {
+                label: [idLang ? "Map" : "Folder", number].filter(Boolean).join(" "),
+                to: backTo,
+                state: { ...backReturn.state, openFolderId: id },
+                onClick: markReturningToHome,
+              },
+            ]}
+            current={idLang ? "Detail Proyek" : "Project Details"}
+          />
         </div>
-      </header>
+      </SubpageHeader>
       <main id="project-main" tabIndex={-1} className="flex-1 outline-none">
         <Suspense fallback={<ProjectLoading lang={lang} />}>
           <ProjectDetail key={id} id={id} lang={lang} />
