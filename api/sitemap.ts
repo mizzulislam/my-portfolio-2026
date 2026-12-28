@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import type { ApiRequest, ApiResponse } from "./_security";
+import type { ApiRequest, ApiResponse } from "./_security.js";
 
 const SITE_ORIGIN = "https://mizzulislam.site";
 

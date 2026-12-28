@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { hasPortfolioAdminAccess } from "../src/lib/adminAccess";
-import { contactEmail, contactLimits, contactMinimum, type ContactField } from "../src/lib/contactContract";
+import { hasPortfolioAdminAccess } from "../src/lib/adminAccess.js";
+import { contactEmail, contactLimits, contactMinimum, type ContactField } from "../src/lib/contactContract.js";
 
 const DEFAULT_ALLOWED_ORIGINS = [
   "http://localhost:3000",

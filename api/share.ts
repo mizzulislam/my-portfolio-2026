@@ -1,11 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
-import { escapeHtml, type ApiRequest } from "./_security";
-import { parseMediaList } from "../src/lib/mediaCarousel";
-import { isVideoMediaUrl } from "../src/lib/mediaTypes";
-import { mediaUrl } from "../src/lib/mediaUrl";
-import { policyPages } from "../src/features/policies/pages";
+import { escapeHtml, type ApiRequest } from "./_security.js";
+import { parseMediaList } from "../src/lib/mediaCarousel.js";
+import { isVideoMediaUrl } from "../src/lib/mediaTypes.js";
+import { mediaUrl } from "../src/lib/mediaUrl.js";
+import { policyPages } from "../src/features/policies/pages.js";
 
 const origin = "https://mizzulislam.site";
 const name = "Muhammad Izzul Islam";

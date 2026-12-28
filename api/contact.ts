@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
-import { normalizeContact } from "../src/lib/contactContract";
-import { applyCors, contactSchema, type ApiRequest, type ApiResponse } from "./_security";
+import { normalizeContact } from "../src/lib/contactContract.js";
+import { applyCors, contactSchema, type ApiRequest, type ApiResponse } from "./_security.js";
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (!applyCors(req, res)) return;

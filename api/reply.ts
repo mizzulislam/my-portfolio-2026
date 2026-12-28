@@ -7,7 +7,7 @@ import {
   verifySupabaseAdmin,
   type ApiRequest,
   type ApiResponse,
-} from "./_security";
+} from "./_security.js";
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (!applyCors(req, res)) return;
