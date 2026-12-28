@@ -156,11 +156,17 @@ function PortfolioModeSwitcher({ portfolioMode, onPortfolioModeChange }: Portfol
   );
 }
 
+export interface AdminBreadcrumbSubPage {
+  label: string;
+  onBack: () => void;
+}
+
 interface AdminLayoutProps extends PortfolioModeSwitcherProps {
   user: User;
   onLogout: () => void;
   activeMenu: string;
   setActiveMenu: (menu: string) => void;
+  subPage?: AdminBreadcrumbSubPage | null;
   children: ReactNode;
 }
 
@@ -171,6 +177,7 @@ export default function AdminLayout({
   setActiveMenu,
   portfolioMode,
   onPortfolioModeChange,
+  subPage,
   children,
 }: AdminLayoutProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -264,8 +271,17 @@ export default function AdminLayout({
   const menuKey = isProjectDetail ? "projects" : activeMenu;
   const parentMenu = topLevelMenus.find((item) => item.children?.some(({ key }) => key === menuKey));
   const currentMenu = (parentMenu?.children ?? topLevelMenus).find(({ key }) => key === menuKey);
-  const breadcrumbParent = isProjectDetail ? currentMenu : parentMenu;
-  const currentPageLabel = isProjectDetail ? "Detail proyek" : currentMenu?.pageLabel ?? currentMenu?.label ?? "Ringkasan";
+  const breadcrumbParent = isProjectDetail || subPage ? currentMenu : parentMenu;
+  const currentPageLabel = isProjectDetail
+    ? "Detail proyek"
+    : subPage?.label ?? currentMenu?.pageLabel ?? currentMenu?.label ?? "Ringkasan";
+  const handleParentBreadcrumbClick = () => {
+    if (subPage && !isProjectDetail) {
+      subPage.onBack();
+      return;
+    }
+    if (breadcrumbParent) setActiveMenu(breadcrumbParent.key);
+  };
   const previewHref = portfolioMode === "creator" ? "/?mode=seni" : "/";
 
   const menuButton = (item: MenuEntry, nested = false) => {
@@ -337,9 +353,19 @@ export default function AdminLayout({
             <Menu size={16} />
           </button>
           <div className="hidden min-w-0 min-[380px]:block">
-            <span className="text-[10px] font-medium text-muted-foreground block truncate leading-none">
-              Executive CMS
-            </span>
+            {breadcrumbParent ? (
+              <button
+                type="button"
+                onClick={handleParentBreadcrumbClick}
+                className="block max-w-full truncate text-left text-[10px] font-medium leading-none text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
+              >
+                {breadcrumbParent.label}
+              </button>
+            ) : (
+              <span className="text-[10px] font-medium text-muted-foreground block truncate leading-none">
+                Executive CMS
+              </span>
+            )}
             <span className="text-xs font-bold text-foreground block truncate mt-0.5">
               {currentPageLabel}
             </span>
@@ -497,7 +523,7 @@ export default function AdminLayout({
               <>
                 <button
                   type="button"
-                  onClick={() => setActiveMenu(breadcrumbParent.key)}
+                  onClick={handleParentBreadcrumbClick}
                   className="min-w-0 max-w-[30%] truncate cursor-pointer font-medium transition-colors hover:text-foreground"
                 >
                   {breadcrumbParent.label}

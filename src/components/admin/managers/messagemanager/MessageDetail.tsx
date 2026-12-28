@@ -1,119 +1,268 @@
-import React from "react";
-import { motion } from "motion/react";
-import { ChevronLeft, Mail, Calendar, Send, Trash2 } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  Mail,
+  MessageSquareText,
+  Send,
+  Trash2,
+} from "lucide-react";
+import { toast } from "sonner";
 import { Message } from "@/src/types/message";
+import { PageHeader } from "@/src/components/shared/page-header";
+import { StatusBadge } from "@/src/components/shared/status-badge";
+import { Button } from "@/src/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/src/components/ui/card";
+import { Tooltip } from "@/src/components/ui/Tooltip";
 
-// Kita definisikan apa saja yang dibutuhkan komponen ini dari luar
 interface MessageDetailProps {
   selectedMessage: Message;
-  onBack: () => void; // Fungsi untuk kembali
-  onDelete: (id: string) => void; // Fungsi untuk menghapus
-  onReply: () => void; // Fungsi untuk memicu modal balas (Ini kuncinya!)
+  onDelete: (id: string) => void;
+  onReply: () => void;
 }
 
+/** Detail view for an inbox message using equal-height Executive CMS cards. */
 export default function MessageDetail({
   selectedMessage,
-  onBack,
   onDelete,
   onReply,
 }: MessageDetailProps) {
+  const prefersReducedMotion = useReducedMotion();
+  const [copiedEmail, setCopiedEmail] = useState(false);
+  const [copiedMessage, setCopiedMessage] = useState(false);
+
+  const senderName =
+    [selectedMessage.name, selectedMessage.lastname]
+      .filter(Boolean)
+      .join(" ")
+      .trim() || "Pengirim";
+  const senderInitial = senderName.charAt(0).toUpperCase();
+  const subjectTitle = selectedMessage.subject?.trim() || "Pesan Tanpa Subjek";
+
+  const formattedDate = useMemo(() => {
+    const parsed = new Date(selectedMessage.created_at);
+    if (Number.isNaN(parsed.getTime())) return selectedMessage.created_at;
+    return `${new Intl.DateTimeFormat("id-ID", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Asia/Jakarta",
+    }).format(parsed)} WIB`;
+  }, [selectedMessage.created_at]);
+
+  const wordCount = useMemo(() => {
+    const words = selectedMessage.message.trim().split(/\s+/).filter(Boolean);
+    return words.length;
+  }, [selectedMessage.message]);
+
+  const mailtoHref = useMemo(() => {
+    const subjectParam = encodeURIComponent(`Re: ${subjectTitle}`);
+    return `mailto:${selectedMessage.email}?subject=${subjectParam}`;
+  }, [selectedMessage.email, subjectTitle]);
+
+  const handleCopyEmail = async () => {
+    try {
+      await navigator.clipboard.writeText(selectedMessage.email);
+      setCopiedEmail(true);
+      toast.success("Alamat email disalin ke papan klip.");
+      window.setTimeout(() => setCopiedEmail(false), 1800);
+    } catch {
+      toast.error("Gagal menyalin alamat email.");
+    }
+  };
+
+  const handleCopyMessage = async () => {
+    try {
+      await navigator.clipboard.writeText(selectedMessage.message);
+      setCopiedMessage(true);
+      toast.success("Isi pesan disalin ke papan klip.");
+      window.setTimeout(() => setCopiedMessage(false), 1800);
+    } catch {
+      toast.error("Gagal menyalin isi pesan.");
+    }
+  };
+
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.95, y: 10 }}
-      animate={{ opacity: 1, scale: 1, y: 0 }}
-      className="space-y-6"
+      initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.16, ease: "easeOut" }}
+      className="flex flex-col gap-6"
     >
-      {/* Tombol Kembali - Menggunakan onBack dari Props */}
-      <button
-        onClick={onBack}
-        className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-all group text-[11px] font-bold uppercase tracking-widest bg-card hover:bg-muted/60 px-4 py-2.5 rounded-full border border-border w-fit cursor-pointer"
-      >
-        <ChevronLeft
-          size={16}
-          className="group-hover:-translate-x-1 transition-transform"
-        />
-        Kembali ke Kotak Masuk
-      </button>
+      <PageHeader
+        title={subjectTitle}
+        description={`Dari ${senderName} · ${formattedDate}`}
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onDelete(selectedMessage.id)}
+              className="border-status-danger-border/70 bg-status-danger-bg/30 text-status-danger-fg hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger-fg"
+            >
+              <Trash2 className="size-4" />
+              <span>Hapus</span>
+            </Button>
+            <Button type="button" onClick={onReply}>
+              <Send className="size-4" />
+              <span>Balas Pesan</span>
+            </Button>
+          </>
+        }
+      />
 
-      <div className="bg-card border border-border rounded-3xl p-6 sm:p-8 md:p-10 shadow-sm relative overflow-hidden">
-        {/* Dekorasi Visual */}
-        <div className="absolute top-0 right-0 w-64 h-64 bg-primary/10 rounded-full blur-[80px] pointer-events-none" />
-
-        {/* Header Pesan */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-border pb-8 mb-8 gap-6 relative z-10">
-          <div className="flex items-center gap-5">
-            {/* Avatar Inisial */}
-            <div className="w-14 h-14 rounded-3xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary font-black text-2xl">
-              {selectedMessage.name.charAt(0).toUpperCase()}
-            </div>
-            <div>
-              <h2 className="text-2xl font-black text-foreground tracking-tight mb-1">
-                {selectedMessage.name}
-              </h2>
-              <div className="flex items-center gap-2 text-sm">
-                <Mail size={14} className="text-primary" />
-                <a
-                  href={`mailto:${selectedMessage.email}`}
-                  className="text-primary hover:underline transition-colors font-medium"
-                >
-                  {selectedMessage.email}
-                </a>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        {/* Main Message Reading Card */}
+        <Card className="flex min-w-0 flex-col overflow-hidden lg:col-span-2">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-border/70 px-6 py-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <div
+                aria-hidden="true"
+                className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/25 bg-primary/10 text-primary"
+              >
+                <MessageSquareText className="size-4" />
+              </div>
+              <div className="min-w-0">
+                <CardTitle className="truncate text-base">Isi Pesan</CardTitle>
+                <CardDescription className="truncate">
+                  Pesan masuk melalui formulir kontak
+                </CardDescription>
               </div>
             </div>
-          </div>
+            <StatusBadge
+              tone={selectedMessage.is_read ? "success" : "info"}
+              label={selectedMessage.is_read ? "Sudah Dibaca" : "Belum Dibaca"}
+            />
+          </CardHeader>
 
-          {/* Waktu Pesan */}
-          <div className="flex shrink-0 items-center md:justify-end">
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-muted/50 border border-border text-muted-foreground text-xs font-mono">
-              <Calendar size={14} />
-              {new Date(selectedMessage.created_at).toLocaleString("id-ID", {
-                month: "long",
-                day: "numeric",
-                year: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* Konten Pesan */}
-        <div className="relative z-10 space-y-4">
-          <div>
-            <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-4 ml-2">
-              Subjek
-            </p>
-            <div className="bg-muted/40 p-6 rounded-2xl border border-border text-foreground leading-relaxed min-h-[72px] whitespace-pre-wrap text-[15px] font-semibold">
-              {selectedMessage.subject || "-"}
-            </div>
-          </div>
-
-          <div>
-            <p className="text-[10px] font-black text-muted-foreground uppercase tracking-widest mb-4 ml-2">
-              Isi Pesan
-            </p>
-            <div className="bg-muted/40 p-8 rounded-2xl border border-border text-foreground/90 leading-relaxed min-h-[160px] whitespace-pre-wrap text-[15px] font-medium">
+          <CardContent className="flex-1 p-6 pt-6">
+            <div className="max-w-[68ch] whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground sm:text-[15px] sm:leading-7">
               {selectedMessage.message}
             </div>
-          </div>
-        </div>
+          </CardContent>
 
-        {/* Tombol Aksi */}
-        <div className="mt-8 flex flex-wrap gap-4 relative z-10">
-          <button
-            onClick={onReply} // Memicu modal yang ada di index.tsx
-            className="flex items-center gap-2.5 px-8 py-4 bg-blue-600 hover:bg-blue-500 text-white rounded-2xl font-black text-xs uppercase tracking-[0.15em] transition-all shadow-[0_0_20px] shadow-blue-600/40 hover:shadow-[0_0_30px] hover:shadow-blue-600/60"
-          >
-            <Send size={16} /> Balas Pesan
-          </button>
+          <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 bg-muted/15 px-6 py-3.5 pt-3.5">
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {wordCount} kata
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleCopyMessage}
+            >
+              {copiedMessage ? (
+                <Check className="size-3.5 text-status-success-fg" />
+              ) : (
+                <Copy className="size-3.5 text-primary" />
+              )}
+              <span>{copiedMessage ? "Teks Tersalin" : "Salin Isi Pesan"}</span>
+            </Button>
+          </CardFooter>
+        </Card>
 
-          <button
-            onClick={() => onDelete(selectedMessage.id!)} // Menggunakan fungsi hapus dari props
-            className="flex items-center gap-2.5 px-8 py-4 bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 hover:text-red-300 rounded-2xl font-black text-xs uppercase tracking-[0.15em] transition-all"
-          >
-            <Trash2 size={16} /> Hapus
-          </button>
-        </div>
+        {/* Sender & Metadata Inspector Card */}
+        <Card className="flex min-w-0 flex-col overflow-hidden lg:col-span-1">
+          <CardHeader className="border-b border-border/70 px-6 py-4">
+            <div className="flex items-center gap-3">
+              <div
+                aria-hidden="true"
+                className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/25 bg-primary/10 font-display text-base font-bold text-primary"
+              >
+                {senderInitial}
+              </div>
+              <div className="min-w-0 flex-1">
+                <CardTitle className="truncate text-base">{senderName}</CardTitle>
+                <CardDescription className="truncate">
+                  Pengirim Formulir Kontak
+                </CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+
+          <CardContent className="flex-1 divide-y divide-border/70 p-0 pt-0">
+            <div className="px-6 py-3.5">
+              <p className="text-[11px] font-medium text-muted-foreground">
+                Email
+              </p>
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <a
+                  href={`mailto:${selectedMessage.email}`}
+                  className="inline-flex min-w-0 items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+                >
+                  <Mail className="size-3.5 shrink-0" />
+                  <span className="truncate">{selectedMessage.email}</span>
+                </a>
+                <Tooltip
+                  label={copiedEmail ? "Email tersalin" : "Salin email"}
+                  side="top"
+                >
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="table-action"
+                    onClick={handleCopyEmail}
+                    aria-label="Salin alamat email pengirim"
+                    className="size-7 text-muted-foreground hover:text-foreground"
+                  >
+                    {copiedEmail ? (
+                      <Check className="size-3.5 text-status-success-fg" />
+                    ) : (
+                      <Copy className="size-3.5" />
+                    )}
+                  </Button>
+                </Tooltip>
+              </div>
+            </div>
+
+            <div className="px-6 py-3.5">
+              <p className="text-[11px] font-medium text-muted-foreground">
+                Subjek
+              </p>
+              <p className="mt-1 text-sm font-semibold text-foreground">
+                {subjectTitle}
+              </p>
+            </div>
+
+            <div className="px-6 py-3.5">
+              <p className="text-[11px] font-medium text-muted-foreground">
+                Waktu Diterima
+              </p>
+              <p className="mt-1 text-sm text-foreground tabular-nums">
+                {formattedDate}
+              </p>
+            </div>
+          </CardContent>
+
+          <CardFooter className="border-t border-border/70 bg-muted/15 px-6 py-3.5 pt-3.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              asChild
+              className="w-full justify-between"
+            >
+              <a href={mailtoHref}>
+                <span className="inline-flex items-center gap-2">
+                  <Mail className="size-4 text-primary" />
+                  <span>Buka di Aplikasi Email</span>
+                </span>
+                <ExternalLink className="size-3.5 text-muted-foreground" />
+              </a>
+            </Button>
+          </CardFooter>
+        </Card>
       </div>
     </motion.div>
   );

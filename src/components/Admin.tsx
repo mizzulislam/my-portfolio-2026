@@ -5,7 +5,7 @@ import { supabase } from "../lib/supabase";
 import type { User } from "@supabase/supabase-js";
 import { cmsAdminRoleMessage, hasPortfolioAdminAccess } from "../lib/adminAccess";
 import { motion, AnimatePresence } from "motion/react";
-import AdminLayout from "./admin/AdminLayout";
+import AdminLayout, { type AdminBreadcrumbSubPage } from "./admin/AdminLayout";
 import { LandingDrafts, useLandingDrafts } from "./admin/landingDrafts";
 import { AccessPanel } from "./admin/AccessPanel";
 import { Button } from "./ui/button";
@@ -54,6 +54,7 @@ export default function Admin() {
     return "analyst";
   });
   const [hasVisitedSettings, setHasVisitedSettings] = useState(false);
+  const [subPage, setSubPage] = useState<AdminBreadcrumbSubPage | null>(null);
   const { id: editDetailId } = useParams<{ id: string }>();
   const previewMatch = useMatch("/admin/projects/preview/:id");
   const previewProjectId = previewMatch?.params?.id;
@@ -157,7 +158,13 @@ export default function Admin() {
       setHasVisitedSettings(true);
     }
     if (editDetailId) navigate("/admin");
-    setActiveMenu(menu === "education" ? "education-formal" : menu);
+    const targetMenu = menu === "education" ? "education-formal" : menu;
+    if (targetMenu === activeMenu && subPage) {
+      subPage.onBack();
+      return;
+    }
+    setSubPage(null);
+    setActiveMenu(targetMenu);
   };
 
   const loadingPanel = <div className="flex justify-center py-20" role="status" aria-label="Memuat halaman CMS"><Spinner /></div>;
@@ -195,6 +202,7 @@ export default function Admin() {
       setActiveMenu={handleMenuChange}
       portfolioMode={portfolioMode}
       onPortfolioModeChange={handlePortfolioModeChange}
+      subPage={subPage}
     >
       {hasVisitedSettings && (
         <div hidden={!editorMode} className="max-w-7xl mx-auto pb-20">
@@ -225,7 +233,7 @@ export default function Admin() {
               )}
               {activeMenu === "projects" && <ProjectManager />}
               {(activeMenu === "contact" || activeMenu === "footer") && <LandingEditor section={activeMenu} />}
-              {activeMenu === "messages" && <MessageManager />}
+              {activeMenu === "messages" && <MessageManager onDetailChange={setSubPage} />}
               {activeMenu === "certifications" && <CertificateManager />}
               {activeMenu === "education-formal" && <EducationManager kind="formal" />}
               {activeMenu === "education-nonformal" && <EducationManager kind="nonformal" />}

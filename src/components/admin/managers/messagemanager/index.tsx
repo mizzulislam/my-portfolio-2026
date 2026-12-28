@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Mail } from "lucide-react";
 import { useMessages } from "../../../../hooks/useMessages";
+import type { AdminBreadcrumbSubPage } from "../../AdminLayout";
 import MessageToolbar from "./MessageToolbar";
 import MessageDetail from "./MessageDetail";
 import { ReplyModal } from "../../../ReplyModal";
@@ -17,7 +18,11 @@ import { Button } from "@/src/components/ui/button";
 import { Card, CardFooter } from "@/src/components/ui/card";
 import { Tooltip } from "@/src/components/ui/Tooltip";
 
-export default function MessageManager() {
+export default function MessageManager({
+  onDetailChange,
+}: {
+  onDetailChange?: (subPage: AdminBreadcrumbSubPage | null) => void;
+}) {
   const {
     setMessages,
     isLoading,
@@ -53,6 +58,26 @@ export default function MessageManager() {
     onConfirm: () => void;
   } | null>(null);
 
+  const handleBackToInbox = useCallback(() => {
+    setSelectedMessage(null);
+  }, [setSelectedMessage]);
+
+  useEffect(() => {
+    if (!onDetailChange) return;
+    if (selectedMessage) {
+      onDetailChange({
+        label: "Detail Pesan",
+        onBack: handleBackToInbox,
+      });
+    } else {
+      onDetailChange(null);
+    }
+  }, [selectedMessage, onDetailChange, handleBackToInbox]);
+
+  useEffect(() => {
+    return () => onDetailChange?.(null);
+  }, [onDetailChange]);
+
   const triggerDeleteSelected = () => {
     if (selectedIds.length === 0) return;
     setConfirmModal({
@@ -71,7 +96,6 @@ export default function MessageManager() {
       {selectedMessage ? (
         <MessageDetail
           selectedMessage={selectedMessage}
-          onBack={() => setSelectedMessage(null)}
           onDelete={(id) => {
             setConfirmModal({
               isOpen: true,
