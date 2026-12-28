@@ -9,10 +9,31 @@ export interface ReplyEmailTemplateInput {
 }
 
 const SITE_ORIGIN = "https://mizzulislam.site";
+const LOGO_URL = `${SITE_ORIGIN}/assets/email-logo-2z.png`;
 
 function formatWibTimestamp(timestamp: string): string {
   const trimmed = timestamp.trim();
   return /\bWIB$/i.test(trimmed) ? trimmed : `${trimmed} WIB`;
+}
+
+function renderReplyParagraphsHtml(replyText: string): string {
+  const blocks = replyText
+    .trim()
+    .split(/\r?\n\s*\r?\n/)
+    .map((block) => block.trim())
+    .filter(Boolean);
+
+  if (blocks.length === 0) {
+    return `<p style="margin: 0; font-size: 15px; line-height: 1.7; color: #0F172A;">-</p>`;
+  }
+
+  return blocks
+    .map((block, index) => {
+      const marginBottom = index === blocks.length - 1 ? "0" : "12px";
+      const safeHtml = escapeHtml(block).replace(/\r?\n/g, "<br />");
+      return `<p style="margin: 0 0 ${marginBottom}; font-size: 15px; line-height: 1.7; color: #0F172A;">${safeHtml}</p>`;
+    })
+    .join("");
 }
 
 const SOCIAL_LINKS = [
@@ -72,7 +93,7 @@ export function renderReplyEmailHtml({
   year = new Date().getFullYear(),
 }: ReplyEmailTemplateInput): string {
   const safeSubject = escapeHtml(subject);
-  const safeReplyHtml = escapeHtml(replyText).replace(/\n/g, "<br />");
+  const replyParagraphsHtml = renderReplyParagraphsHtml(replyText);
   const safeTimestamp = escapeHtml(formatWibTimestamp(timestamp));
   const safeRecipient = escapeHtml(recipientEmail);
   const previewText = escapeHtml(replyText.replace(/\s+/g, " ").trim().slice(0, 120));
@@ -133,15 +154,16 @@ export function renderReplyEmailHtml({
       body, table, td, a { -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
       table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }
       img { -ms-interpolation-mode: bicubic; border: 0; outline: none; text-decoration: none; }
-      @media only screen and (max-width: 580px) {
-        .email-shell { padding: 20px 10px !important; }
-        .sheet-pad { padding: 22px 18px !important; }
-        .header-pad { padding: 18px 18px !important; }
+      @media only screen and (max-width: 620px) {
+        .email-shell { padding: 20px 12px !important; }
+        .card-pad { padding: 24px 20px !important; }
+        .header-pad { padding: 18px 20px !important; }
         .header-badge-wrap { display: none !important; }
-        .stack-cell { display: block !important; width: 100% !important; text-align: left !important; padding-left: 0 !important; }
-        .stack-top-gap { padding-top: 10px !important; }
+        .footer-pad { padding: 24px 20px 20px !important; }
         .footer-split { display: block !important; width: 100% !important; padding-right: 0 !important; }
         .footer-links-wrap { padding-top: 22px !important; }
+        .stack-cell { display: block !important; width: 100% !important; text-align: left !important; }
+        .stack-top-gap { padding-top: 8px !important; }
       }
     </style>
   </head>
@@ -153,223 +175,154 @@ export function renderReplyEmailHtml({
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #F0F1F3;">
       <tr>
         <td align="center" class="email-shell" style="padding: 36px 16px;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 620px; width: 100%; margin: 0 auto;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; width: 100%; margin: 0 auto;">
 
-            <!-- Unified Correspondence Sheet -->
+            <!-- 1. Floating Brand Header Card (from Gambar 2) -->
             <tr>
-              <td style="background-color: #FFFFFF; border: 1px solid #D8DCE3; border-radius: 20px; overflow: hidden;">
+              <td
+                class="header-pad"
+                style="border-radius: 16px; background-color: #1D4ED8; background-image: linear-gradient(115deg, #091A31 0%, #1D4ED8 46%, #60A5FA 78%, #EFF6FF 100%); padding: 22px 26px;"
+              >
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-
-                  <!-- 1. Executive Midnight Header -->
                   <tr>
-                    <td
-                      class="header-pad"
-                      style="background-color: #061229; background-image: linear-gradient(135deg, #040B1B 0%, #0A1D3D 58%, #102D5E 100%); padding: 20px 28px;"
-                    >
-                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                    <td valign="middle" align="left">
+                      <a href="${SITE_ORIGIN}" target="_blank" rel="noopener noreferrer" style="text-decoration: none; display: inline-block;">
+                        <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                          <tr>
+                            <td valign="middle">
+                              <img
+                                src="${LOGO_URL}"
+                                alt="Portofolionya Izzul"
+                                width="53"
+                                height="28"
+                                style="display: block; width: 53px; height: 28px;"
+                              />
+                            </td>
+                            <td valign="middle" style="padding-left: 11px;">
+                              <span style="font-size: 14px; font-weight: 700; letter-spacing: -0.02em; color: #FFFFFF; white-space: nowrap;">
+                                Portofolionya Izzul
+                              </span>
+                            </td>
+                          </tr>
+                        </table>
+                      </a>
+                    </td>
+                    <td class="header-badge-wrap" valign="middle" align="right">
+                      <span style="display: inline-block; padding: 6px 14px; border-radius: 9999px; background-color: #1E293B; color: #F8FAFC; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap;">
+                        Balasan Pesan
+                      </span>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            <tr><td height="14" style="font-size: 0; line-height: 0;">&nbsp;</td></tr>
+
+            <!-- 2. Main Editorial White Card (from Gambar 2) -->
+            <tr>
+              <td
+                class="card-pad"
+                style="background-color: #FFFFFF; border: 1px solid #D8DCE3; border-radius: 16px; padding: 32px 28px;"
+              >
+                <h1 style="margin: 0 0 12px; font-size: 22px; font-weight: 700; line-height: 1.3; letter-spacing: -0.02em; color: #0F172A;">
+                  ${safeSubject}
+                </h1>
+                <p style="margin: 0 0 22px; font-size: 14px; line-height: 1.65; color: #475569;">
+                  Halo, terima kasih sudah menghubungi melalui formulir kontak web portofolio. Berikut balasan dari <strong style="color: #0F172A; font-weight: 600;">Muhammad Izzul Islam</strong> terkait pesan Anda:
+                </p>
+
+                <!-- Reply Content Box -->
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px;">
+                  <tr>
+                    <td style="background-color: #F4F6F9; border: 1px solid #D8DCE3; border-left: 3px solid #2563EB; border-radius: 12px; padding: 18px 20px;">
+                      ${replyParagraphsHtml}
+                    </td>
+                  </tr>
+                </table>
+
+                <p style="margin: 0 0 22px; font-size: 12px; line-height: 1.6; color: #64748B;">
+                  Dikirim pada ${safeTimestamp} · Anda dapat membalas langsung email ini atau mengunjungi
+                  <a href="${SITE_ORIGIN}/#contact" target="_blank" rel="noopener noreferrer" style="color: #2563EB; text-decoration: underline; font-weight: 500;">halaman kontak portofolio</a>.
+                </p>
+
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td style="border-top: 1px solid #E4E7EC; padding-top: 18px;">
+                      <p style="margin: 0 0 4px; font-size: 13px; color: #475569;">Hormat saya,</p>
+                      <p style="margin: 0 0 2px; font-size: 15px; font-weight: 700; color: #0F172A; letter-spacing: -0.01em;">
+                        Muhammad Izzul Islam
+                      </p>
+                      <p style="margin: 0; font-size: 12px; color: #64748B;">
+                        FAT &amp; AI Enthusiast · Web Engineering
+                      </p>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            <tr><td height="14" style="font-size: 0; line-height: 0;">&nbsp;</td></tr>
+
+            <!-- 3. Midnight Portfolio Footer Dock (from Gambar 1) -->
+            <tr>
+              <td
+                class="footer-pad"
+                style="border-radius: 16px; background-color: #050E21; background-image: linear-gradient(160deg, #06132B 0%, #020617 100%); padding: 26px 28px 22px;"
+              >
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td class="footer-split" valign="top" width="54%" style="padding-right: 24px;">
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                         <tr>
-                          <td valign="middle" align="left">
-                            <a href="${SITE_ORIGIN}" target="_blank" rel="noopener noreferrer" style="text-decoration: none; display: inline-block;">
-                              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-                                <tr>
-                                  <td valign="middle">
-                                    <img
-                                      src="${SITE_ORIGIN}/assets/email-logo.png"
-                                      alt="Portofolionya Izzul"
-                                      width="51"
-                                      height="27"
-                                      style="display: block; width: 51px; height: 27px;"
-                                    />
-                                  </td>
-                                  <td valign="middle" style="padding-left: 12px;">
-                                    <p style="margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.02em; color: #FFFFFF; line-height: 1.2;">
-                                      Portofolionya Izzul
-                                    </p>
-                                    <p style="margin: 2px 0 0; font-size: 11px; font-weight: 500; color: #93C5FD; line-height: 1.2;">
-                                      Korespondensi Resmi · mizzulislam.site
-                                    </p>
-                                  </td>
-                                </tr>
-                              </table>
-                            </a>
+                          <td valign="middle">
+                            <img
+                              src="${LOGO_URL}"
+                              alt="Portofolionya Izzul"
+                              width="42"
+                              height="22"
+                              style="display: block; width: 42px; height: 22px;"
+                            />
                           </td>
-                          <td class="header-badge-wrap" valign="middle" align="right">
-                            <span style="display: inline-block; padding: 6px 13px; border-radius: 9999px; background-color: #0F294D; border: 1px solid #2563EB; color: #E0F2FE; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; white-space: nowrap;">
-                              <span style="display: inline-block; width: 6px; height: 6px; border-radius: 9999px; background-color: #34D399; vertical-align: middle; margin-right: 6px;"></span>Balasan Pesan
+                          <td valign="middle" style="padding-left: 10px;">
+                            <span style="font-size: 13.5px; font-weight: 700; letter-spacing: -0.02em; color: #FFFFFF;">
+                              Portofolionya Izzul
                             </span>
                           </td>
                         </tr>
                       </table>
-                    </td>
-                  </tr>
-
-                  <!-- Signature Cobalt Accent Seam -->
-                  <tr>
-                    <td style="height: 3px; font-size: 0; line-height: 0; background-color: #2563EB; background-image: linear-gradient(90deg, #2563EB 0%, #60A5FA 55%, #1D4ED8 100%);">
-                      &nbsp;
-                    </td>
-                  </tr>
-
-                  <!-- 2. Editorial Letter Body -->
-                  <tr>
-                    <td class="sheet-pad" style="background-color: #FFFFFF; padding: 30px 30px 26px;">
-                      <p style="margin: 0 0 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #2563EB;">
-                        Balasan Pesan Kontak
+                      <p style="margin: 10px 0 14px; font-size: 12px; line-height: 1.55; color: #94A3B8; max-width: 260px;">
+                        Arsip kurasi karya, solusi keuangan yang presisi, dan sistem web modern.
                       </p>
-                      <h1 style="margin: 0 0 12px; font-size: 22px; font-weight: 700; line-height: 1.3; letter-spacing: -0.02em; color: #0F172A;">
-                        ${safeSubject}
-                      </h1>
-                      <p style="margin: 0 0 22px; font-size: 14px; line-height: 1.65; color: #475569;">
-                        Halo, terima kasih sudah menghubungi melalui formulir kontak web portofolio. Berikut tanggapan langsung dari <strong style="color: #0F172A; font-weight: 600;">Muhammad Izzul Islam</strong> untuk pesan Anda:
-                      </p>
-
-                      <!-- Structured Message Note Card (aligned with Admin CMS field tokens) -->
-                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 22px; border: 1px solid #D1D8E3; border-radius: 14px; border-collapse: separate; overflow: hidden; background-color: #F4F6F9;">
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                         <tr>
-                          <td style="background-color: #EBF1FD; border-bottom: 1px solid #D1D8E3; padding: 10px 18px;">
-                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                              <tr>
-                                <td class="stack-cell" align="left" valign="middle" style="font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #1D4ED8;">
-                                  Isi Tanggapan
-                                </td>
-                                <td class="stack-cell stack-top-gap" align="right" valign="middle" style="font-size: 11.5px; font-weight: 500; color: #475569; font-variant-numeric: tabular-nums;">
-                                  ${safeTimestamp}
-                                </td>
-                              </tr>
-                            </table>
-                          </td>
-                        </tr>
-                        <tr>
-                          <td style="background-color: #F8FAFC; padding: 20px 20px 22px;">
-                            <p style="margin: 0; font-size: 15px; line-height: 1.72; color: #0F172A;">
-                              ${safeReplyHtml}
-                            </p>
-                          </td>
+                          ${socialButtonsHtml}
                         </tr>
                       </table>
-
-                      <!-- Action Button Row -->
-                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 26px;">
-                        <tr>
-                          <td class="stack-cell" valign="middle" style="width: 1%; white-space: nowrap; padding-right: 14px;">
-                            <a
-                              href="${SITE_ORIGIN}/#contact"
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              style="display: inline-block; padding: 10px 18px; border-radius: 10px; background-color: #2563EB; color: #FFFFFF; font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap;"
-                            >
-                              Kunjungi Portofolio &rarr;
-                            </a>
-                          </td>
-                          <td class="stack-cell stack-top-gap" valign="middle" style="font-size: 12.5px; line-height: 1.5; color: #64748B;">
-                            Anda dapat membalas langsung email ini untuk melanjutkan percakapan.
-                          </td>
-                        </tr>
-                      </table>
-
-                      <!-- Two-column Executive Signature Block -->
+                    </td>
+                    <td class="footer-split footer-links-wrap" valign="top" width="46%">
                       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                         <tr>
-                          <td style="border-top: 1px solid #E4E7EC; padding-top: 20px;">
-                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                              <tr>
-                                <td class="stack-cell" align="left" valign="bottom">
-                                  <p style="margin: 0 0 4px; font-size: 12.5px; color: #64748B;">Hormat saya,</p>
-                                  <p style="margin: 0 0 2px; font-size: 15.5px; font-weight: 700; color: #0F172A; letter-spacing: -0.01em;">
-                                    Muhammad Izzul Islam
-                                  </p>
-                                  <p style="margin: 0; font-size: 12px; color: #64748B;">
-                                    Finance, Accounting &amp; Tax · AI &amp; Web Engineering
-                                  </p>
-                                </td>
-                                <td class="stack-cell stack-top-gap" align="right" valign="bottom">
-                                  <a
-                                    href="${SITE_ORIGIN}/#contact-form"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    style="display: inline-block; padding: 6px 11px; border-radius: 8px; border: 1px solid #D8DCE3; background-color: #F4F6F9; color: #334155; font-size: 11.5px; font-weight: 600; text-decoration: none; margin: 0 6px 4px 0; white-space: nowrap;"
-                                  >
-                                    Formulir Kontak
-                                  </a>
-                                  <a
-                                    href="https://wa.me/6287802568095"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    style="display: inline-block; padding: 6px 11px; border-radius: 8px; border: 1px solid #D8DCE3; background-color: #F4F6F9; color: #334155; font-size: 11.5px; font-weight: 600; text-decoration: none; margin-bottom: 4px; white-space: nowrap;"
-                                  >
-                                    WhatsApp
-                                  </a>
-                                </td>
-                              </tr>
-                            </table>
-                          </td>
+                          ${footerLinkGroupsHtml}
                         </tr>
                       </table>
                     </td>
                   </tr>
+                </table>
 
-                  <!-- 3. Midnight Portfolio Footer Dock (modeled after website footer) -->
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
-                    <td
-                      class="sheet-pad"
-                      style="background-color: #050E21; background-image: linear-gradient(160deg, #06132B 0%, #020617 100%); padding: 26px 30px 22px;"
-                    >
+                    <td style="padding-top: 20px;">
                       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                         <tr>
-                          <td class="footer-split" valign="top" width="54%" style="padding-right: 24px;">
-                            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-                              <tr>
-                                <td valign="middle">
-                                  <img
-                                    src="${SITE_ORIGIN}/assets/email-logo.png"
-                                    alt="Portofolionya Izzul"
-                                    width="42"
-                                    height="22"
-                                    style="display: block; width: 42px; height: 22px;"
-                                  />
-                                </td>
-                                <td valign="middle" style="padding-left: 10px;">
-                                  <span style="font-size: 13.5px; font-weight: 700; letter-spacing: -0.02em; color: #FFFFFF;">
-                                    Portofolionya Izzul
-                                  </span>
-                                </td>
-                              </tr>
-                            </table>
-                            <p style="margin: 10px 0 14px; font-size: 12px; line-height: 1.55; color: #94A3B8; max-width: 260px;">
-                              Arsip kurasi karya, solusi keuangan yang presisi, dan sistem web modern.
-                            </p>
-                            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-                              <tr>
-                                ${socialButtonsHtml}
-                              </tr>
-                            </table>
-                          </td>
-                          <td class="footer-split footer-links-wrap" valign="top" width="46%">
+                          <td style="border-top: 1px solid rgba(148, 163, 184, 0.18); padding-top: 14px;">
                             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                               <tr>
-                                ${footerLinkGroupsHtml}
-                              </tr>
-                            </table>
-                          </td>
-                        </tr>
-                      </table>
-
-                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                        <tr>
-                          <td style="padding-top: 20px;">
-                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                              <tr>
-                                <td style="border-top: 1px solid rgba(148, 163, 184, 0.18); padding-top: 14px;">
-                                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                                    <tr>
-                                      <td class="stack-cell" align="left" style="font-size: 11px; color: #94A3B8;">
-                                        Bogor / Yogyakarta, Indonesia · admin@mizzulislam.site
-                                      </td>
-                                      <td class="stack-cell stack-top-gap" align="right" style="font-size: 11px; color: #64748B;">
-                                        © ${year} Muhammad Izzul Islam.
-                                      </td>
-                                    </tr>
-                                  </table>
+                                <td class="stack-cell" align="left" style="font-size: 11px; color: #94A3B8;">
+                                  Bogor / Yogyakarta, Indonesia · admin@mizzulislam.site
+                                </td>
+                                <td class="stack-cell stack-top-gap" align="right" style="font-size: 11px; color: #64748B;">
+                                  © ${year} Muhammad Izzul Islam.
                                 </td>
                               </tr>
                             </table>
@@ -378,7 +331,6 @@ export function renderReplyEmailHtml({
                       </table>
                     </td>
                   </tr>
-
                 </table>
               </td>
             </tr>
@@ -409,13 +361,13 @@ export function renderReplyEmailText({
     subject,
     "",
     "Halo, terima kasih sudah menghubungi melalui formulir kontak web portofolio.",
-    "Berikut tanggapan langsung dari Muhammad Izzul Islam:",
+    "Berikut balasan dari Muhammad Izzul Islam terkait pesan Anda:",
     "",
     replyText.trim(),
     "",
     `Dikirim pada ${formatWibTimestamp(timestamp)}`,
     "Hormat saya,",
-    "Muhammad Izzul Islam — Finance, Accounting & Tax · AI & Web Engineering",
+    "Muhammad Izzul Islam — FAT & AI Enthusiast · Web Engineering",
     SITE_ORIGIN,
   ].join("\n");
 }
