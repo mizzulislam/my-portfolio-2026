@@ -9,7 +9,7 @@ import { useLanyard } from "./useLanyard";
 import { lanyardImageUrl, workImageUrl } from "./workDeskContent";
 import "./workBadge.css";
 
-function useStrapPattern(value?: string) {
+export function useStrapPattern(value?: string) {
   const { cleanUrl, zoom, posX, posY, hasPosition } = parseMediaPresentation(getSafeImageUrl(lanyardImageUrl(value)));
   const [loaded, setLoaded] = useState("");
 
@@ -29,6 +29,33 @@ function useStrapPattern(value?: string) {
     backgroundSize: `${zoom * 100}% auto`,
     backgroundPosition: hasPosition ? `${posX}% ${posY}%` : undefined,
   };
+}
+
+export function LanyardDesignPreview({ value }: { value?: string }) {
+  const pattern = useStrapPattern(value);
+  const hasCustomPattern = Boolean(lanyardImageUrl(value) && pattern);
+
+  return (
+    <div
+      className="lanyard-design-preview"
+      aria-label={hasCustomPattern ? "Pratinjau desain lanyard Anda" : "Pratinjau mockup lanyard bawaan"}
+    >
+      <div className="lanyard-design-preview__caption">
+        <span>Pratinjau aktif</span>
+        <span className="lanyard-design-preview__status">
+          {hasCustomPattern ? "Desain Anda" : "Mockup bawaan"}
+        </span>
+      </div>
+      <div className="lanyard-design-preview__stage" aria-hidden="true">
+        <span className="lanyard-design-preview__strap" style={pattern} />
+        <span className="lanyard-design-preview__connector" />
+        <span className="lanyard-design-preview__strap lanyard-design-preview__strap--right" style={pattern} />
+      </div>
+      <p className="lanyard-design-preview__note">
+        Pola ini akan dipasang berulang pada kedua sisi tali.
+      </p>
+    </div>
+  );
 }
 
 export function WorkBadge({ content, fullName, lang }: {

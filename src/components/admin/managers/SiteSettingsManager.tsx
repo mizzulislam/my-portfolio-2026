@@ -56,6 +56,7 @@ import { AdminDraftActions, translateBilingual } from "../AdminDraftActions";
 import { Tooltip } from "@/src/components/ui/Tooltip";
 import { WorkDeskContentEditor, WorkDeskImageField } from "./WorkDeskContentEditor";
 import { lanyardImageUrl, workImageUrl } from "@/src/features/work-experience/workDeskContent";
+import { LanyardDesignPreview } from "@/src/features/work-experience/WorkBadge";
 import { applySiteEditorScope, experienceCopyKeys, getSiteEditorScope, hasSiteEditorChanges, siteEditorScopes, type SiteEditorMode, type SiteEditorScope } from "./siteEditorScope";
 import { WorkDeskPreview } from "./WorkDeskPreview";
 import { WorkApproachContentEditor } from "./WorkApproachContentEditor";
@@ -841,6 +842,7 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
                     Gunakan pola vertikal, misalnya 200 × 800 px. Pola diulang di kedua sisi tali.
                     Kosongkan untuk memakai desain bawaan.
                   </FieldDescription>
+                  <LanyardDesignPreview value={form.landing_content.work_id_card_lanyard_url} />
                   <ImageUpload
                     label="Unggah desain tali lanyard"
                     portraitPreview

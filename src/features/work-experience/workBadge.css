@@ -9,6 +9,92 @@
   -webkit-user-select: none;
 }
 
+.lanyard-design-preview {
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
+  border-radius: 1rem;
+  background:
+    radial-gradient(circle at 50% -20%, rgb(50 83 127 / .52), transparent 58%),
+    #091327;
+  color: #e6eefb;
+}
+
+.lanyard-design-preview__caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .65rem .8rem;
+  border-bottom: 1px solid rgb(148 163 184 / .18);
+  font-size: .7rem;
+  font-weight: 650;
+  letter-spacing: .02em;
+}
+
+.lanyard-design-preview__status {
+  border: 1px solid rgb(125 211 252 / .28);
+  border-radius: 999px;
+  padding: .2rem .5rem;
+  color: #a7f3d0;
+  background: rgb(15 118 110 / .18);
+  font-size: .625rem;
+  font-weight: 600;
+}
+
+.lanyard-design-preview__stage {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 1.15rem;
+  height: 8.5rem;
+  padding-top: .15rem;
+  overflow: hidden;
+}
+
+.lanyard-design-preview__strap {
+  position: relative;
+  width: clamp(2.15rem, 13%, 3.15rem);
+  height: 11.25rem;
+  flex: 0 0 auto;
+  border: 1px solid rgb(148 163 184 / .3);
+  border-top: 0;
+  border-radius: 0 0 .45rem .45rem;
+  background: #142d59 url("./lanyard-pattern.svg") center bottom / 100% auto repeat-y;
+  box-shadow: 0 4px 12px rgb(2 6 23 / .38);
+  transform: rotate(-12deg) translateY(-1.9rem);
+}
+
+.lanyard-design-preview__strap--right {
+  transform: rotate(12deg) translateY(-1.9rem);
+}
+
+.lanyard-design-preview__strap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / .36), rgb(255 255 255 / .15) 8%, transparent 30%, rgb(255 255 255 / .08) 57%, rgb(0 0 0 / .28));
+}
+
+.lanyard-design-preview__connector {
+  position: absolute;
+  top: 5.7rem;
+  width: 2.6rem;
+  height: 1.35rem;
+  border: 1px solid #9aa9c0;
+  border-radius: .45rem;
+  background: linear-gradient(#263a57, #101d33);
+  box-shadow: 0 4px 10px rgb(2 6 23 / .45);
+}
+
+.lanyard-design-preview__note {
+  margin: 0;
+  padding: .55rem .8rem .7rem;
+  color: #a9bad4;
+  font-size: .6875rem;
+  line-height: 1.35;
+}
+
 .work-badge__handle {
   --width: min(81cqw, 44cqh, 26rem);
   --height: calc(var(--width) * 1.5);
