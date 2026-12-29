@@ -164,7 +164,7 @@ export function workImageUrl(value: unknown, fallback = "") {
   return validateMediaFieldValue(candidate, mediaUrl);
 }
 
-// A single image tiles along both straps. Desk artwork can still use a carousel.
+// A single full-length strip is shown along both straps. Desk artwork can still use a carousel.
 export function lanyardImageUrl(value: unknown) {
   const url = mediaUrl(value);
   return isVideoMediaUrl(url) ? "" : url;

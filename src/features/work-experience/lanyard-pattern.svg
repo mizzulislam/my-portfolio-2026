@@ -1,11 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 360" width="100" height="360">
-  <path fill="#153676" d="M0 0h100v360H0z"/>
-  <path fill="#102957" d="M0 0h100v62L0 112zm0 327 100-50v83H0z"/>
-  <path fill="#25c3a4" d="M0 76 100 26v20L0 96zm0 230 100-50v11L0 317z"/>
-  <path stroke="#80f7d8" stroke-width="3" d="m0 104 100-50M0 328l100-50"/>
-  <g transform="translate(68 99) rotate(90)" fill="#fff">
-    <path d="M0 0h9v36H0zm17 0h31v7L29 28h19v8H16v-7L35 8H17zm38 0h31v7L67 28h19v8H54v-7L73 8H55zm38 0h9v21c0 10 14 10 14 0V0h9v21c0 21-32 21-32 0zm41 0h9v28h18v8h-27z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 2500" width="200" height="2500">
+  <defs>
+    <linearGradient id="base" x2="1" y2="1">
+      <stop stop-color="#173b78"/>
+      <stop offset=".5" stop-color="#10285b"/>
+      <stop offset="1" stop-color="#0a1b43"/>
+    </linearGradient>
+    <linearGradient id="shine" x2="1">
+      <stop stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".18" stop-color="#fff" stop-opacity=".22"/>
+      <stop offset=".35" stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".75" stop-color="#fff" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <!-- Full-length 200 × 2500 px mockup. The renderer fits this strip once. -->
+  <rect width="200" height="2500" fill="url(#base)"/>
+  <g fill="#25c3a4">
+    <path d="M0 88 200 0v48L0 136zM0 640l200-88v48L0 688zM0 1192l200-88v48L0 1240zM0 1744l200-88v48L0 1792zM0 2296l200-88v48L0 2344z"/>
   </g>
-  <path fill="#80f7d8" d="m50 328 20 12-20 12-20-12z"/>
-  <path stroke="#80c5ef" stroke-opacity=".65" stroke-width="2" stroke-dasharray="6 4" d="M8 0v360M92 0v360"/>
+  <g stroke="#8af9dc" stroke-width="6" opacity=".9">
+    <path d="M0 175 200 87M0 727l200-88M0 1279l200-88M0 1831l200-88M0 2383l200-88"/>
+  </g>
+  <g fill="#7debd5" opacity=".95">
+    <path d="m100 265 28 20-28 20-28-20zm0 552 28 20-28 20-28-20zm0 552 28 20-28 20-28-20zm0 552 28 20-28 20-28-20zm0 552 28 20-28 20-28-20z"/>
+  </g>
+  <g fill="#fff" font-family="Arial, sans-serif" font-size="64" font-weight="800" letter-spacing="7">
+    <text transform="rotate(90 100 390)" x="100" y="390">IZZUL</text>
+    <text transform="rotate(90 100 890)" x="100" y="890">IZZUL</text>
+    <text transform="rotate(90 100 1390)" x="100" y="1390">IZZUL</text>
+    <text transform="rotate(90 100 1890)" x="100" y="1890">IZZUL</text>
+    <text transform="rotate(90 100 2390)" x="100" y="2390">IZZUL</text>
+  </g>
+  <rect width="200" height="2500" fill="url(#shine)"/>
+  <path stroke="#9ad7ff" stroke-opacity=".6" stroke-width="3" stroke-dasharray="12 8" d="M15 0v2500M185 0v2500"/>
 </svg>

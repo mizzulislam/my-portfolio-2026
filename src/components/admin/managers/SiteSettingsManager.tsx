@@ -839,8 +839,8 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
                 <Field>
                   <FieldLabel htmlFor="work_id_card_lanyard_url">Desain tali lanyard</FieldLabel>
                   <FieldDescription>
-                    Gunakan pola vertikal, misalnya 200 × 800 px. Pola diulang di kedua sisi tali.
-                    Kosongkan untuk memakai desain bawaan.
+                    Buat strip vertikal 200 × 2500 px untuk mengatur desain sepanjang tali.
+                    Desain ditampilkan utuh di kedua sisi. Kosongkan untuk memakai mockup bawaan.
                   </FieldDescription>
                   <LanyardDesignPreview value={form.landing_content.work_id_card_lanyard_url} />
                   <ImageUpload

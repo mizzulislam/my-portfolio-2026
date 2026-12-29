@@ -26,8 +26,9 @@ export function useStrapPattern(value?: string) {
   if (!cleanUrl || loaded !== cleanUrl) return;
   return {
     backgroundImage: `url(${JSON.stringify(cleanUrl)})`,
-    backgroundSize: `${zoom * 100}% auto`,
-    backgroundPosition: hasPosition ? `${posX}% ${posY}%` : undefined,
+    backgroundSize: `${zoom * 100}% 100%`,
+    backgroundPosition: hasPosition ? `${posX}% ${posY}%` : "center center",
+    backgroundRepeat: "no-repeat",
   };
 }
 
@@ -52,7 +53,7 @@ export function LanyardDesignPreview({ value }: { value?: string }) {
         <span className="lanyard-design-preview__strap lanyard-design-preview__strap--right" style={pattern} />
       </div>
       <p className="lanyard-design-preview__note">
-        Pola ini akan dipasang berulang pada kedua sisi tali.
+        Strip 200 × 2500 px ini ditampilkan utuh pada kedua sisi tali.
       </p>
     </div>
   );
