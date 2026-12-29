@@ -57,7 +57,7 @@ export function usePortfolioMusic(pathname: string) {
 
   const scheduleVolumeRamp = useCallback(() => {
     const audio = audioRef.current;
-    if (!audio) return;
+    if (!audio || audio.volume === targetVolumeRef.current) return;
     if (audio.paused) {
       audio.volume = targetVolumeRef.current;
       return;

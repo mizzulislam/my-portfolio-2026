@@ -126,10 +126,11 @@ export function Hero({
   // Safety check in case browser restores scroll position asynchronously after mount
   useEffect(() => {
     const syncRestoredScroll = () => {
-      if (window.scrollY > 40 && step < maxStep) {
+      if (window.scrollY > 40) {
         setStep(maxStep);
       }
     };
+    if (step >= maxStep) return;
     const timer = window.setTimeout(syncRestoredScroll, 80);
     window.addEventListener("scroll", syncRestoredScroll, { passive: true });
     return () => {

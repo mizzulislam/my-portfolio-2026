@@ -72,6 +72,10 @@ function getBoundedCurtainBounds(
 
 const MAX_HORIZONTAL_STRETCH = 0.12;
 
+function setSvgAttribute(node: SVGElement, name: string, value: string) {
+  if (node.getAttribute(name) !== value) node.setAttribute(name, value);
+}
+
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const remap = (v: number, inMin: number, inMax: number) =>
   inMax <= inMin ? (v >= inMax ? 1 : 0) : clamp01((v - inMin) / (inMax - inMin));
@@ -235,7 +239,7 @@ export function CertificationContactTransition({
 
       const settled = computeTrackMetrics(beforeTrack, beforeSticky, contactTrack, contactSticky);
       metricsRef.current = settled;
-      svgRef.current?.setAttribute("viewBox", `0 0 ${settled.viewportW} ${settled.viewportH}`);
+      if (svgRef.current) setSvgAttribute(svgRef.current, "viewBox", `0 0 ${settled.viewportW} ${settled.viewportH}`);
     };
 
     let lastDrawnY = Number.NaN;
@@ -257,10 +261,10 @@ export function CertificationContactTransition({
           overlay.dataset.phase = y <= m.s0 + 1 ? "idle" : "settled";
           overlay.style.opacity = "0";
         }
-        if (scrimRef.current) {
+        if (scrimRef.current && scrimRef.current.dataset.active !== "false") {
           scrimRef.current.dataset.active = "false";
-          scrimRef.current.style.opacity = "0";
         }
+        if (scrimRef.current && scrimRef.current.style.opacity !== "0") scrimRef.current.style.opacity = "0";
         return;
       }
 
@@ -340,7 +344,7 @@ export function CertificationContactTransition({
             ? 1 - remap(y, m.s4 - 120, m.s4)
             : 1;
 
-      overlay.dataset.phase = phase;
+      if (overlay.dataset.phase !== phase) overlay.dataset.phase = phase;
       overlay.style.opacity = String(clamp01(overlayOpacity));
 
       const pxScaleY = (m.baseLogoWidth * logoScaleMultiplier) / SVG_WIDTH;
@@ -352,7 +356,8 @@ export function CertificationContactTransition({
       const horizontalStretch = 1 + easeOutQuad(zoomDepth) * MAX_HORIZONTAL_STRETCH;
       const pxScaleX = pxScaleY * horizontalStretch;
 
-      scaleG.setAttribute(
+      setSvgAttribute(
+        scaleG,
         "transform",
         `translate(${m.viewportW / 2} ${m.viewportH / 2}) scale(${pxScaleX.toFixed(5)} ${pxScaleY.toFixed(5)}) translate(${-CUTOUT_CENTER_X} ${-CUTOUT_CENTER_Y})`,
       );
@@ -371,14 +376,15 @@ export function CertificationContactTransition({
       }
 
       if (scrimRef.current) {
-        scrimRef.current.dataset.active = scrimOpacity > 0.005 ? "true" : "false";
+        const activeState = String(scrimOpacity > 0.005);
+        if (scrimRef.current.dataset.active !== activeState) scrimRef.current.dataset.active = activeState;
         scrimRef.current.style.opacity = scrimOpacity.toFixed(3);
       }
 
       if (wipeRectRef.current) {
         const halfSpread = 1720 * blueWipeRatio;
-        wipeRectRef.current.setAttribute("x", (CUTOUT_CENTER_X - halfSpread).toFixed(1));
-        wipeRectRef.current.setAttribute("width", (halfSpread * 2).toFixed(1));
+        setSvgAttribute(wipeRectRef.current, "x", (CUTOUT_CENTER_X - halfSpread).toFixed(1));
+        setSvgAttribute(wipeRectRef.current, "width", (halfSpread * 2).toFixed(1));
       }
 
       // Hide oversized 3225x1087 raster textures above 3.5x zoom on all viewports to prevent Skia raster stalls.

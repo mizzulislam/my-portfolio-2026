@@ -604,14 +604,23 @@ export function PixelTransition({ isDark, className }: PixelTransitionProps) {
     const grid = gridRef.current;
     if (!grid || !cells.length) return;
     const nodes = Array.from(grid.children) as HTMLElement[];
-    const previous: string[] = [];
+    // A seam depends on the four adjacent colors. Resolve the whole grid
+    // first, then only build shadows for cells whose visible state changed.
+    const colors = new Array<string | null>(cells.length);
+    const previousColors = new Array<string | null>(cells.length);
+    const previousMasks = new Uint8Array(cells.length);
     const draw = (progress: number) => {
-      const colors = cells.map((cell) => {
-        const hidden = !cell.isOverlapRow && progress >= cell.exitAt;
-        return { hidden, color: resolveCellHex(cell, progress) };
-      });
+      let changed = false;
       cells.forEach((cell, index) => {
-        const { hidden, color } = colors[index];
+        const color = !cell.isOverlapRow && progress >= cell.exitAt ? null : resolveCellHex(cell, progress);
+        if (colors[index] !== color) changed = true;
+        colors[index] = color;
+      });
+      if (!changed) return;
+      cells.forEach((cell, index) => {
+        const visibleColor = colors[index];
+        const hidden = visibleColor === null;
+        const color = visibleColor ?? cell.targetHex;
         const row = Math.floor(index / cols);
         const col = index % cols;
         const canSeamBridge =
@@ -621,33 +630,21 @@ export function PixelTransition({ isDark, className }: PixelTransitionProps) {
           color !== TEAL_HEX;
 
         let seamMask = 0;
-        let seamShadow = "";
         if (canSeamBridge) {
-          const matchesAt = (idx: number) =>
-            !colors[idx].hidden && colors[idx].color === color;
-          const shadows: string[] = [];
-          if (col > 0 && matchesAt(index - 1)) {
-            seamMask |= 1;
-            shadows.push(`-1px 0 0 0 ${color}`);
-          }
-          if (col < cols - 1 && matchesAt(index + 1)) {
-            seamMask |= 2;
-            shadows.push(`1px 0 0 0 ${color}`);
-          }
-          if (row > 0 && matchesAt(index - cols)) {
-            seamMask |= 4;
-            shadows.push(`0 -1px 0 0 ${color}`);
-          }
-          if (row < FIXED_ROWS - 1 && matchesAt(index + cols)) {
-            seamMask |= 8;
-            shadows.push(`0 1px 0 0 ${color}`);
-          }
-          seamShadow = shadows.join(", ");
+          if (col > 0 && colors[index - 1] === color) seamMask |= 1;
+          if (col < cols - 1 && colors[index + 1] === color) seamMask |= 2;
+          if (row > 0 && colors[index - cols] === color) seamMask |= 4;
+          if (row < FIXED_ROWS - 1 && colors[index + cols] === color) seamMask |= 8;
         }
 
-        const state = hidden ? "hidden" : `${color}|${seamMask}`;
-        if (state === previous[index]) return;
-        previous[index] = state;
+        if (previousColors[index] === visibleColor && previousMasks[index] === seamMask) return;
+        previousColors[index] = visibleColor;
+        previousMasks[index] = seamMask;
+        const shadows: string[] = [];
+        if (seamMask & 1) shadows.push(`-1px 0 0 0 ${color}`);
+        if (seamMask & 2) shadows.push(`1px 0 0 0 ${color}`);
+        if (seamMask & 4) shadows.push(`0 -1px 0 0 ${color}`);
+        if (seamMask & 8) shadows.push(`0 1px 0 0 ${color}`);
         const style = nodes[index].style;
         style.backgroundColor = color;
         style.opacity = hidden ? "0" : "1";
@@ -656,7 +653,7 @@ export function PixelTransition({ isDark, className }: PixelTransitionProps) {
             ? BLUE_GLOW
             : color === TEAL_HEX
               ? TEAL_GLOW
-              : seamShadow || "none";
+              : shadows.join(", ") || "none";
         style.zIndex = color === BLUE_HEX || color === TEAL_HEX ? "10" : "0";
       });
     };

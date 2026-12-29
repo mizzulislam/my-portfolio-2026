@@ -59,9 +59,10 @@ export function OverlayScrollbar({
     if (!trackEl) return;
     const shown = canScrollRef.current && (visibleRef.current || isDraggingRef.current);
     const interactive = canScrollRef.current && (shown || embedded);
-    trackEl.dataset.shown = shown ? "true" : "false";
-    trackEl.dataset.interactive = interactive ? "true" : "false";
-    trackEl.dataset.dragging = isDraggingRef.current ? "true" : "false";
+    const state = trackEl.dataset;
+    if (state.shown !== String(shown)) state.shown = String(shown);
+    if (state.interactive !== String(interactive)) state.interactive = String(interactive);
+    if (state.dragging !== String(isDraggingRef.current)) state.dragging = String(isDraggingRef.current);
   }, [embedded]);
 
   const applyThumbFrame = useCallback(() => {
