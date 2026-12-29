@@ -1,4 +1,5 @@
 import { mediaUrl } from "../../lib/mediaUrl";
+import { isVideoMediaUrl } from "../../lib/mediaTypes";
 import { Award, Briefcase, FileBadge, Rocket, School, Trophy } from "lucide-react";
 import type { Bilingual } from "@/src/types/siteSettings";
 import { validateMediaFieldValue } from "@/src/lib/mediaCarousel";
@@ -161,6 +162,12 @@ const number = (value: unknown, fallback: number, min: number, max: number) =>
 export function workImageUrl(value: unknown, fallback = "") {
   const candidate = string(value, fallback);
   return validateMediaFieldValue(candidate, mediaUrl);
+}
+
+// A single image tiles along both straps. Desk artwork can still use a carousel.
+export function lanyardImageUrl(value: unknown) {
+  const url = mediaUrl(value);
+  return isVideoMediaUrl(url) ? "" : url;
 }
 
 function normalizeList<T>(value: unknown, defaults: T[], map: (entry: Record<string, unknown>, index: number) => T) {

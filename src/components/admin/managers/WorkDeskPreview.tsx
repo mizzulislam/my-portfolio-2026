@@ -2,7 +2,7 @@ import { useState } from "react";
 import { AdminDraftPreview, DraftContentCard } from "../AdminDraftPreview";
 import { Button } from "@/src/components/ui/button";
 import { AssetImage } from "@/src/components/ui/creative-ledger/AssetImage";
-import { getSafeImageUrl } from "@/src/lib/imageHelper";
+import { WorkBadge } from "@/src/features/work-experience/WorkBadge";
 import type { SiteSettings } from "@/src/types/siteSettings";
 
 const views = { notes: "Catatan", stickers: "Stiker", card: "ID Card" } as const;
@@ -13,9 +13,6 @@ export function WorkDeskPreview({ settings }: { settings: SiteSettings }) {
   const landing = settings.landing_content;
   const desk = landing.work_desk;
   const note = desk.notes.find(({ id }) => id === selectedNote) ?? desk.notes[0];
-  const design = getSafeImageUrl(landing.work_id_card_image_url);
-  const customHolder = getSafeImageUrl(landing.work_id_card_holder_url);
-  const holder = customHolder || "/assets/creative-ledger/work/id-card-holder.webp";
 
   return (
     <AdminDraftPreview bilingual>
@@ -40,12 +37,11 @@ export function WorkDeskPreview({ settings }: { settings: SiteSettings }) {
               {desk.stickers.filter((entry) => entry.image).map((entry) => <AssetImage key={entry.id} src={entry.image} alt={entry.name} className="aspect-square w-full rounded-lg bg-background object-contain p-2" />)}
             </div>
           </div>}
-          {view === "card" && <div className="p-4">
-            <div className={`relative mx-auto w-40 ${customHolder || !desk.showCardHolder ? "aspect-[2/3]" : "aspect-[1800/2109]"}`}>
-              {design && <AssetImage src={design} alt={desk.labels.profileTitle[lang]} className={`absolute ${!desk.showCardHolder ? "inset-0 size-full object-contain" : customHolder ? "left-[10%] top-[15%] h-[80%] w-[80%] object-contain" : "left-[18%] top-[14.5%] h-[79.5%] w-[64%] rounded-[3%] object-cover"}`} />}
-              {desk.showCardHolder && <AssetImage src={holder} alt="" className="absolute inset-0 size-full object-contain" />}
-            </div>
-          </div>}
+          {view === "card" && (desk.showCardHolder || landing.work_id_card_image_url
+            ? <div className="h-[clamp(22rem,58dvh,34rem)] bg-slate-700">
+                <WorkBadge content={landing} fullName={settings.full_name} lang={lang} />
+              </div>
+            : <p className="p-4 text-sm text-muted-foreground">Unggah desain ID Card atau aktifkan casing untuk melihat kartu.</p>)}
         </>
       )}
     </AdminDraftPreview>

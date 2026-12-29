@@ -2,7 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useLenis } from "lenis/react";
 import { motion, useReducedMotion } from "motion/react";
 import { useLayoutEffect, useRef, useState } from "react";
-import { getSafeImageUrl } from "../../lib/imageHelper";
+import { MOTION_DURATIONS } from "../../lib/motion-tokens";
 import { lockPageScroll } from "../../lib/pageScrollLock";
 import { AssetImage } from "../ui/creative-ledger/AssetImage";
 import { Tooltip } from "../ui/Tooltip";
@@ -11,6 +11,7 @@ import { DeskDialogClose, deskTouchGlow } from "./DeskObjectControls";
 import { captureDeskView, restoreDeskView, type DeskView } from "../../lib/deskView";
 import type { DeskObjectPreview } from "@/src/features/desk-tour/useDeskObjectPreview";
 import { deskAssetPlacement } from "@/src/features/work-experience/deskAssets";
+import { WorkBadge } from "@/src/features/work-experience/WorkBadge";
 import { DEFAULT_WORK_DESK, workImageUrl } from "@/src/features/work-experience/workDeskContent";
 import type { LandingContent } from "@/src/types/siteSettings";
 
@@ -42,10 +43,7 @@ export function WorkIdCard({ lang, disabled, content, fullName, touch }: {
   const label = labels.profileTooltip[lang];
   const triggerLabel = label || DEFAULT_WORK_DESK.labels.profileTooltip[lang];
   const title = labels.profileTitle[lang] || DEFAULT_WORK_DESK.labels.profileTitle[lang];
-  const cardImage = getSafeImageUrl(workImageUrl(content.work_id_card_image_url));
-  const customHolderImage = showCardHolder ? getSafeImageUrl(workImageUrl(content.work_id_card_holder_url)) : "";
-  const holderImage = customHolderImage || "/assets/creative-ledger/work/id-card-holder.webp";
-  const available = showCardHolder || Boolean(cardImage);
+  const available = showCardHolder || Boolean(workImageUrl(content.work_id_card_image_url));
   const showDialog = isOpen && available && !disabled;
 
   useLayoutEffect(() => {
@@ -108,7 +106,7 @@ export function WorkIdCard({ lang, disabled, content, fullName, touch }: {
             data-lenis-prevent
             initial={reducedMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ duration: 0.28, ease: "easeOut" }}
+            transition={{ duration: MOTION_DURATIONS.relaxed, ease: "easeOut" }}
             className="fixed inset-0 z-[1100] bg-slate-950/55 backdrop-blur-[2px]"
           />
         </Dialog.Overlay>
@@ -121,12 +119,8 @@ export function WorkIdCard({ lang, disabled, content, fullName, touch }: {
             viewRef.current = null;
             window.requestAnimationFrame(() => restoreDeskView(view));
           }}
-          style={{
-            maxWidth: customHolderImage || !showCardHolder
-              ? "min(21rem, calc((100dvh - 4rem) * 2 / 3))"
-              : "min(28rem, calc((100dvh - 4rem) * 1800 / 2109))",
-          }}
-          className="fixed left-1/2 top-1/2 z-[1101] w-[calc(100%_-_2rem)] -translate-x-1/2 -translate-y-1/2 overflow-visible outline-none"
+          style={{ pointerEvents: "none" }}
+          className="fixed inset-0 z-[1101] outline-none"
         >
           <Dialog.Title className="sr-only">
             {title}
@@ -137,41 +131,9 @@ export function WorkIdCard({ lang, disabled, content, fullName, touch }: {
           <DeskDialogClose
             label={isIndonesian ? "Tutup kartu profil" : "Close profile card"}
             onClick={() => setIsOpen(false)}
-            className="right-2 top-2 lg:hidden"
+            className="pointer-events-auto border-white/25 bg-slate-950/40 text-white hover:bg-slate-950/70"
           />
-          <motion.div
-            initial={reducedMotion ? false : { opacity: 0, x: -36, rotate: -3, scale: 0.96 }}
-            animate={{ opacity: 1, x: 0, rotate: 0, scale: 1 }}
-            transition={{
-              duration: 0.42,
-              ease: [0.22, 1, 0.36, 1],
-              opacity: { duration: 0.26, ease: "easeOut" },
-            }}
-            className={`relative origin-top ${customHolderImage || !showCardHolder ? "aspect-[2/3]" : "aspect-[1800/2109]"}`}
-          >
-            {cardImage && (
-              <AssetImage
-                src={cardImage}
-                alt={isIndonesian ? `Desain kartu profil ${fullName}` : `Profile card design for ${fullName}`}
-                className={`absolute ${!showCardHolder ? "inset-0 size-full object-contain" : customHolderImage
-                  ? "left-[10%] top-[15%] h-[80%] w-[80%] object-contain"
-                  : "left-[18%] top-[14.5%] h-[79.5%] w-[64%] rounded-[3%] object-cover"}`}
-              />
-            )}
-            {showCardHolder && <AssetImage
-              src={holderImage}
-              alt=""
-              className="pointer-events-none absolute inset-0 size-full object-contain"
-              fallback={
-                <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-                  <div className="absolute left-[6%] top-[5%] h-[10%] w-[88%] rounded-t-xl border border-b-0 border-slate-400 bg-slate-200">
-                    <div className="absolute left-1/2 top-1/2 h-1.5 w-[18%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-slate-600" />
-                  </div>
-                  <div className="absolute bottom-[2%] left-[6%] top-[15%] w-[88%] rounded-b-xl border-x-[10px] border-b-[12px] border-slate-300" />
-                </div>
-              }
-            />}
-          </motion.div>
+          <WorkBadge content={content} fullName={fullName} lang={lang} />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

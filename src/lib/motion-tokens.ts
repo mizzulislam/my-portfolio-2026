@@ -31,6 +31,16 @@ export const CERTIFICATE_TRAIL = {
 } as const;
 
 export const MOTION_SPRINGS = {
+  lanyardSwing: {
+    type: "spring" as const,
+    stiffness: 92,
+    damping: 7.5,
+  },
+  lanyardLift: {
+    type: "spring" as const,
+    stiffness: 180,
+    damping: 14,
+  },
   snappy: {
     type: "spring" as const,
     stiffness: 500,

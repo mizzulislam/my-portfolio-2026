@@ -109,6 +109,7 @@ export function applySiteEditorScope(base: SiteSettings, draft: SiteSettings, mo
       landing_content: {
         ...settings,
         work_id_card_image_url: edited.work_id_card_image_url,
+        work_id_card_lanyard_url: edited.work_id_card_lanyard_url,
         work_desk: {
           ...oldDesk, labels,
           notes: withPositions(nextDesk.notes, oldDesk.notes),

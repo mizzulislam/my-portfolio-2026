@@ -1,0 +1,165 @@
+.work-badge {
+  container-type: size;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.work-badge__handle {
+  --width: min(81cqw, 44cqh, 26rem);
+  --height: calc(var(--width) * 1.5);
+  --slot: calc(var(--width) * .075);
+  --pull-x: 0px;
+  --pull-y: 0px;
+  --tilt: 0deg;
+  position: absolute;
+  z-index: 1;
+  width: var(--width);
+  height: var(--height);
+  left: 50%;
+  top: 56%;
+  translate: calc(-50% + var(--pull-x)) calc(-50% + var(--pull-y));
+  padding: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  overflow: visible;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+.work-badge__handle:active { cursor: grabbing; }
+.work-badge__handle[data-holder="default"] { --height: calc(var(--width) * 1.5488); }
+.work-badge__handle[data-holder="none"] { --slot: calc(var(--width) * .025); }
+
+.work-badge__face,
+.work-badge__strap,
+.work-badge__clip {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.work-badge__joint {
+  position: absolute;
+  left: 50%;
+  top: var(--slot);
+}
+
+/* Each strap starts above the viewport and pivots at the moving crimp. */
+.work-badge__strap {
+  --side: -1;
+  --crimp: calc(var(--width) * .20);
+  /* Anchor above the edge by more than half the strap width, even at full tilt. */
+  --rise: calc(56cqh - var(--height) / 2 + var(--slot) - var(--crimp) + var(--pull-y) + var(--width) * .09);
+  --run: calc(var(--side) * var(--width) * .36 - var(--pull-x));
+  bottom: var(--crimp);
+  left: calc(var(--side) * var(--width) * .035);
+  width: calc(var(--width) * .135);
+  height: hypot(var(--rise), var(--run));
+  transform-origin: 50% 100%;
+  transform: translateX(-50%) rotate(atan2(var(--run), var(--rise)));
+  box-shadow: 0 0 0 1px #0c162575, 2px 5px 10px #02061752;
+}
+
+.work-badge__strap--right { --side: 1; }
+
+.work-badge__print {
+  position: absolute;
+  inset: 0;
+  background: #142d59 url("./lanyard-pattern.svg") center bottom / 100% auto repeat-y;
+}
+
+.work-badge__strap--right .work-badge__print {
+  rotate: 180deg;
+  background-position: center top;
+}
+
+.work-badge__strap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(0deg, #081124aa, transparent 20%),
+    linear-gradient(90deg, #0007, #fff3 7%, #0002 10%, transparent 28%, #fff1 56%, #0002 88%, #fff2 93%, #0006),
+    repeating-linear-gradient(15deg, #fff1 0 1px, #0001 1px 2px);
+  box-shadow: inset 0 0 2px 1px #07183680;
+}
+
+.work-badge__face {
+  inset: 0;
+  border-radius: 9% / 6%;
+  transform-origin: 50% var(--slot);
+  rotate: var(--tilt);
+  filter: drop-shadow(0 12px 15px #02061755);
+}
+
+.work-badge__handle:focus-visible .work-badge__face {
+  outline: 3px solid white;
+  outline-offset: 5px;
+}
+
+.work-badge__art {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* The original 1800 × 2109 WebP has a 1250 × 1936 holder, slot at (900, 193). */
+[data-holder="default"] .work-badge__art {
+  inset: -5.114% -22% -3.822%;
+}
+
+.work-badge__fallback {
+  position: absolute;
+  inset: 0;
+  border: calc(var(--width) * .036) solid #94a3b8;
+  border-top-width: calc(var(--width) * .17);
+  border-radius: 8%;
+}
+
+[data-holder="default"] .work-badge__fallback {
+  inset: 4.7% 15.28% 3.51%;
+}
+
+.work-badge__clip {
+  left: 50%;
+  top: var(--slot);
+  width: 22.4%;
+  aspect-ratio: 112 / 124;
+  transform: translate(-50%, -95.16%);
+  background: url("./lanyard-clip.svg") center / contain no-repeat;
+  filter: drop-shadow(1px 2px 2px #07132188);
+}
+
+.work-badge__hint {
+  position: absolute;
+  inset-inline: 0;
+  bottom: min(4cqh, max(3cqh, env(safe-area-inset-bottom)));
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .5rem;
+  color: white;
+  font-size: .8125rem;
+  font-weight: 500;
+  text-shadow: 0 1px 4px #020617;
+}
+
+@media (width < 64rem) {
+  .work-badge__hint[data-touched="true"] { display: none; }
+}
+
+@media (width >= 64rem) {
+  .work-badge__hint { font-size: .875rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .work-badge__face { rotate: none; }
+}

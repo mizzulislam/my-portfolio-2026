@@ -55,7 +55,7 @@ import { AdminEditorLanguage } from "../AdminEditorLanguage";
 import { AdminDraftActions, translateBilingual } from "../AdminDraftActions";
 import { Tooltip } from "@/src/components/ui/Tooltip";
 import { WorkDeskContentEditor, WorkDeskImageField } from "./WorkDeskContentEditor";
-import { workImageUrl } from "@/src/features/work-experience/workDeskContent";
+import { lanyardImageUrl, workImageUrl } from "@/src/features/work-experience/workDeskContent";
 import { applySiteEditorScope, experienceCopyKeys, getSiteEditorScope, hasSiteEditorChanges, siteEditorScopes, type SiteEditorMode, type SiteEditorScope } from "./siteEditorScope";
 import { WorkDeskPreview } from "./WorkDeskPreview";
 import { WorkApproachContentEditor } from "./WorkApproachContentEditor";
@@ -466,6 +466,11 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
       }
     } else {
       const { assets, notes, stickers } = scoped.landing_content.work_desk;
+      const strap = scoped.landing_content.work_id_card_lanyard_url;
+      if (strap?.trim() && !lanyardImageUrl(strap)) {
+        toast.error("Gunakan satu gambar untuk tali lanyard dari tautan HTTPS atau jalur lokal yang diawali /.");
+        return;
+      }
       const workImages = [
         ...Object.values(assets),
         ...notes.map((note) => note.avatar),
@@ -519,7 +524,7 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
   const titles = {
     hero: ["Hero", "Kelola sapaan, judul, dan gambar latar bagian pembuka."],
     "about-me": ["About Me", "Kelola kutipan dan video pada section Tentang Saya di beranda."],
-    experience: ["Meja Kerja & Dialog", "Kelola slide sticky notes, stiker, dan isi ID Card."],
+    experience: ["Meja Kerja & Dialog", "Kelola slide sticky notes, stiker, ID Card, dan tali lanyard."],
     "work-approach": ["Cara Saya Bekerja", "Kelola teks, media (foto/video), dan langkah kerja pada Section 5 di halaman portofolio."],
     settings: ["Pengaturan Situs", "Kelola identitas, kontak, tooltip, navigasi, dan posisi aset."],
   };
@@ -534,7 +539,7 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
   }));
   const updateActiveApproach: React.ComponentProps<typeof WorkApproachContentEditor>["onChange"] = (update) =>
     updateApproach((current) => ({ ...current, [portfolioMode]: update(current[portfolioMode]) }));
-  const updateCardImage = (key: "work_id_card_image_url" | "work_id_card_holder_url", url: string) => setForm((current) => ({
+  const updateCardImage = (key: "work_id_card_image_url" | "work_id_card_holder_url" | "work_id_card_lanyard_url", url: string) => setForm((current) => ({
     ...current,
     landing_content: { ...current.landing_content, [key]: url },
   }));
@@ -830,6 +835,27 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
               <div className="min-w-0 space-y-4">
                 <WorkDeskContentEditor mode="experience" content={form.landing_content.work_desk} onChange={updateDesk} />
                 <WorkDeskImageField id="work_id_card_image_url" label="Desain ID Card" portraitPreview value={form.landing_content.work_id_card_image_url ?? ""} onChange={(url) => updateCardImage("work_id_card_image_url", url)} />
+                <Field>
+                  <FieldLabel htmlFor="work_id_card_lanyard_url">Desain tali lanyard</FieldLabel>
+                  <FieldDescription>
+                    Gunakan pola vertikal, misalnya 200 × 800 px. Pola diulang di kedua sisi tali.
+                    Kosongkan untuk memakai desain bawaan.
+                  </FieldDescription>
+                  <ImageUpload
+                    label="Unggah desain tali lanyard"
+                    portraitPreview
+                    allowVideo={false}
+                    enableCarousel={false}
+                    value={lanyardImageUrl(form.landing_content.work_id_card_lanyard_url)}
+                    onChange={(url) => updateCardImage("work_id_card_lanyard_url", url)}
+                  />
+                  <Input
+                    id="work_id_card_lanyard_url"
+                    placeholder="https://… atau /assets/…"
+                    value={form.landing_content.work_id_card_lanyard_url ?? ""}
+                    onChange={(event) => updateCardImage("work_id_card_lanyard_url", event.target.value)}
+                  />
+                </Field>
               </div>
               <div className="min-w-0 self-start lg:sticky lg:top-16">
                 <WorkDeskPreview settings={form} />

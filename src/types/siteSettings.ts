@@ -1,4 +1,4 @@
-import { DEFAULT_WORK_DESK, normalizeWorkDeskContent, workImageUrl, type WorkDeskContent } from "@/src/features/work-experience/workDeskContent";
+import { DEFAULT_WORK_DESK, lanyardImageUrl, normalizeWorkDeskContent, workImageUrl, type WorkDeskContent } from "@/src/features/work-experience/workDeskContent";
 import { DEFAULT_WORK_APPROACH, type WorkApproachContent, type WorkApproachModeContent } from "./workApproachContent";
 
 import {
@@ -117,6 +117,7 @@ export interface LandingContent {
   work_approach: WorkApproachContent;
   work_id_card_image_url?: string;
   work_id_card_holder_url?: string;
+  work_id_card_lanyard_url?: string;
   education_desk?: EducationDeskEntry[];
   non_formal_certs?: NonFormalCertEntry[];
   non_formal_prompt_template?: string;
@@ -823,6 +824,7 @@ export function normalizeLandingContent(raw: unknown, bio: Bilingual = defaultFo
     work_approach?: unknown;
     work_id_card_image_url?: unknown;
     work_id_card_holder_url?: unknown;
+    work_id_card_lanyard_url?: unknown;
     education_desk?: unknown;
     non_formal_certs?: unknown;
     non_formal_prompt_template?: unknown;
@@ -1052,6 +1054,7 @@ export function normalizeLandingContent(raw: unknown, bio: Bilingual = defaultFo
     work_approach: normalizeWorkApproach(src.work_approach),
     work_id_card_image_url: pickString(src.work_id_card_image_url, ""),
     work_id_card_holder_url: pickString(src.work_id_card_holder_url, ""),
+    work_id_card_lanyard_url: lanyardImageUrl(src.work_id_card_lanyard_url),
     education_desk,
     non_formal_certs,
     non_formal_prompt_template,

@@ -15,6 +15,36 @@ import {
   resolveVideoClipDurationMs,
 } from "../src/lib/mediaFragments.ts";
 import { workImageUrl } from "../src/features/work-experience/workDeskContent.ts";
+import { applySiteEditorScope, hasSiteEditorChanges } from "../src/components/admin/managers/siteEditorScope.ts";
+
+test("the experience editor saves and clears a strap pattern independently of the holder and desk trigger", () => {
+  const base = normalizeSiteSettings({ landing_content: {
+    work_desk: { assets: { lanyard: "/desk.webp" } },
+    work_id_card_holder_url: "/holder.webp",
+  } });
+  assert.equal(base.landing_content.work_id_card_lanyard_url, "");
+  const draft = structuredClone(base);
+  const pattern = "https://example.org/strap.png#pos=40,60&zoom=1.2";
+  draft.landing_content.work_id_card_lanyard_url = pattern;
+  assert.equal(hasSiteEditorChanges(base, draft, "experience"), true);
+  assert.equal(hasSiteEditorChanges(base, draft, "settings"), false);
+  draft.landing_content.work_desk.assets.lanyard = "/unsaved.webp";
+  draft.landing_content.work_id_card_holder_url = "/other.webp";
+  const saved = normalizeSiteSettings(applySiteEditorScope(base, draft, "experience"));
+  assert.equal(saved.landing_content.work_id_card_lanyard_url, pattern);
+  assert.equal(saved.landing_content.work_id_card_holder_url, "/holder.webp");
+  assert.equal(saved.landing_content.work_desk.assets.lanyard, "/desk.webp");
+  assert.equal(applySiteEditorScope(saved, base, "settings").landing_content.work_id_card_lanyard_url, pattern);
+  assert.equal(applySiteEditorScope(saved, base, "experience").landing_content.work_id_card_lanyard_url, "");
+});
+
+test("strap patterns only accept a single image URL", () => {
+  const pattern = (value) => normalizeLandingContent({ work_id_card_lanyard_url: value }).work_id_card_lanyard_url;
+  assert.equal(pattern(" /assets/strap.webp "), "/assets/strap.webp");
+  for (const value of [null, {}, "javascript:alert(1)", "//example.org", "/movie.mp4#t=1", serializeMediaList(["/a", "/b"])]) {
+    assert.equal(pattern(value), "");
+  }
+});
 
 test("existing profiles inherit footer biographies and missing language defaults", () => {
   const { landing_content: landing } = normalizeSiteSettings({
