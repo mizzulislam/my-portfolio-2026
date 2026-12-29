@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         output: {
           manualChunks: {
-            "react-vendor": ["react", "react-dom", "react-router-dom"],
+            "react-vendor": ["react", "react-dom", "react-dom/client", "react-router-dom"],
             "motion-vendor": ["motion", "lenis"],
             "supabase-vendor": ["@supabase/supabase-js"],
           },

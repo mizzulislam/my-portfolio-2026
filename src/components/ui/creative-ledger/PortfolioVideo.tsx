@@ -82,17 +82,23 @@ export const PortfolioVideo = React.forwardRef<HTMLVideoElement, PortfolioVideoP
         enforceBounds();
       }
 
-      const tick = () => {
-        if (!video.paused) enforceBounds();
-        if (active && loop && endSec !== undefined) {
-          rafId = window.requestAnimationFrame(tick);
-        }
+      if (!active || !loop || endSec === undefined) return;
+
+      // Keep frame-accurate trim checks only while the clip is playing.
+      const schedule = () => {
+        if (!rafId && !video.paused) rafId = window.requestAnimationFrame(tick);
       };
-      if (active && loop && endSec !== undefined) {
-        rafId = window.requestAnimationFrame(tick);
-      }
+      const tick = () => {
+        rafId = 0;
+        if (video.paused) return;
+        enforceBounds();
+        schedule();
+      };
+      video.addEventListener("play", schedule);
+      schedule();
 
       return () => {
+        video.removeEventListener("play", schedule);
         if (rafId) window.cancelAnimationFrame(rafId);
       };
     }, [cleanSrc, hasTrim, startSec, endSec, loop, active]);

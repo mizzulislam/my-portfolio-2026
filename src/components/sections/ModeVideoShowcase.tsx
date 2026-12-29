@@ -145,6 +145,8 @@ export function ModeVideoShowcase({
   const ctaActivatedRef = useRef(false);
   const ctaPointerTypeRef = useRef<string | null>(null);
   const ctaGestureMovedRef = useRef(false);
+  const dragEvents = useRef<AbortController | null>(null);
+  useEffect(() => () => dragEvents.current?.abort(), []);
   const lenis = useLenis();
 
   const reduceMotion = useReducedMotion();
@@ -192,6 +194,9 @@ export function ModeVideoShowcase({
       snapYRef.current = null;
     };
     const ro = new ResizeObserver(invalidateSnapY);
+    // The zero-height anchor moves with the hero, including mobile toolbar changes.
+    const hero = document.getElementById("hero");
+    if (hero) ro.observe(hero);
     if (anchorRef.current) ro.observe(anchorRef.current);
     ro.observe(document.documentElement);
     window.addEventListener("resize", invalidateSnapY, { passive: true });
@@ -203,7 +208,7 @@ export function ModeVideoShowcase({
 
   const snapToSection = useCallback(() => {
     if (isSnappingRef.current) return;
-    const snapY = snapYRef.current ?? getSnapY();
+    const snapY = snapYRef.current ??= getSnapY();
     if (window.scrollY >= snapY - 2) {
       if (Math.abs(window.scrollY - snapY) > 2) {
         isSnappingRef.current = true;
@@ -510,6 +515,9 @@ export function ModeVideoShowcase({
     ctaDragMaxWidthRef.current = parent.getBoundingClientRect().width;
     ctaActivatedRef.current = false;
 
+    dragEvents.current?.abort();
+    const events = new AbortController();
+    dragEvents.current = events;
     const handleWindowMouseMove = (moveEvent: MouseEvent) => {
       if (ctaGestureMovedRef.current || Math.abs(moveEvent.clientX - (ctaDragStartXRef.current ?? moveEvent.clientX)) > 8) {
         moveEvent.preventDefault();
@@ -519,11 +527,10 @@ export function ModeVideoShowcase({
     const handleWindowMouseUp = (upEvent: MouseEvent) => {
       if (ctaGestureMovedRef.current) upEvent.preventDefault();
       finishCtaDrag(upEvent.clientX);
-      window.removeEventListener("mousemove", handleWindowMouseMove);
-      window.removeEventListener("mouseup", handleWindowMouseUp);
+      events.abort();
     };
-    window.addEventListener("mousemove", handleWindowMouseMove, { passive: false });
-    window.addEventListener("mouseup", handleWindowMouseUp, { passive: false });
+    window.addEventListener("mousemove", handleWindowMouseMove, { passive: false, signal: events.signal });
+    window.addEventListener("mouseup", handleWindowMouseUp, { passive: false, signal: events.signal });
   };
 
   const handleCtaMouseMove = (event: React.MouseEvent<HTMLAnchorElement>) => {

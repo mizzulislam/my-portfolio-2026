@@ -94,24 +94,21 @@ interface TrackMetrics {
   s2: number;
   s3: number;
   s4: number;
-  s5: number;
-  beforeStickyTop: number;
 }
 
 /**
- * Computes scroll milestones [s0..s5] and viewport-safe clear zoom scale:
+ * Computes scroll milestones [s0..s4] and viewport-safe clear zoom scale:
  * - [yBeforeBottom..s0]: Hold full beforeSection for deliberate scroll before transition starts
  * - [s0..s1]: Wrap frozen beforeSection with hollow-lightning logo
  * - [s1..s2]: Keep beforeSection frozen while center fills full with blue lightning
  * - [s2..s3]: Keep wrapped overlay + full blue bolt locked while scrolling to Contact
  * - [s3..s4]: Freeze full Contact while reverse glowing portal expands open
- * - [s4..s5]: Hold revealed full Contact cleanly before unsticking or reversing upward
+ * - After s4 the contact track holds the revealed section in place.
  */
 function computeTrackMetrics(
   beforeTrack: HTMLElement,
   beforeSticky: HTMLElement,
   contactTrack: HTMLElement,
-  contactSticky: HTMLElement,
 ): TrackMetrics {
   const viewportW = window.innerWidth || 1440;
   const viewportH = window.innerHeight || 900;
@@ -126,7 +123,6 @@ function computeTrackMetrics(
   const beforeRect = beforeSticky.getBoundingClientRect();
   const beforeTrackRect = beforeTrack.getBoundingClientRect();
   const contactTrackRect = contactTrack.getBoundingClientRect();
-  const contactStickyRect = contactSticky.getBoundingClientRect();
 
   const beforeH = beforeRect.height || viewportH;
   const excessBefore = Math.max(0, beforeH - viewportH);
@@ -134,7 +130,6 @@ function computeTrackMetrics(
   const r1 = Math.max(760, Math.round(viewportH * WRAP_RUNWAY_RATIO));
   const r2 = Math.max(620, Math.round(viewportH * FILL_RUNWAY_RATIO));
   const r4 = Math.max(760, Math.round(viewportH * EXIT_RUNWAY_RATIO));
-  const r5Hold = Math.max(320, Math.round(viewportH * POST_HOLD_RATIO));
 
   const yBeforeTop = beforeTrackRect.top + scrollY;
   const s0 = yBeforeTop + excessBefore + r0Hold;
@@ -144,8 +139,6 @@ function computeTrackMetrics(
   const yContactTop = contactTrackRect.top + scrollY;
   const s3 = yContactTop;
   const s4 = s3 + r4;
-  const totalContactRunway = Math.max(r4 + r5Hold, contactTrackRect.height - contactStickyRect.height);
-  const s5 = s3 + totalContactRunway;
 
   return {
     viewportW,
@@ -157,8 +150,6 @@ function computeTrackMetrics(
     s2: Math.max(s1 + 1, s2),
     s3: Math.max(s2 + 1, s3),
     s4: Math.max(s3 + 1, s4),
-    s5: Math.max(s4 + 1, s5),
-    beforeStickyTop: -excessBefore,
   };
 }
 
@@ -219,25 +210,26 @@ export function CertificationContactTransition({
     if (!beforeTrack || !beforeSticky || !contactTrack || !contactSticky) return;
 
     const syncMetrics = () => {
-      const m = computeTrackMetrics(beforeTrack, beforeSticky, contactTrack, contactSticky);
-      const r0Hold = Math.max(320, Math.round(m.viewportH * PRE_HOLD_RATIO));
-      const r1 = Math.max(760, Math.round(m.viewportH * WRAP_RUNWAY_RATIO));
-      const r2 = Math.max(620, Math.round(m.viewportH * FILL_RUNWAY_RATIO));
-      beforeSticky.style.top = `${m.beforeStickyTop}px`;
-      beforeTrack.style.minHeight = `${Math.round(
-        beforeSticky.getBoundingClientRect().height + r0Hold + r1 + r2,
-      )}px`;
+      // Read both intrinsic heights before changing either scroll track.
+      const viewportH = window.innerHeight || 900;
+      const beforeH = beforeSticky.getBoundingClientRect().height;
+      const contactH = contactSticky.getBoundingClientRect().height;
+      const r0Hold = Math.max(320, Math.round(viewportH * PRE_HOLD_RATIO));
+      const r1 = Math.max(760, Math.round(viewportH * WRAP_RUNWAY_RATIO));
+      const r2 = Math.max(620, Math.round(viewportH * FILL_RUNWAY_RATIO));
+      beforeSticky.style.top = `${-Math.max(0, beforeH - viewportH)}px`;
+      beforeTrack.style.minHeight = `${Math.round(beforeH + r0Hold + r1 + r2)}px`;
 
       if (bufferRef.current) {
-        const bufferPx = Math.max(240, Math.round(m.viewportH * COVERED_BUFFER_RATIO));
+        const bufferPx = Math.max(240, Math.round(viewportH * COVERED_BUFFER_RATIO));
         bufferRef.current.style.height = `${bufferPx}px`;
       }
 
-      const r4Px = Math.max(760, Math.round(m.viewportH * EXIT_RUNWAY_RATIO));
-      const r5Hold = Math.max(320, Math.round(m.viewportH * POST_HOLD_RATIO));
-      contactTrack.style.minHeight = `${Math.round(contactSticky.getBoundingClientRect().height + r4Px + r5Hold)}px`;
+      const r4Px = Math.max(760, Math.round(viewportH * EXIT_RUNWAY_RATIO));
+      const r5Hold = Math.max(320, Math.round(viewportH * POST_HOLD_RATIO));
+      contactTrack.style.minHeight = `${Math.round(contactH + r4Px + r5Hold)}px`;
 
-      const settled = computeTrackMetrics(beforeTrack, beforeSticky, contactTrack, contactSticky);
+      const settled = computeTrackMetrics(beforeTrack, beforeSticky, contactTrack);
       metricsRef.current = settled;
       if (svgRef.current) setSvgAttribute(svgRef.current, "viewBox", `0 0 ${settled.viewportW} ${settled.viewportH}`);
     };
@@ -439,7 +431,8 @@ export function CertificationContactTransition({
 
     let rafId = 0;
     const scheduleDraw = () => {
-      if (rafId) return;
+      // Lenis may already have drawn this position before native scroll fires.
+      if (rafId || window.scrollY === lastDrawnY) return;
       rafId = requestAnimationFrame(() => {
         rafId = 0;
         drawFrame();
