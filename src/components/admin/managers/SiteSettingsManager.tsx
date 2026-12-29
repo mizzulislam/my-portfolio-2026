@@ -839,12 +839,13 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
                 <Field>
                   <FieldLabel htmlFor="work_id_card_lanyard_url">Desain tali lanyard</FieldLabel>
                   <FieldDescription>
-                    Buat strip vertikal 200 × 2500 px untuk mengatur desain sepanjang tali.
-                    Desain ditampilkan utuh di kedua sisi. Kosongkan untuk memakai mockup bawaan.
+                    Gunakan desain vertikal 200 × 2500 px. Saat diam, sekitar 30–40% desain terlihat.
+                    Di dekat kait, tali kiri menampilkan bagian bawah gambar dan tali kanan menampilkan bagian atas.
                   </FieldDescription>
                   <LanyardDesignPreview value={form.landing_content.work_id_card_lanyard_url} />
                   <ImageUpload
                     label="Unggah desain tali lanyard"
+                    maxImageDimension={2500}
                     portraitPreview
                     allowVideo={false}
                     enableCarousel={false}

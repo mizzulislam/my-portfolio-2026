@@ -50,6 +50,7 @@ function fitAspectRect(natW: number, natH: number, ratio?: number): CropRect {
 }
 
 export interface MediaEditorDialogProps {
+  maxImageDimension?: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   kind: "image" | "video";
@@ -63,6 +64,7 @@ export interface MediaEditorDialogProps {
 }
 
 export function MediaEditorDialog({
+  maxImageDimension = 1600,
   open,
   onOpenChange,
   kind,
@@ -335,8 +337,7 @@ export function MediaEditorDialog({
     const sw = Math.max(1, Math.round(crop.w * natW));
     const sh = Math.max(1, Math.round(crop.h * natH));
 
-    const maxDim = 1600;
-    const scale = Math.min(1, maxDim / Math.max(sw, sh));
+    const scale = Math.min(1, maxImageDimension / Math.max(sw, sh));
     const outW = Math.max(1, Math.round(sw * scale));
     const outH = Math.max(1, Math.round(sh * scale));
 
@@ -381,8 +382,8 @@ export function MediaEditorDialog({
       if (onApplyUrl) {
         const croppedFile = await exportCroppedWebP();
         const compressed = await compressImageToWebP(croppedFile, {
-          maxWidth: 1600,
-          maxHeight: 1600,
+          maxWidth: maxImageDimension,
+          maxHeight: maxImageDimension,
           quality: 0.84,
         });
         const uploadedUrl = await uploadMediaToSupabase(compressed.file, { allowVideo: false });

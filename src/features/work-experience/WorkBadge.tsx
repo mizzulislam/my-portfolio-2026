@@ -26,7 +26,7 @@ export function useStrapPattern(value?: string) {
   if (!cleanUrl || loaded !== cleanUrl) return;
   return {
     backgroundImage: `url(${JSON.stringify(cleanUrl)})`,
-    backgroundSize: `${zoom * 100}% 100%`,
+    backgroundSize: `${zoom * 100}% ${zoom * 100}%`,
     backgroundPosition: hasPosition ? `${posX}% ${posY}%` : "center center",
     backgroundRepeat: "no-repeat",
   };
@@ -48,12 +48,16 @@ export function LanyardDesignPreview({ value }: { value?: string }) {
         </span>
       </div>
       <div className="lanyard-design-preview__stage" aria-hidden="true">
-        <span className="lanyard-design-preview__strap" style={pattern} />
+        <span className="lanyard-design-preview__strap">
+          <span className="work-badge__print" style={pattern} />
+        </span>
+        <span className="lanyard-design-preview__strap lanyard-design-preview__strap--right">
+          <span className="work-badge__print" style={pattern} />
+        </span>
         <span className="lanyard-design-preview__connector" />
-        <span className="lanyard-design-preview__strap lanyard-design-preview__strap--right" style={pattern} />
       </div>
       <p className="lanyard-design-preview__note">
-        Strip 200 × 2500 px ini ditampilkan utuh pada kedua sisi tali.
+        Buka tab ID Card dan tarik kartu ke bawah untuk melihat lebih banyak desain.
       </p>
     </div>
   );

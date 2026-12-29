@@ -337,6 +337,7 @@ export function ImageUpload({
   label = "Upload Image",
   resetKey,
   portraitPreview = false,
+  maxImageDimension = 1600,
   allowVideo = true,
   enableCarousel = true,
   previewClassName,
@@ -348,6 +349,7 @@ export function ImageUpload({
   label?: string;
   resetKey?: number;
   portraitPreview?: boolean;
+  maxImageDimension?: number;
   allowVideo?: boolean;
   enableCarousel?: boolean;
   previewClassName?: string;
@@ -428,8 +430,8 @@ export function ImageUpload({
           uploadedVideoCount++;
         } else {
           const compressed = await compressImageToWebP(file, {
-            maxWidth: 1600,
-            maxHeight: 1600,
+            maxWidth: maxImageDimension,
+            maxHeight: maxImageDimension,
             quality: 0.82,
           });
           const publicUrl = await uploadMediaToSupabase(compressed.file, { allowVideo: false });
@@ -865,6 +867,7 @@ export function ImageUpload({
       )}
       <MediaEditorDialog
         open={Boolean(pendingCropFile || editorState)}
+        maxImageDimension={maxImageDimension}
         onOpenChange={(open) => {
           if (!open) {
             setPendingCropFile(null);

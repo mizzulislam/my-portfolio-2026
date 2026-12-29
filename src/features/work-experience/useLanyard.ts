@@ -9,7 +9,9 @@ type Grip = {
   x: number;
   y: number;
   reachX: number;
-  reachY: number;
+  drop: number;
+  halfSpan: number;
+  printLength: number;
 };
 const limit = (value: number, max: number) => Math.max(-max, Math.min(max, value));
 
@@ -59,13 +61,19 @@ export function useLanyard() {
 
   function start(event: PointerEvent<HTMLButtonElement>) {
     if (event.button !== 0 || !event.isPrimary || grip.current || !stage.current) return;
+    const joint = event.currentTarget.querySelector<HTMLElement>(".work-badge__joint");
+    const print = joint?.querySelector<HTMLElement>(".work-badge__print");
+    if (!joint || !print) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     x.stop();
     y.stop();
+    const drop = event.currentTarget.offsetTop + joint.offsetTop;
+    const halfSpan = joint.offsetWidth;
+    const printLength = print.offsetHeight;
     grip.current = {
       id: event.pointerId, startX: event.clientX, startY: event.clientY, x: x.get(), y: y.get(),
-      reachX: Math.min(stage.current.clientWidth * 0.3, event.currentTarget.offsetWidth * 1.15),
-      reachY: stage.current.clientHeight * 0.14,
+      reachX: stage.current.clientWidth * 0.3,
+      drop, halfSpan, printLength,
     };
     setTouched(true);
   }
@@ -73,8 +81,14 @@ export function useLanyard() {
   function pull(event: PointerEvent<HTMLButtonElement>) {
     const hold = grip.current;
     if (hold?.id !== event.pointerId) return;
-    x.set(limit(hold.x + event.clientX - hold.startX, hold.reachX));
-    y.set(limit(hold.y + event.clientY - hold.startY, hold.reachY));
+    const dx = limit(hold.x + event.clientX - hold.startX, hold.reachX);
+    const maxDrop = Math.sqrt(Math.max(0, hold.printLength ** 2 - hold.halfSpan ** 2));
+    const drop = Math.min(maxDrop, Math.max(hold.drop * .18, hold.drop + hold.y + event.clientY - hold.startY));
+    // Keep the longer strap taut when dragging past the end of the print.
+    const run = hold.halfSpan + Math.abs(dx);
+    const scale = Math.min(1, hold.printLength / Math.hypot(run, drop));
+    x.set(Math.sign(dx) * Math.max(0, run * scale - hold.halfSpan));
+    y.set(drop * scale - hold.drop);
   }
 
   function end(event: PointerEvent<HTMLButtonElement>) {

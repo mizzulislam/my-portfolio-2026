@@ -45,27 +45,28 @@
   position: relative;
   display: flex;
   justify-content: center;
-  gap: 1.15rem;
-  height: 8.5rem;
-  padding-top: .15rem;
+  gap: 0;
+  height: 11.25rem;
   overflow: hidden;
 }
 
 .lanyard-design-preview__strap {
   position: relative;
-  width: clamp(2.15rem, 13%, 3.15rem);
-  height: 11.25rem;
+  width: 2rem;
+  height: 10rem;
+  margin-top: -2rem;
+  overflow: hidden;
   flex: 0 0 auto;
   border: 1px solid rgb(148 163 184 / .3);
   border-top: 0;
   border-radius: 0 0 .45rem .45rem;
-  background: #142d59 url("./lanyard-pattern.svg") center center / 100% 100% no-repeat;
   box-shadow: 0 4px 12px rgb(2 6 23 / .38);
-  transform: rotate(-12deg) translateY(-1.9rem);
+  transform-origin: 50% 100%;
+  transform: translateX(.7rem) rotate(-32deg);
 }
 
 .lanyard-design-preview__strap--right {
-  transform: rotate(12deg) translateY(-1.9rem);
+  transform: translateX(-.7rem) rotate(32deg);
 }
 
 .lanyard-design-preview__strap::after {
@@ -78,13 +79,10 @@
 
 .lanyard-design-preview__connector {
   position: absolute;
-  top: 5.7rem;
-  width: 2.6rem;
-  height: 1.35rem;
-  border: 1px solid #9aa9c0;
-  border-radius: .45rem;
-  background: linear-gradient(#263a57, #101d33);
-  box-shadow: 0 4px 10px rgb(2 6 23 / .45);
+  top: 6.95rem;
+  width: 3.45rem;
+  aspect-ratio: 112 / 124;
+  background: url("./lanyard-clip.svg") center top / contain no-repeat;
 }
 
 .lanyard-design-preview__note {
@@ -99,6 +97,9 @@
   --width: min(81cqw, 44cqh, 26rem);
   --height: calc(var(--width) * 1.5);
   --slot: calc(var(--width) * .075);
+  --crimp: calc(var(--width) * .20);
+  --strap-width: min(5.2cqh, var(--width) * .15);
+  --drop: min(var(--width) * .62, 56cqh - var(--height) / 2 + var(--slot) - var(--crimp));
   --pull-x: 0px;
   --pull-y: 0px;
   --tilt: 0deg;
@@ -107,8 +108,8 @@
   width: var(--width);
   height: var(--height);
   left: 50%;
-  top: 56%;
-  translate: calc(-50% + var(--pull-x)) calc(-50% + var(--pull-y));
+  top: calc(var(--drop) + var(--crimp) - var(--slot));
+  translate: calc(-50% + var(--pull-x)) var(--pull-y);
   padding: 0;
   border: 0;
   background: none;
@@ -133,21 +134,25 @@
 }
 
 .work-badge__joint {
+  --half-span: calc(var(--width) * .36);
   position: absolute;
   left: 50%;
-  top: var(--slot);
+  top: calc(var(--slot) - var(--crimp));
+  width: var(--half-span);
+  pointer-events: none;
 }
 
 /* Each strap starts above the viewport and pivots at the moving crimp. */
 .work-badge__strap {
   --side: -1;
-  --crimp: calc(var(--width) * .20);
   /* Anchor above the edge by more than half the strap width, even at full tilt. */
-  --rise: calc(56cqh - var(--height) / 2 + var(--slot) - var(--crimp) + var(--pull-y) + var(--width) * .09);
-  --run: calc(var(--side) * var(--width) * .36 - var(--pull-x));
-  bottom: var(--crimp);
+  --rise: calc(var(--drop) + var(--pull-y) + var(--width) * .09);
+  --run: calc(var(--side) * var(--half-span) - var(--pull-x));
+  bottom: 0;
   left: calc(var(--side) * var(--width) * .035);
-  width: calc(var(--width) * .135);
+  width: var(--strap-width);
+  overflow: hidden;
+  background: #142d59;
   height: hypot(var(--rise), var(--run));
   transform-origin: 50% 100%;
   transform: translateX(-50%) rotate(atan2(var(--run), var(--rise)));
@@ -156,15 +161,19 @@
 
 .work-badge__strap--right { --side: 1; }
 
+/* The strap clips a full-size print anchored at the clasp. Only the mask changes length. */
 .work-badge__print {
   position: absolute;
-  inset: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  aspect-ratio: 200 / 2500;
   background: #142d59 url("./lanyard-pattern.svg") center center / 100% 100% no-repeat;
 }
 
-.work-badge__strap--right .work-badge__print {
+.work-badge__strap--right .work-badge__print,
+.lanyard-design-preview__strap--right .work-badge__print {
   rotate: 180deg;
-  background-position: center top;
 }
 
 .work-badge__strap::after {
