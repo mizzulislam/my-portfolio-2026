@@ -75,17 +75,11 @@ function Section3DesksSlot({
   const desksRef = useRef<HTMLDivElement>(null);
   const [introStarted, setIntroStarted] = useState(false);
   const [deskMounted, setDeskMounted] = useState(false);
-  const [isSliding, setIsSliding] = useState(false);
-  const prevSlideRef = useRef(section3Slide);
+  // Keep the outgoing desk visible from the first render of a new target.
+  // A reversal can also be in motion toward the previously settled desk.
+  const [settledSlide, setSettledSlide] = useState<typeof section3Slide | null>(section3Slide);
+  const isSliding = settledSlide !== section3Slide;
   const onDeskReady = useCallback(() => setDeskMounted(true), []);
-
-  useEffect(() => {
-    if (prevSlideRef.current === section3Slide) return;
-    prevSlideRef.current = section3Slide;
-    setIsSliding(true);
-    const timer = window.setTimeout(() => setIsSliding(false), 580);
-    return () => window.clearTimeout(timer);
-  }, [section3Slide]);
 
   useEffect(() => subscribeIntroStart(() => setIntroStarted(true)), [subscribeIntroStart]);
 
@@ -96,13 +90,15 @@ function Section3DesksSlot({
   const showActive = earlyDesk || desksNear || requestedDesk || deskMounted;
   const otherReady = useIdlePreload(deskMounted && (!saveData || desksNear), 600);
   const desksInView = useSectionPreload(desksRef, 0);
-  const showBoth = otherReady || desksInView;
+  const showBoth = otherReady || desksInView || (showActive && isSliding);
 
   return (
     <div ref={desksRef} data-desks-track="true" className="relative z-30 w-full overflow-x-clip">
       <motion.div
         initial={false}
         animate={{ x: section3Slide === "education" ? "0%" : "-50%" }}
+        onAnimationStart={() => setSettledSlide(null)}
+        onAnimationComplete={() => setSettledSlide(section3Slide)}
         transition={{
           duration: 0.52,
           ease: [0.22, 1, 0.36, 1],
