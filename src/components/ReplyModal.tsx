@@ -1,5 +1,7 @@
 import { auditLogger } from "../lib/auditLogger";
-import React, { useState } from "react";
+import { useDialogFocus } from "./shared/useDialogFocus";
+import { confirmDiscard, useDraftWarning } from "./admin/useDraftGuard";
+import { useState } from "react";
 import { Send } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../lib/supabase";
@@ -30,19 +32,24 @@ export const ReplyModal = ({
   subject,
   onSuccess,
 }: ReplyModalProps) => {
+  const focus = useDialogFocus();
   const [replyText, setReplyText] = useState("");
   const [subjectText, setSubjectText] = useState(subject);
   const [isSending, setIsSending] = useState(false);
 
-  React.useEffect(() => {
-    if (isOpen) {
-      setSubjectText(subject);
-    }
-  }, [isOpen, subject]);
+  const [invalid, setInvalid] = useState<"subject" | "body" | null>(null);
+  const dirty = replyText !== "" || subjectText !== subject;
+  useDraftWarning(isOpen && (dirty || isSending));
+  const requestClose = () => {
+    if (!isSending && confirmDiscard(dirty)) onClose();
+  };
 
   const handleSend = async () => {
-    if (!replyText.trim()) {
-      toast.error("Pesan balasan tidak boleh kosong.");
+    if (isSending) return;
+    const missing = !subjectText.trim() ? "subject" : !replyText.trim() ? "body" : null;
+    setInvalid(missing);
+    if (missing) {
+      document.getElementById("reply-" + missing)?.focus();
       return;
     }
     setIsSending(true);
@@ -65,7 +72,7 @@ export const ReplyModal = ({
         },
         body: JSON.stringify({
           to: recipientEmail,
-          subject: subjectText,
+          subject: subjectText.trim(),
           replyText,
         }),
       });
@@ -91,8 +98,8 @@ export const ReplyModal = ({
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-2xl">
+    <Dialog open={isOpen} onOpenChange={(open) => !open && requestClose()}>
+      <DialogContent {...focus} className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Balas Pesan</DialogTitle>
         </DialogHeader>
@@ -108,11 +115,13 @@ export const ReplyModal = ({
                 Subjek
               </FieldLabel>
               <Input
-                id="reply-subject"
+                id="reply-subject" required disabled={isSending}
+                aria-invalid={invalid === "subject"} aria-describedby={invalid === "subject" ? "reply-subject-error" : undefined}
                 value={subjectText}
-                onChange={(e) => setSubjectText(e.target.value)}
+                onChange={(e) => { setSubjectText(e.target.value); if (invalid === "subject") setInvalid(null); }}
                 placeholder="Subjek balasan..."
               />
+              {invalid === "subject" && <p id="reply-subject-error" role="alert" className="text-sm text-destructive">Masukkan subjek balasan.</p>}
             </Field>
           </div>
 
@@ -121,13 +130,15 @@ export const ReplyModal = ({
               Isi Balasan
             </FieldLabel>
             <Textarea
-              id="reply-body"
+              id="reply-body" required disabled={isSending}
+                aria-invalid={invalid === "body"} aria-describedby={invalid === "body" ? "reply-body-error" : undefined}
               rows={6}
               value={replyText}
-              onChange={(e) => setReplyText(e.target.value)}
+              onChange={(e) => { setReplyText(e.target.value); if (invalid === "body") setInvalid(null); }}
               placeholder="Tulis balasan Anda di sini..."
               className="min-h-[150px]"
             />
+              {invalid === "body" && <p id="reply-body-error" role="alert" className="text-sm text-destructive">Tulis isi balasan.</p>}
           </Field>
         </FieldGroup>
 
@@ -135,7 +146,7 @@ export const ReplyModal = ({
           <Button
             type="button"
             variant="outline"
-            onClick={onClose}
+            onClick={requestClose}
             disabled={isSending}
           >
             Batal

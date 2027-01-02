@@ -1,8 +1,11 @@
+import { useFormFeedback, useEditFocus } from "../useFormFeedback";
+import { useSettingsForEditing } from "../useSettingsForEditing";
+import { confirmDiscard, useDraftForm } from "../useDraftGuard";
 import { BilingualInput } from "../AdminBilingualInput";
 import { AdminDraftActions, translateDraftFields } from "../AdminDraftActions";
 import { AdminDraftPreview } from "../AdminDraftPreview";
 import { AdminListSearch, matchesListSearch } from "../AdminListControls";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   Award,
   Edit3,
@@ -42,6 +45,7 @@ function FormField({
   onChange,
   placeholder,
   required,
+  invalid,
 }: {
   id: string;
   label: string;
@@ -49,6 +53,7 @@ function FormField({
   onChange: (v: string) => void;
   placeholder?: string;
   required?: boolean;
+  invalid?: boolean;
 }) {
   return (
     <div>
@@ -59,6 +64,7 @@ function FormField({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         required={required}
+        aria-invalid={invalid || undefined} aria-describedby={invalid ? id + "-error" : undefined}
       />
     </div>
   );
@@ -134,13 +140,12 @@ const commaToArray = (text: string): string[] =>
 
 export default function NonFormalCertManager() {
   const [settings, setSettings] = useState<SiteSettings | null>(null);
-  const [items, setItems] = useState<NonFormalCertEntry[]>(
-    DEFAULT_NON_FORMAL_CERTS,
-  );
-  const [isLoading, setIsLoading] = useState(true);
+  const items = settings?.landing_content.non_formal_certs ?? [];
   const [isSaving, setIsSaving] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
-  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [form, setForm, replaceForm, dirty] = useDraftForm<FormState>(EMPTY_FORM);
+  const feedback = useFormFeedback(form, !form.titleId.trim() ? "id" : undefined);
+  useEditFocus(editId, "nonformal-title");
   const [searchQuery, setSearchQuery] = useState("");
   const [previewMode, setPreviewMode] = useState<"shelf" | "detail">("shelf");
   const [confirmModal, setConfirmModal] = useState<{
@@ -148,48 +153,31 @@ export default function NonFormalCertManager() {
     title: string;
     message: string;
     onConfirm: () => void;
+    confirmText?: string;
   } | null>(null);
 
-  const loadData = async () => {
-    setIsLoading(true);
-    try {
-      const s = await siteSettingsApi.get();
-      setSettings(s);
-      const list = s.landing_content.non_formal_certs;
-      setItems(list ?? DEFAULT_NON_FORMAL_CERTS);
-    } catch {
-      toast.error("Gagal memuat data Pendidikan Non-Formal.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
+  const loadingNotice = useSettingsForEditing(setSettings);
 
   const persistUpdate = async (
     patch: { non_formal_certs: NonFormalCertEntry[] },
     successMsg: string,
   ) => {
+    if (!settings || isSaving) return false;
     setIsSaving(true);
     try {
-      const base = settings ?? (await siteSettingsApi.get());
+      const base = settings;
       const updated = await siteSettingsApi.update({
         ...base,
         landing_content: {
           ...base.landing_content,
           ...patch,
         },
-      });
+      }, "Daftar pendidikan nonformal diperbarui.", "non_formal_certs");
       setSettings(updated);
-      if (updated.landing_content.non_formal_certs) {
-        setItems(updated.landing_content.non_formal_certs);
-      }
       toast.success(successMsg);
       return true;
     } catch (err: any) {
-      toast.error(err?.message || "Gagal menyimpan data Pendidikan Non-Formal.");
+      toast.error(err?.message || "Gagal menyimpan data Pendidikan nonformal.");
       return false;
     } finally {
       setIsSaving(false);
@@ -198,15 +186,16 @@ export default function NonFormalCertManager() {
 
 
   const resetForm = () => {
-    setForm(EMPTY_FORM);
+    replaceForm(EMPTY_FORM);
     setEditId(null);
     setPreviewMode("shelf");
   };
 
   const handleEdit = (entry: NonFormalCertEntry) => {
+    if (isSaving || !confirmDiscard(dirty)) return;
     setEditId(entry.id);
     setPreviewMode("shelf");
-    setForm({
+    replaceForm({
       id: entry.id,
       categoryId: entry.category.id,
       categoryEn: entry.category.en,
@@ -233,17 +222,14 @@ export default function NonFormalCertManager() {
       spreadWidth: entry.spreadPos.width,
       spreadZ: entry.spreadPos.zIndex,
     });
-    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.titleId.trim() || !form.issuer.trim()) {
-      toast.error("Judul sertifikat (ID) dan penerbit wajib diisi.");
-      return;
-    }
+    if (!form.titleId.trim()) return feedback.fail("nonformal-title-id", "Isi judul sertifikat dalam bahasa Indonesia (ID).", "id");
+    if (!form.issuer.trim()) return feedback.fail("nonformal-issuer", "Isi nama instansi atau penerbit.");
     if (!form.shelfImage.trim()) {
-      toast.error("Unggah gambar sertifikat untuk rak meja.");
+      feedback.fail("nonformal-media", "Unggah gambar sertifikat untuk rak meja.");
       return;
     }
 
@@ -333,9 +319,9 @@ export default function NonFormalCertManager() {
   const handleResetDefaults = () => {
     setConfirmModal({
       isOpen: true,
-      title: "Reset ke Data Default",
-      message:
-        "Kembalikan seluruh daftar sertifikat non-formal ke bawaan awal?",
+      title: "Pulihkan daftar sertifikat bawaan?",
+      confirmText: "Pulihkan daftar bawaan",
+      message: `Seluruh ${items.length} entri akan diganti dengan ${DEFAULT_NON_FORMAL_CERTS.length} entri bawaan. Entri tambahan dan isian yang belum disimpan akan hilang. Posisi entri dengan ID yang sama dipertahankan.`,
       onConfirm: async () => {
         setConfirmModal(null);
         const restored = await persistUpdate(
@@ -352,6 +338,8 @@ export default function NonFormalCertManager() {
     });
   };
 
+  if (loadingNotice) return loadingNotice;
+
   const query = searchQuery.trim().toLocaleLowerCase();
   const sortedItems = items
     .filter((item) => !query || matchesListSearch(query, item.title.id, item.title.en, item.issuer, item.category.id, item.category.en, item.credentialNo))
@@ -359,13 +347,14 @@ export default function NonFormalCertManager() {
     .sort((a, b) => b.date.localeCompare(a.date));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" inert={isSaving} aria-busy={isSaving}>
       <AdminCard
-        title={editId ? "Section 4 — Edit Pendidikan Non-Formal" : "Section 4 — Pendidikan Non-Formal"}
+        feedback={feedback}
+        title={editId ? `Edit sertifikat · ${items.find(item => item.id === editId)?.title.id || form.titleId}` : "Tambah sertifikat pendidikan nonformal"}
         compactHeader
         bilingual
         actions={
-          <AdminDraftActions
+          <AdminDraftActions resetLabel={editId ? "Batalkan edit" : "Kosongkan formulir"}
             onTranslate={translateDraftFields(form, setForm, [
               ["categoryId", "categoryEn"],
               ["titleId", "titleEn"],
@@ -373,7 +362,7 @@ export default function NonFormalCertManager() {
               ["detailsId", "detailsEn"],
               ["competenciesId", "competenciesEn"],
             ])}
-            onReset={resetForm}
+            onReset={() => { if (confirmDiscard(dirty)) resetForm(); }}
             disabled={isSaving}
           />
         }
@@ -383,7 +372,7 @@ export default function NonFormalCertManager() {
             fill
             controls={
               <div className="grid gap-3 sm:grid-cols-2 [&>div]:mb-0">
-                <ImageUpload label="Unggah Aset Rak (Foto / Video)" value={form.shelfImage} previewClassName="h-[3.875rem]" onChange={(shelfImage) => {
+                <ImageUpload id="nonformal-media" label="Unggah media rak (wajib)" value={form.shelfImage} previewClassName="h-[3.875rem]" onChange={(shelfImage) => {
                   setForm((current) => ({ ...current, shelfImage }));
                   setPreviewMode("shelf");
                 }} />
@@ -455,17 +444,17 @@ export default function NonFormalCertManager() {
           </AdminDraftPreview>
         }
         footer={
-          <Button form="nonformal-content-form" type="submit" disabled={isLoading || isSaving}>
+          <Button form="nonformal-content-form" type="submit" disabled={isSaving}>
             <Save aria-hidden="true" />
             {isSaving ? "Menyimpan..." : editId ? "Simpan Perubahan" : "Tambah Sertifikat"}
           </Button>
         }
       >
-        <form id="nonformal-content-form" onSubmit={handleSubmit} className="space-y-4">
+        <form noValidate id="nonformal-content-form" onSubmit={handleSubmit} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <BilingualInput id="nonformal-category" label="Kategori Sertifikasi" value={{ id: form.categoryId, en: form.categoryEn }} onChange={({ id, en }) => setForm({ ...form, categoryId: id, categoryEn: en })} />
             <BilingualInput id="nonformal-title" label="Judul Sertifikat" required value={{ id: form.titleId, en: form.titleEn }} onChange={({ id, en }) => setForm({ ...form, titleId: id, titleEn: en })} />
-            <FormField id="nonformal-issuer" label="Instansi / Penerbit" value={form.issuer} onChange={(issuer) => setForm({ ...form, issuer })} placeholder="Contoh: BNSP" required />
+            <FormField id="nonformal-issuer" invalid={feedback.issue?.id === "nonformal-issuer"} label="Instansi / Penerbit" value={form.issuer} onChange={(issuer) => setForm({ ...form, issuer })} placeholder="Contoh: BNSP" required />
             <EducationPeriodField single value={form.date} onChange={(date) => setForm({ ...form, date })} />
             <FormField id="nonformal-location" label="Lokasi / Platform" value={form.location} onChange={(location) => setForm({ ...form, location })} placeholder="Contoh: Surakarta / Coursera" />
             <FormField id="nonformal-credential" label="Nomor Kredensial" value={form.credentialNo} onChange={(credentialNo) => setForm({ ...form, credentialNo })} placeholder="Contoh: 0000.N69.0.3" />
@@ -478,24 +467,20 @@ export default function NonFormalCertManager() {
 
       <AdminCard
         title={`Daftar Sertifikat Non-Formal (${sortedItems.length})`}
+        info={items.length > 1 ? "Diurutkan dari tanggal terbit terbaru ke terlama." : undefined}
         compactHeader
         actions={
           <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 md:w-auto md:flex-1">
-            <AdminListSearch label="Cari sertifikat non-formal" placeholder="Cari sertifikat, penerbit, atau kredensial…" value={searchQuery} onChange={setSearchQuery} className="sm:min-w-40 lg:max-w-xs" />
-            <Button type="button" variant="outline" disabled={isLoading || isSaving} onClick={handleResetDefaults}>
+            <AdminListSearch label="Cari sertifikat nonformal" placeholder="Cari sertifikat, penerbit, atau kredensial…" value={searchQuery} onChange={setSearchQuery} className="sm:min-w-40 lg:max-w-xs" />
+            <Button type="button" variant="outline" disabled={isSaving} onClick={handleResetDefaults}>
               <RotateCcw aria-hidden="true" />
-              Reset Data Default
+              Pulihkan daftar bawaan
             </Button>
           </div>
         }
       >
-        {items.length > 1 && !isLoading && (
-          <p className="mb-4 text-xs text-muted-foreground">Diurutkan dari tanggal terbit terbaru ke terlama.</p>
-        )}
-        {isLoading ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">Memuat data sertifikat...</p>
-        ) : sortedItems.length === 0 ? (
-          <AdminEmptyState icon={Award} title={items.length ? "Sertifikat non-formal tidak ditemukan" : "Belum ada sertifikat non-formal"} description={items.length ? "Coba kata kunci lain." : "Gunakan formulir di atas untuk menambahkan sertifikat."} />
+        {sortedItems.length === 0 ? (
+          <AdminEmptyState icon={Award} actionLabel={items.length ? "Hapus pencarian" : undefined} onAction={() => setSearchQuery("")} title={items.length ? "Sertifikat nonformal tidak ditemukan" : "Belum ada sertifikat nonformal"} description={items.length ? "Coba kata kunci lain." : "Gunakan formulir di atas untuk menambahkan sertifikat."} />
         ) : (
           <ol className="space-y-2.5">
             {sortedItems.map(({ item }) => (
@@ -529,10 +514,10 @@ export default function NonFormalCertManager() {
                   <p className="break-words text-xs leading-4 tabular-nums text-muted-foreground">{item.date}</p>
                 </div>
                 <div role="group" aria-label={`Aksi untuk ${item.title.id}`} className="flex items-center justify-end gap-1 sm:gap-1.5">
-                  <Button type="button" variant="ghost" size="table-action" title="Edit" aria-label="Edit" disabled={isSaving} onClick={() => handleEdit(item)} className="text-primary hover:bg-primary/10 hover:text-primary">
+                  <Button type="button" variant="ghost" size="table-action" title="Edit" aria-label={`Edit ${item.title.id}`} disabled={isSaving} onClick={() => handleEdit(item)} className="text-primary hover:bg-primary/10 hover:text-primary">
                     <Edit3 aria-hidden="true" />
                   </Button>
-                  <Button type="button" variant="ghost" size="table-action" title="Hapus" aria-label="Hapus" disabled={isSaving} onClick={() => handleDelete(item)} className="text-destructive hover:bg-destructive/10 hover:text-destructive">
+                  <Button type="button" variant="ghost" size="table-action" title="Hapus" aria-label={`Hapus ${item.title.id}`} disabled={isSaving} onClick={() => handleDelete(item)} className="text-destructive hover:bg-destructive/10 hover:text-destructive">
                     <Trash2 aria-hidden="true" />
                   </Button>
                 </div>
@@ -546,6 +531,7 @@ export default function NonFormalCertManager() {
         <AdminConfirmModal
           isOpen={confirmModal.isOpen}
           title={confirmModal.title}
+          confirmText={confirmModal.confirmText}
           message={confirmModal.message}
           onConfirm={confirmModal.onConfirm}
           onCancel={() => setConfirmModal(null)}

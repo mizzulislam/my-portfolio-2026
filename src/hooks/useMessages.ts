@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { validMessageSelection } from "./messageSelection";
+import { useState, useEffect, useMemo } from "react";
 import { supabase } from "../lib/supabase";
 import type { Message } from "@/src/types";
 import { toast } from "sonner";
@@ -6,9 +7,9 @@ import { messagesApi } from "@/src/lib/api/messages";
 
 export function useMessages() {
   const [messages, setMessages] = useState<Message[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isMutating, setIsMutating] = useState(false);
   const [selectedMessage, setSelectedMessage] = useState<Message | null>(null);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selection, setSelectedIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterStatus, setFilterStatus] = useState<"all" | "unread" | "read">("all");
   const [currentPage, setCurrentPage] = useState(1);
@@ -19,15 +20,26 @@ export function useMessages() {
   const [refresh, setRefresh] = useState(0);
   const fetchMessages = () => setRefresh(n => n + 1);
 
+  // Invalidate the rendered page immediately, including the search debounce.
+  const request = useMemo(() => ({ searchQuery, filterStatus, currentPage, messagesPerPage, refresh }),
+    [searchQuery, filterStatus, currentPage, messagesPerPage, refresh]);
+  const [loaded, setLoaded] = useState<typeof request | null>(null);
+  const [failed, setFailed] = useState(false);
+  const isLoading = request !== loaded;
+  const loadFailed = !isLoading && failed;
+  const busy = isLoading || isMutating;
+  const paginatedMessages = isLoading ? [] : messages;
+  const selectedIds = validMessageSelection(paginatedMessages, selection, selection, busy) ? selection : [];
+
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    setIsLoading(true);
     setSelectedIds([]);
     const timer = setTimeout(async () => {
       try {
         const result = await messagesApi.getPage(searchQuery, filterStatus, currentPage, messagesPerPage, signal);
         if (signal.aborted) return;
+        setFailed(false);
         setMessages(result.data);
         setTotalCount(result.count);
         setCurrentPage(page => Math.min(page, Math.max(1, Math.ceil(result.count / messagesPerPage))));
@@ -35,17 +47,20 @@ export function useMessages() {
         if (!signal.aborted) {
           setMessages([]);
           setTotalCount(0);
-          toast.error("Gagal memuat pesan");
+          setFailed(true);
         }
       } finally {
-        if (!signal.aborted) setIsLoading(false);
+        if (!signal.aborted) {
+          setSelectedIds([]);
+          setLoaded(request);
+        }
       }
     }, searchQuery ? 240 : 0);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [searchQuery, filterStatus, currentPage, messagesPerPage, refresh]);
+  }, [request]);
 
   const handleOpenMessage = async (msg: Message) => {
     setSelectedMessage(msg);
@@ -62,90 +77,61 @@ export function useMessages() {
     }
   };
 
-  const handleDeleteSelected = async () => {
-    if (selectedIds.length === 0) return;
-    const { data, error } = await supabase.from("messages").delete().in("id", selectedIds).select("id");
-    if (error) {
-      toast.error("Gagal menghapus pesan.");
-      return;
+  const selectedHasUnread = paginatedMessages.some(m => selectedIds.includes(m.id) && !m.is_read);
+
+  const mutateSelection = async (action: "delete" | "mark", confirmed: string[]) => {
+    if (!validMessageSelection(paginatedMessages, selection, confirmed, busy)) return;
+    setIsMutating(true);
+    setSelectedIds([]);
+    try {
+      const table = supabase.from("messages");
+      const query = action === "delete" ? table.delete() : table.update({ is_read: selectedHasUnread });
+      const { data, error } = await query.in("id", confirmed).select("id");
+      if (error) throw error;
+      const changed = new Set(data.map(row => row.id));
+      if (confirmed.some(id => !changed.has(id))) toast.error("Sebagian pesan tidak dapat diproses.");
+    } catch {
+      toast.error(action === "delete" ? "Gagal menghapus pesan." : "Gagal memperbarui status pesan.");
+    } finally {
+      setIsMutating(false);
+      fetchMessages();
     }
-    const changed = new Set(data.map((row) => row.id));
-    fetchMessages();
-    setSelectedIds((prev) => prev.filter((id) => !changed.has(id)));
-    if (changed.size < selectedIds.length) toast.error("Sebagian pesan tidak dapat dihapus.");
   };
 
-  const selectedMessages = messages.filter((m) => selectedIds.includes(m.id!));
-  const selectedHasUnread = selectedMessages.some((m) => !m.is_read);
-
-  const handleToggleMarkSelected = async () => {
-    if (selectedIds.length === 0) return;
-    const markAsRead = selectedHasUnread;
-    const { data, error } = await supabase.from("messages").update({ is_read: markAsRead }).in("id", selectedIds).select("id");
-    if (error) {
-      toast.error("Gagal memperbarui status pesan.");
-      return;
-    }
-    const changed = new Set(data.map((row) => row.id));
-    fetchMessages();
-    setSelectedIds((prev) => prev.filter((id) => !changed.has(id)));
-    if (changed.size < selectedIds.length) toast.error("Status sebagian pesan tidak dapat diperbarui.");
-  };
+  const handleDeleteSelected = (confirmed: string[]) => mutateSelection("delete", confirmed);
+  const handleToggleMarkSelected = () => mutateSelection("mark", selectedIds);
 
   const toggleSelect = (id: string) => {
+    if (busy || !paginatedMessages.some(m => m.id === id)) return;
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
     );
   };
 
   const totalPages = Math.max(1, Math.ceil(totalCount / MESSAGES_PER_PAGE));
-  const paginatedMessages = messages;
 
   const allCurrentSelected =
     paginatedMessages.length > 0 &&
     paginatedMessages.every((m) => selectedIds.includes(m.id!));
 
-  const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement> | boolean) => {
-    const isChecked = typeof e === "boolean" ? e : e.target.checked;
-    if (isChecked) {
-      setSelectedIds((prev) => [
-        ...Array.from(new Set([...prev, ...paginatedMessages.map((m) => m.id!)])),
-      ]);
-    } else {
-      setSelectedIds((prev) =>
-        prev.filter((id) => !paginatedMessages.some((m) => m.id === id))
-      );
-    }
+  const handleSelectAll = (checked: boolean) => {
+    if (busy) return;
+    setSelectedIds(checked ? paginatedMessages.map(m => m.id) : []);
   };
-
 
   const formatGmailDate = (timestamp: string) => {
     const date = new Date(timestamp);
-    const now = new Date();
-    const isToday =
-      date.getDate() === now.getDate() &&
-      date.getMonth() === now.getMonth() &&
-      date.getFullYear() === now.getFullYear();
-
-    if (isToday) {
-      return date
-        .toLocaleTimeString("id-ID", {
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: false,
-        })
-        .replace(":", ".");
-    } else {
-      return date.toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-      });
-    }
+    if (Number.isNaN(date.valueOf())) return "—";
+    const timeZone = "Asia/Jakarta";
+    const day = new Intl.DateTimeFormat("id-ID", { timeZone });
+    return day.format(date) === day.format(new Date())
+      ? date.toLocaleTimeString("id-ID", { timeZone, hour: "2-digit", minute: "2-digit", hour12: false })
+      : date.toLocaleDateString("id-ID", { timeZone, day: "numeric", month: "short" });
   };
 
   return {
     messages, setMessages,
-    isLoading,
+    isLoading, busy, loadFailed,
     selectedMessage, setSelectedMessage,
     selectedIds,
     searchQuery, setSearchQuery: (value: string) => { setCurrentPage(1); setSearchQuery(value); },

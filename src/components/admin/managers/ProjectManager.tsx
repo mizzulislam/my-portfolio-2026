@@ -1,3 +1,6 @@
+import { useFormFeedback } from "../useFormFeedback";
+import { adminLabels } from "../adminLabels";
+import { AdminTitleInfo } from "../AdminTitleInfo";
 import { showProjectConflict } from "@/src/features/projects/projectConflict";
 import LandingEditor from "./LandingEditor";
 import { mediaFieldUrl, mediaUrl } from "@/src/types/portfolioContent";
@@ -6,10 +9,10 @@ import { AssetImage } from "@/src/components/ui/creative-ledger/AssetImage";
 import { BilingualInput } from "../AdminBilingualInput";
 import { AdminDraftActions, translateDraftFields } from "../AdminDraftActions";
 import { AdminDraftPreview, DraftContentCard } from "../AdminDraftPreview";
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Project } from "@/src/types/project";
-import { translateToIndonesian, translateArrayToIndonesian } from "@/src/lib/translate";
+import { confirmDiscard, useDraftForm, useDraftWarning } from "../useDraftGuard";
 import { toast } from "sonner";
 import { projectsApi } from "@/src/lib/api/projects";
 import { useProjects } from "@/src/hooks/useProjects";
@@ -32,12 +35,13 @@ import {
 import { MediaEditorDialog } from "../MediaEditorDialog";
 import { PortfolioVideo } from "@/src/components/ui/creative-ledger/PortfolioVideo";
 import { getMediaPresentationStyle, parseMediaPresentation } from "@/src/lib/mediaFragments";
-import { AdminListSearch, matchesListSearch } from "../AdminListControls";
+import { AdminOrderButtons, type OrderPosition, AdminListSearch, matchesListSearch } from "../AdminListControls";
 import AdminSortDropdown, { type SortOption } from "../AdminSortDropdown";
 import { Button } from "@/src/components/ui/button";
 import { Tooltip } from "@/src/components/ui/Tooltip";
 
-function ProjectRow({ item, index, onEdit, onDelete, reordering }: {
+function ProjectRow({ item, index, onEdit, onDelete, reordering, position }: {
+  position: OrderPosition;
   item: Project;
   index: number;
   onEdit: (item: Project) => void;
@@ -83,9 +87,10 @@ function ProjectRow({ item, index, onEdit, onDelete, reordering }: {
           </div>
         </div>
       </div>
+      {reordering && <AdminOrderButtons label={title} {...position} />}
       {!reordering && (
         <div role="group" aria-label={`Aksi untuk ${title}`} className="flex w-full shrink-0 items-center gap-1 @sm:gap-2 @3xl:w-auto">
-          <Button variant="outline" className="flex-auto px-2 @xs:px-3 @3xl:flex-none" onClick={() => onEdit(item)}>
+          <Button variant="outline" className="flex-auto px-2 @xs:px-3 @3xl:flex-none" id={`edit-project-${item.id}`} aria-label={`Edit ${title}`} onClick={() => onEdit(item)}>
             <Pencil className="hidden @xs:block" /> Edit
           </Button>
           <Button asChild variant="outline" className="flex-auto px-2 @xs:px-3 @3xl:flex-none">
@@ -128,6 +133,7 @@ const INITIAL_PROJECT_FORM: Project = {
 export default function ProjectManager() {
   const navigate = useNavigate();
   const [showForm, setShowForm] = useState(false);
+  const [archiveOpened, setArchiveOpened] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
   const [isReordering, setIsReordering] = useState(false);
   const [pendingOrder, setPendingOrder] = useState<Project[]>([]);
@@ -139,7 +145,9 @@ export default function ProjectManager() {
     saveOrder?: boolean;
   } | null>(null);
   const { items, isLoading, hasError, fetchItems } = useProjects();
-  const [form, setForm] = useState<Project>(INITIAL_PROJECT_FORM);
+  const [form, setForm, replaceForm, dirty] = useDraftForm<Project>(INITIAL_PROJECT_FORM);
+  const feedback = useFormFeedback(form, !form.title.trim() ? "en" : undefined);
+  useDraftWarning(pendingOrder.length > 0);
   const [editId, setEditId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -181,6 +189,11 @@ export default function ProjectManager() {
     }),
   );
 
+  const moveProject = (from: number, to: number) => {
+    if (isSubmitting || from < 0 || to < 0) return;
+    setPendingOrder(arrayMove(pendingOrder.length ? pendingOrder : items, from, to));
+  };
+
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
@@ -188,27 +201,25 @@ export default function ProjectManager() {
     const ordered = pendingOrder.length ? pendingOrder : items;
     const oldIndex = ordered.findIndex((item) => item.id === active.id);
     const newIndex = ordered.findIndex((item) => item.id === over.id);
-    setPendingOrder(arrayMove(ordered, oldIndex, newIndex));
+    moveProject(oldIndex, newIndex);
   };
 
   const handleConfirmOrder = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    setConfirmModal(null);
     try {
       await projectsApi.updateOrder(pendingOrder);
 
-      setPendingOrder([]);
-      setConfirmModal(null);
-      setIsReordering(false);
-
       auditLogger.log("Reorder Projects", "projects", "Urutan tampilan proyek berhasil diperbarui.");
       toast.success("Urutan proyek berhasil diperbarui!");
-
-      fetchItems();
     } catch (err) {
       console.error(err);
       toast.error("Gagal memperbarui urutan. Daftar dimuat ulang.");
-      setConfirmModal(null);
+    } finally {
       handleDiscardOrder();
       await fetchItems();
+      setIsSubmitting(false);
     }
   };
 
@@ -218,14 +229,22 @@ export default function ProjectManager() {
   };
 
   const resetForm = () => {
-    setForm(INITIAL_PROJECT_FORM);
+    replaceForm(INITIAL_PROJECT_FORM);
     setEditId(null);
   };
 
+  const focusAfterClose = useRef<string | null>(null);
+  useEffect(() => {
+    if (showForm || isLoading || isSubmitting || !focusAfterClose.current) return;
+    const target = document.getElementById(focusAfterClose.current);
+    focusAfterClose.current = null;
+    (target ?? addButton.current)?.focus();
+  }, [showForm, isLoading, isSubmitting]);
+
   const closeForm = () => {
+    focusAfterClose.current = editId ? "edit-project-" + editId : "add-project";
     resetForm();
     setShowForm(false);
-    requestAnimationFrame(() => addButton.current?.focus());
   };
 
   const openForm = () => {
@@ -237,40 +256,35 @@ export default function ProjectManager() {
   };
 
   const handleSave = async () => {
-    if (!form.title.trim()) return toast.error("Isi judul proyek di tab EN terlebih dahulu.");
+    if (!form.title.trim()) return feedback.fail("project-title-en", "Isi judul lengkap dalam bahasa Inggris (EN).", "en");
     const gallery = (form.gallery_images ?? []).map(url => url.trim()).filter(Boolean);
-    if ((form.image_url?.trim() && !mediaFieldUrl(form.image_url)) || [form.github_url, form.live_url, ...gallery].some(url => url?.trim() && url.trim() !== "#" && !mediaUrl(url))) {
-      return toast.error("Periksa tautan proyek dan galeri. Gunakan URL HTTPS atau jalur lokal yang diawali /.");
-    }
+    const badGallery = (form.gallery_images ?? []).findIndex(url => url.trim() && !mediaUrl(url));
+    const badLink = [["project-repo", form.github_url], ["project-live", form.live_url]]
+      .find(([, url]) => url?.trim() && url.trim() !== "#" && !mediaUrl(url));
+    const invalidId = form.image_url?.trim() && !mediaFieldUrl(form.image_url) ? "project-cover"
+      : badGallery >= 0 ? "gallery-" + badGallery : badLink?.[0];
+    if (invalidId) return feedback.fail(invalidId, "Gunakan alamat HTTPS atau jalur lokal yang diawali /.");
     setIsSubmitting(true);
     try {
       const parsedTags = (form.tags ?? []).map((tag) => tag.trim()).filter(Boolean);
       const parsedTagsId = (form.tags_id ?? []).map((tag) => tag.trim()).filter(Boolean);
       const trimmedShortTitle = form.short_title?.trim() ?? "";
 
-      const [title_id, short_title_id, desc_id, category_id, tags_id] = await Promise.all([
-        form.title_id?.trim() || translateToIndonesian(form.title),
-        form.short_title_id?.trim() || (trimmedShortTitle ? translateToIndonesian(trimmedShortTitle) : Promise.resolve("")),
-        form.desc_id?.trim() || (form.description?.trim() ? translateToIndonesian(form.description) : Promise.resolve("")),
-        form.category_id?.trim() || (form.category?.trim() ? translateToIndonesian(form.category) : Promise.resolve("")),
-        parsedTagsId.length ? parsedTagsId : translateArrayToIndonesian(parsedTags),
-      ]);
-
       const dataToSave = {
         title: form.title.trim(),
-        title_id,
+        title_id: form.title_id?.trim() ?? "",
         short_title: trimmedShortTitle,
-        short_title_id,
+        short_title_id: form.short_title_id?.trim() ?? "",
         description: form.description ?? "",
-        desc_id,
+        desc_id: form.desc_id?.trim() ?? "",
         category: form.category ?? "",
-        category_id,
+        category_id: form.category_id?.trim() ?? "",
         image_url: mediaFieldUrl(form.image_url),
         gallery_images: [...new Set(gallery.filter(url => mediaUrl(url)))],
         github_url: mediaUrl(form.github_url),
         live_url: mediaUrl(form.live_url),
         tags: parsedTags,
-        tags_id,
+        tags_id: parsedTagsId,
         order: form.order,
       };
 
@@ -305,7 +319,7 @@ export default function ProjectManager() {
   };
 
   const handleEdit = (item: Project) => {
-    setForm({
+    replaceForm({
       ...INITIAL_PROJECT_FORM,
       ...item,
       short_title: item.short_title ?? "",
@@ -348,21 +362,22 @@ export default function ProjectManager() {
   const visibleItems = isReordering ? (pendingOrder.length ? pendingOrder : items) : displayedItems;
 
   return (
-    <div className="project-cms flex min-w-0 flex-col gap-6">
+    <div className="project-cms flex min-w-0 flex-col gap-6" inert={isSubmitting} aria-busy={isSubmitting}>
       <AdminPageHeader
-        title="Proyek Saya"
-        subtitle={showForm ? "Lengkapi informasi proyek dan periksa tampilan dalam dua bahasa." : "Kelola isi dan urutan map di bagian Proyek Saya serta halaman detailnya."}
+        title={adminLabels.projects}
+        info={showForm ? "Lengkapi informasi proyek dan periksa tampilan dalam dua bahasa." : "Kelola isi dan urutan map di bagian Proyek Saya serta halaman detailnya."}
         actions={!showForm && <Button ref={addButton} onClick={openForm} disabled={isReordering || isLoading || hasError}><Plus /> Tambah proyek</Button>}
       />
 
-      <details hidden={showForm} className="min-w-0 rounded-2xl border bg-card">
+      <details hidden={showForm} className="min-w-0 rounded-2xl border bg-card"
+        onToggle={event => { if (event.currentTarget.open) setArchiveOpened(true); }}>
         <summary className="cursor-pointer p-4 font-semibold sm:px-6">Teks arsip, map dan halaman detail</summary>
-        <LandingEditor section="projects_overview" />
+        {archiveOpened && <LandingEditor section="projects_overview" />}
       </details>
       {showForm ? (
         <AdminCard
-          key="project-form"
-          title={editId ? "Edit Proyek" : "Tambah Proyek Baru"}
+          key="project-form" feedback={feedback}
+          title={editId ? `Edit proyek · ${items.find(item => item.id === editId)?.title || form.title}` : "Tambah proyek"}
           compactHeader
           preview={
             <AdminDraftPreview
@@ -402,9 +417,10 @@ export default function ProjectManager() {
           }
           bilingual
           defaultLanguage="en"
-          actions={<AdminDraftActions
+          actions={<AdminDraftActions resetLabel={editId ? "Kembalikan data tersimpan" : "Kosongkan formulir"}
               onTranslate={translateDraftFields(form, setForm, [["title_id", "title"], ["short_title_id", "short_title"], ["category_id", "category"], ["desc_id", "description"], ["tags_id", "tags"]])}
               onReset={() => {
+                if (!confirmDiscard(dirty)) return;
                 const original = items.find((item) => item.id === editId);
                 if (original) handleEdit(original);
                 else resetForm();
@@ -412,7 +428,7 @@ export default function ProjectManager() {
               disabled={isSubmitting}
             />}
           footer={<>
-            <AdminBtn variant="secondary" onClick={closeForm} disabled={isSubmitting}>Batal</AdminBtn>
+            <AdminBtn variant="secondary" onClick={() => { if (confirmDiscard(dirty)) closeForm(); }} disabled={isSubmitting}>Batal</AdminBtn>
             <AdminBtn onClick={handleSave} disabled={isSubmitting}>
               {isSubmitting ? (
                 <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
@@ -452,22 +468,23 @@ export default function ProjectManager() {
 
             <div className="col-span-full">
               <AdminFieldLabel htmlFor="project-cover">Alamat sampul</AdminFieldLabel>
-              {isMediaCarouselValue(form.image_url) ? (
+              {isMediaCarouselValue(form.image_url) && mediaFieldUrl(form.image_url) ? (
                 <p className="text-xs text-muted-foreground">Mode carousel aktif pada sampul proyek. Kelola slide di panel pratinjau di atas.</p>
               ) : (
-                <AdminInput id="project-cover" value={form.image_url} onChange={e => setForm({ ...form, image_url: e.target.value })} />
+                <AdminInput id="project-cover" {...feedback.field("project-cover")} value={form.image_url} onChange={e => setForm({ ...form, image_url: e.target.value })} />
               )}
             </div>
             <div className="col-span-full grid min-w-0 gap-3 rounded-xl border p-4">
-              <h3 className="font-semibold">Galeri proyek</h3>
-              <p className="text-sm text-muted-foreground">Unggah gambar atau tambahkan alamat gambar dan video. Sampul dan media dari editor detail juga muncul di penampil galeri.</p>
+              <AdminTitleInfo label="Galeri proyek" info="Unggah gambar atau tambahkan alamat gambar dan video. Sampul dan media dari editor detail juga muncul di penampil galeri.">
+                <h3 className="font-semibold">Galeri proyek</h3>
+              </AdminTitleInfo>
               {(form.gallery_images ?? []).map((url, index, images) =>
                 <div key={index} className="grid min-w-0 gap-2 border-t pt-3">
                   <AdminFieldLabel htmlFor={"gallery-" + index}>Media {index + 1}</AdminFieldLabel>
                   {mediaUrl(url) && (isProjectVideo(url)
                     ? <PortfolioVideo controls preload="metadata" className="h-28 w-full rounded-lg bg-muted" src={url} />
                     : <img alt="" style={getMediaPresentationStyle(getSafeImageUrl(url))} className="h-28 w-full rounded-lg bg-muted object-contain" src={parseMediaPresentation(getSafeImageUrl(url)).cleanUrl} />)}
-                  <AdminInput id={"gallery-" + index} value={url} onChange={e =>
+                  <AdminInput id={"gallery-" + index} {...feedback.field("gallery-" + index)} value={url} onChange={e =>
                     setForm({ ...form, gallery_images: images.map((value, i) => i === index ? e.target.value : value) })} />
                   <div className="flex flex-wrap justify-end gap-2">
                     {mediaUrl(url) && (
@@ -521,7 +538,7 @@ export default function ProjectManager() {
             {/* Baris Tautan Proyek: Live Demo + GitHub */}
             <div className="col-span-full sm:col-span-1">
               <AdminFieldLabel htmlFor="project-live">Tautan demo</AdminFieldLabel>
-              <AdminInput id="project-live"
+              <AdminInput id="project-live" {...feedback.field("project-live")}
                 placeholder="https://..."
                 value={form.live_url}
                 onChange={(e) => setForm({ ...form, live_url: e.target.value })}
@@ -529,7 +546,7 @@ export default function ProjectManager() {
             </div>
             <div className="col-span-full sm:col-span-1">
               <AdminFieldLabel htmlFor="project-repo">Tautan GitHub</AdminFieldLabel>
-              <AdminInput id="project-repo"
+              <AdminInput id="project-repo" {...feedback.field("project-repo")}
                 placeholder="https://github.com/..."
                 value={form.github_url}
                 onChange={(e) => setForm({ ...form, github_url: e.target.value })}
@@ -567,7 +584,7 @@ export default function ProjectManager() {
         <AdminCard
           key="project-list"
           title={`Daftar Proyek (${visibleItems.length})`}
-          description={isReordering ? "Seret pegangan atau tekan Spasi, gunakan panah, lalu tekan Spasi lagi untuk melepas." : undefined}
+          info={isReordering ? "Gunakan tombol Naik atau Turun. Seret pegangan atau tekan Spasi, gunakan panah, lalu tekan Spasi lagi untuk melepas." : undefined}
           compactHeader
           actions={
           <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 lg:w-auto lg:flex-1">
@@ -601,27 +618,28 @@ export default function ProjectManager() {
                     <Check size={16} /> Simpan Urutan
                   </AdminBtn>
                 )}
-                <AdminBtn variant="secondary" onClick={handleDiscardOrder}>
+                <AdminBtn variant="secondary" onClick={() => { if (confirmDiscard(pendingOrder.length > 0)) handleDiscardOrder(); }}>
                   <X size={16} /> Batal
                 </AdminBtn>
               </>
             ) : (
-              <AdminBtn variant="secondary" disabled={isLoading || items.length < 2} onClick={() => setIsReordering(true)}>
+              <AdminBtn variant="secondary" disabled={isLoading || hasError || items.length < 2} onClick={() => setIsReordering(true)}>
                 <GripVertical size={16} className="max-[360px]:hidden" />
-                Edit Urutan
+                Atur semua proyek ({items.length})
               </AdminBtn>
             )}
           </div>
           }
         >
 
+          {isReordering && <p role="status" className="mb-3 text-sm text-muted-foreground">Mengurutkan semua proyek ({items.length}). Pencarian dipulihkan setelah selesai.</p>}
           {isLoading ? (
             <div role="status" className="space-y-4">
               <span className="sr-only">Memuat daftar proyek…</span>
               {[1, 2, 3].map((i) => <div key={i} className="h-24 rounded-xl bg-muted motion-safe:animate-pulse" />)}
             </div>
           ) : hasError ? (
-            <AdminEmptyState icon={FolderKanban} title="Daftar proyek gagal dimuat" description="Periksa koneksi lalu coba lagi." actionLabel="Coba lagi" onAction={fetchItems} />
+            <AdminEmptyState icon={FolderKanban} title="Daftar proyek gagal dimuat" description={items.length ? "Data terakhir masih tersimpan. Muat ulang sebelum menyunting." : "Periksa koneksi lalu coba lagi."} actionLabel="Coba lagi" onAction={fetchItems} />
           ) : visibleItems.length === 0 ? (
             <AdminEmptyState
               icon={FolderKanban}
@@ -642,7 +660,7 @@ export default function ProjectManager() {
                 <ul className="@container divide-y divide-border">
                   {visibleItems.map((item, index) => (
                     <ProjectRow key={item.id} item={item} index={index} onEdit={handleEdit}
-                      onDelete={handleDelete} reordering={isReordering} />
+                      position={{ index, total: visibleItems.length, move: moveProject }} onDelete={handleDelete} reordering={isReordering} />
                   ))}
                 </ul>
               </SortableContext>

@@ -412,6 +412,13 @@ test("admin RPCs keep list changes atomic and include old inbox messages", async
   await db.exec(audit);
   await db.exec(maintenance);
   await db.exec(harden);
+  await db.exec(`ALTER TABLE public.experience ADD COLUMN type text, ADD COLUMN "order" integer;
+    INSERT INTO public.experience(type,"order") VALUES ('work',1),('work',NULL),('org',1),('org',2);`);
+  await db.exec(await sql("migrations/20261230000000_portfolio_experience_order.sql"));
+  const reorderExperience = (type, rows) => db.query(
+    "SELECT public.portfolio_reorder_experience($1,$2) AS n", [type, JSON.stringify(rows)]);
+  const experienceList = async type => (await db.query(
+    'SELECT id, "order" AS previous FROM public.experience WHERE type=$1 ORDER BY "order" NULLS LAST', [type])).rows;
   const lists = ["projects", "certifications", "cert_categories"];
   for (const table of lists) {
     await db.exec(`ALTER TABLE public.${table} ADD COLUMN "order" integer;
@@ -432,6 +439,7 @@ test("admin RPCs keep list changes atomic and include old inbox messages", async
     await asUser(db, user, async () => {
       await blocked(search("", "all"));
       await blocked(sort("projects", []));
+      await blocked(reorderExperience("work", []));
     });
   }
   await asUser(db, admin, async () => {
@@ -439,6 +447,21 @@ test("admin RPCs keep list changes atomic and include old inbox messages", async
     assert.equal((await search("100%_a", "unread")).rows.length, 1);
     assert.equal((await search("lama", "read")).rows.length, 0);
     await assert.rejects(sort("messages", []), {code:"22023"});
+    const work = await experienceList("work");
+    const org = await experienceList("org");
+    await assert.rejects(reorderExperience("other", work), {code:"22023"});
+    await assert.rejects(reorderExperience("work", [{id:work[1].id},work[0]]), {code:"22023"});
+    for (const invalid of [[work[1]], [work[1],work[1]], [work[1],org[0]], [work[1],{...work[0],previous:99}]]) {
+      await assert.rejects(reorderExperience("work", invalid), {code:"PT409"});
+      assert.deepEqual(await experienceList("work"), work);
+      assert.deepEqual(await experienceList("org"), org);
+    }
+    const reversed = [...work].reverse();
+    assert.equal((await reorderExperience("work", reversed)).rows[0].n, 2);
+    await assert.rejects(reorderExperience("work", work), {code:"PT409"});
+    assert.deepEqual(await experienceList("work"), reversed.map((item,i) => ({...item, previous:i+1})));
+    assert.deepEqual(await experienceList("org"), org);
+    assert.equal((await reorderExperience("org", [...org].reverse())).rows[0].n, 2);
     for (const table of lists) {
       const snapshot = async () => (await db.query(`SELECT id, "order" AS previous FROM public.${table} ORDER BY "order" NULLS LAST`)).rows;
       const original = await snapshot();
@@ -451,5 +474,27 @@ test("admin RPCs keep list changes atomic and include old inbox messages", async
       assert.deepEqual(await snapshot(),next.map((row,i)=>({...row,previous:i+1})));
       await assert.rejects(sort(table,original), {code:"PT409"});
     }
+  });
+
+  await t.test("reordering rolls back when the second row fails after the first write", async () => {
+    // This database is private to this test and discarded on close.
+    await db.exec(`
+      CREATE FUNCTION public.qa_fail_second_write() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF current_setting('qa.first_written', true) = 'yes' THEN
+          RAISE EXCEPTION 'QA second write failed';
+        END IF;
+        PERFORM set_config('qa.first_written', 'yes', true);
+        RETURN NEW;
+      END;
+      $$;
+      CREATE TRIGGER qa_order_failure AFTER UPDATE OF "order" ON public.experience
+        FOR EACH ROW EXECUTE FUNCTION public.qa_fail_second_write();
+    `);
+    await asUser(db, admin, async () => {
+      const before = await experienceList("work");
+      await assert.rejects(reorderExperience("work", [...before].reverse()), /QA second write failed/);
+      assert.deepEqual(await experienceList("work"), before);
+    });
   });
 });

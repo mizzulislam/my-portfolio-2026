@@ -1,14 +1,17 @@
+import { useFormFeedback, useEditFocus } from "../useFormFeedback";
+import { adminLabels } from "../adminLabels";
+import { useSettingsForEditing } from "../useSettingsForEditing";
 import { AdminDraftActions, translateDraftFields } from "../AdminDraftActions";
 import { WorkDeskImageField } from "./WorkDeskContentEditor";
 import { mediaFieldUrl } from "@/src/types/portfolioContent";
 import { BilingualInput } from "../AdminBilingualInput";
 import { Button } from "@/src/components/ui/button";
-import { AdminListSearch, matchesListSearch } from "../AdminListControls";
+import { AdminListStatus, AdminListSearch, matchesListSearch } from "../AdminListControls";
 import { AdminDraftPreview, DraftContentCard } from "../AdminDraftPreview";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import React from "react";
-import { motion, AnimatePresence } from "motion/react";
-import { translateToIndonesian } from "@/src/lib/translate";
+import { motion } from "motion/react";
+import { confirmDiscard, useDraftForm, useDraftWarning } from "../useDraftGuard";
 import { toast } from "sonner";
 import { skillsApi } from "@/src/lib/api/skills";
 import { useSkills } from "@/src/hooks/useSkills";
@@ -33,13 +36,13 @@ function SkillsOverviewContentEditor() {
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [form, setForm] = useState<SkillsOverviewContent>(DEFAULT_SITE_SETTINGS.landing_content.skills_overview);
   const [saving, setSaving] = useState(false);
+  useDraftWarning(!!settings && JSON.stringify(form) !== JSON.stringify(settings.landing_content.skills_overview));
 
-  useEffect(() => {
-    void siteSettingsApi.getForEditing().then((value) => {
-      setSettings(value);
-      setForm(value.landing_content.skills_overview);
-    }).catch(() => toast.error("Gagal memuat konten Section 7"));
-  }, []);
+  const loadingNotice = useSettingsForEditing(value => {
+    setSettings(value);
+    setForm(value.landing_content.skills_overview);
+  });
+  if (loadingNotice) return loadingNotice;
 
   const updateGroup = (id: keyof SkillsOverviewContent["groups"], key: "title" | "label" | "example", value: SkillsOverviewContent["groups"][typeof id][typeof key]) => {
     setForm((current) => ({
@@ -59,12 +62,12 @@ function SkillsOverviewContentEditor() {
       const saved = await siteSettingsApi.update({
         ...settings,
         landing_content: { ...settings.landing_content, skills_overview: form },
-      }, "Konten Section 7 Keahlian diperbarui.", "skills_overview");
+      }, "Pengantar keahlian Keahlian diperbarui.", "skills_overview");
       setSettings(saved);
       setForm(saved.landing_content.skills_overview);
-      toast.success("Konten Section 7 berhasil disimpan");
+      toast.success("Pengantar keahlian berhasil disimpan");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Gagal menyimpan konten Section 7");
+      toast.error(error instanceof Error ? error.message : "Gagal menyimpan konten keahlian");
     } finally {
       setSaving(false);
     }
@@ -72,10 +75,10 @@ function SkillsOverviewContentEditor() {
 
   return (
     <AdminCard
-      title="Konten Section 7"
-      description="Kosongkan judul grup untuk menyembunyikan grup dalam bahasa tersebut. Grup tanpa item juga disembunyikan."
+      title="Pengantar keahlian"
+      info="Kosongkan judul grup untuk menyembunyikan grup dalam bahasa tersebut. Grup tanpa item juga disembunyikan."
       compactHeader
-      footer={<AdminBtn onClick={save} disabled={!settings || saving}><Save size={16} />{saving ? "Menyimpan…" : "Simpan Konten Section 7"}</AdminBtn>}
+      footer={<AdminBtn onClick={save} disabled={!settings || saving}><Save size={16} />{saving ? "Menyimpan…" : "Simpan Pengantar keahlian"}</AdminBtn>}
     >
       <fieldset disabled={!settings || saving} className="grid min-w-0 gap-4">
         <BilingualInput id="skills-overview-heading" label="Judul Section" value={form.heading} onChange={(value) => setForm((current) => ({ ...current, heading: value }))} />
@@ -96,11 +99,13 @@ function SkillsOverviewContentEditor() {
   );
 }
 
-// ─── Soft Skills Manager ──────────────────────────────
-function SoftSkillsManager({ softSkills, setSoftSkills, fetchAllSkills }: ReturnType<typeof useSkills>) {
+// ─── Keahlian nonteknis Manager ──────────────────────────────
+function SoftSkillsManager({ softSkills, setSoftSkills, fetchAllSkills, errors, isLoading }: ReturnType<typeof useSkills>) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [form, setForm] = useState({ name: "", name_id: "" });
+  const [form, setForm, replaceForm, dirty] = useDraftForm({ name: "", name_id: "" });
   const [editId, setEditId] = useState<string | null>(null);
+  const feedback = useFormFeedback(form, !form.name.trim() ? "en" : undefined);
+  useEditFocus(editId, "soft-skill-name", isLoading);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
@@ -110,10 +115,10 @@ function SoftSkillsManager({ softSkills, setSoftSkills, fetchAllSkills }: Return
   } | null>(null);
 
   const handleSave = async () => {
-    if (!form.name.trim()) return toast.error("Nama skill wajib diisi!");
+    if (!form.name.trim()) return feedback.fail("soft-skill-name-en", "Isi nama keahlian dalam bahasa Inggris (EN).", "en");
     setIsSubmitting(true);
     try {
-      const name_id = form.name_id.trim() || await translateToIndonesian(form.name);
+      const name_id = form.name_id.trim();
       if (editId) {
         await skillsApi.update("soft_skills", editId, { name: form.name, name_id });
         toast.success("Soft skill berhasil diperbarui");
@@ -125,31 +130,31 @@ function SoftSkillsManager({ softSkills, setSoftSkills, fetchAllSkills }: Return
         await skillsApi.create("soft_skills", { name: form.name, name_id, order: maxOrder });
         toast.success("Soft skill berhasil ditambahkan");
       }
-      setForm({ name: "", name_id: "" });
+      replaceForm({ name: "", name_id: "" });
       setEditId(null);
       fetchAllSkills();
     } catch (err) {
-      toast.error("Gagal menyimpan soft skill");
+      toast.error("Gagal menyimpan keahlian nonteknis");
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleEdit = (item: SoftSkillDB) => {
-    setForm({ name: item.name, name_id: item.name_id ?? "" });
+    if (!confirmDiscard(dirty)) return;
+    replaceForm({ name: item.name, name_id: item.name_id ?? "" });
     setEditId(item.id!);
-    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleDelete = (id: string) => {
     setConfirmModal({
       isOpen: true,
-      title: "Hapus Soft Skill?",
-      message: "Apakah Anda yakin ingin menghapus soft skill ini?",
+      title: "Hapus Keahlian nonteknis?",
+      message: "Apakah Anda yakin ingin menghapus keahlian nonteknis ini?",
       onConfirm: async () => {
         try {
           await skillsApi.delete("soft_skills", id);
-          if (editId === id) { setEditId(null); setForm({ name: "", name_id: "" }); }
+          if (editId === id) { setEditId(null); replaceForm({ name: "", name_id: "" }); }
           toast.success("Skill berhasil dihapus");
           fetchAllSkills();
         } catch (err) {
@@ -191,16 +196,17 @@ function SoftSkillsManager({ softSkills, setSoftSkills, fetchAllSkills }: Return
   const visibleItems = softSkills.filter((item) => !query || matchesListSearch(query, item.name, item.name_id));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" inert={isSubmitting} aria-busy={isSubmitting}>
       <AdminCard
-        title="Add / Edit Soft Skill"
+        feedback={feedback}
+        title={editId ? `Edit · ${softSkills.find(item => item.id === editId)?.name || form.name}` : "Tambah keahlian nonteknis"}
         compactHeader
-        preview={<AdminDraftPreview fill bilingual>{(lang) => <DraftContentCard title={(lang === "id" && form.name_id) || form.name} subtitle="Soft Skill"><Brain className="size-5 text-primary" /></DraftContentCard>}</AdminDraftPreview>}
+        preview={<AdminDraftPreview fill bilingual>{(lang) => <DraftContentCard title={(lang === "id" && form.name_id) || form.name} subtitle="Keahlian nonteknis"><Brain className="size-5 text-primary" /></DraftContentCard>}</AdminDraftPreview>}
         bilingual
         defaultLanguage="en"
-        actions={<AdminDraftActions
+        actions={<AdminDraftActions resetLabel={editId ? "Batalkan edit" : "Kosongkan formulir"}
             onTranslate={translateDraftFields(form, setForm, [["name_id", "name"]])}
-            onReset={() => { setForm({ name: "", name_id: "" }); setEditId(null); }}
+            onReset={() => { if (!confirmDiscard(dirty)) return; replaceForm({ name: "", name_id: "" }); setEditId(null); }}
             disabled={isSubmitting}
           />}
         footer={<>
@@ -210,7 +216,7 @@ function SoftSkillsManager({ softSkills, setSoftSkills, fetchAllSkills }: Return
             ) : (
               <Save size={16} />
             )}
-            Simpan Soft Skill
+            Simpan Keahlian nonteknis
           </AdminBtn>
         </>}
       >
@@ -218,7 +224,7 @@ function SoftSkillsManager({ softSkills, setSoftSkills, fetchAllSkills }: Return
           <div className="col-span-full">
             <BilingualInput
               id="soft-skill-name"
-              label="Nama Skill"
+              label="Nama keahlian"
               required requiredLanguage="en"
               value={{ id: form.name_id, en: form.name }}
               onChange={({ id, en }) => setForm({ name_id: id, name: en })}
@@ -228,7 +234,7 @@ function SoftSkillsManager({ softSkills, setSoftSkills, fetchAllSkills }: Return
 
       </AdminCard>
 
-      <AdminCard title={`Daftar Soft Skill (${visibleItems.length})`} compactHeader actions={<AdminListSearch label="Cari Soft Skill" value={searchQuery} onChange={setSearchQuery} className="sm:w-56 sm:flex-none" />}>
+      <AdminCard title={`Daftar Keahlian nonteknis (${visibleItems.length})`} compactHeader actions={<AdminListSearch label="Cari Keahlian nonteknis" value={searchQuery} onChange={setSearchQuery} className="sm:w-56 sm:flex-none" />}>
         {visibleItems.length ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {visibleItems.map((item) => {
@@ -267,8 +273,8 @@ function SoftSkillsManager({ softSkills, setSoftSkills, fetchAllSkills }: Return
               );
             })}
           </div>
-        ) : (
-          <AdminEmptyState icon={Tag} title={softSkills.length ? "Soft Skill tidak ditemukan" : "Belum ada Soft Skill"} description={softSkills.length ? "Coba kata kunci lain." : "Tambahkan melalui formulir di atas."} />
+        ) : isLoading || errors.soft ? null : (
+          <AdminEmptyState icon={Tag} actionLabel={softSkills.length ? "Hapus pencarian" : undefined} onAction={() => setSearchQuery("")} title={softSkills.length ? "Keahlian nonteknis tidak ditemukan" : "Belum ada Keahlian nonteknis"} description={softSkills.length ? "Coba kata kunci lain." : "Tambahkan melalui formulir di atas."} />
         )}
       </AdminCard>
       <AdminConfirmModal
@@ -282,11 +288,13 @@ function SoftSkillsManager({ softSkills, setSoftSkills, fetchAllSkills }: Return
   );
 }
 
-// ─── Hard Skills Manager ──────────────────────────────
-function HardSkillsManager({ hardSkills, setHardSkills, fetchAllSkills }: ReturnType<typeof useSkills>) {
+// ─── Keahlian teknis Manager ──────────────────────────────
+function HardSkillsManager({ hardSkills, setHardSkills, fetchAllSkills, errors, isLoading }: ReturnType<typeof useSkills>) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [form, setForm] = useState({ name: "", name_id: "" });
+  const [form, setForm, replaceForm, dirty] = useDraftForm({ name: "", name_id: "" });
   const [editId, setEditId] = useState<string | null>(null);
+  const feedback = useFormFeedback(form, !form.name.trim() ? "en" : undefined);
+  useEditFocus(editId, "hard-skill-name", isLoading);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
@@ -296,10 +304,10 @@ function HardSkillsManager({ hardSkills, setHardSkills, fetchAllSkills }: Return
   } | null>(null);
 
   const handleSave = async () => {
-    if (!form.name.trim()) return toast.error("Nama skill wajib diisi!");
+    if (!form.name.trim()) return feedback.fail("hard-skill-name-en", "Isi nama keahlian dalam bahasa Inggris (EN).", "en");
     setIsSubmitting(true);
     try {
-      const name_id = form.name_id.trim() || await translateToIndonesian(form.name);
+      const name_id = form.name_id.trim();
       if (editId) {
         await skillsApi.update("hard_skills", editId, { name: form.name, name_id });
         toast.success("Hard skill berhasil diperbarui");
@@ -311,31 +319,31 @@ function HardSkillsManager({ hardSkills, setHardSkills, fetchAllSkills }: Return
         await skillsApi.create("hard_skills", { name: form.name, name_id, order: maxOrder });
         toast.success("Hard skill berhasil ditambahkan");
       }
-      setForm({ name: "", name_id: "" });
+      replaceForm({ name: "", name_id: "" });
       setEditId(null);
       fetchAllSkills();
     } catch (err) {
-      toast.error("Gagal menyimpan hard skill");
+      toast.error("Gagal menyimpan keahlian teknis");
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleEdit = (item: HardSkillDB) => {
-    setForm({ name: item.name, name_id: item.name_id ?? "" });
+    if (!confirmDiscard(dirty)) return;
+    replaceForm({ name: item.name, name_id: item.name_id ?? "" });
     setEditId(item.id!);
-    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleDelete = (id: string) => {
     setConfirmModal({
       isOpen: true,
-      title: "Hapus Hard Skill?",
-      message: "Apakah Anda yakin ingin menghapus hard skill ini?",
+      title: "Hapus Keahlian teknis?",
+      message: "Apakah Anda yakin ingin menghapus keahlian teknis ini?",
       onConfirm: async () => {
         try {
           await skillsApi.delete("hard_skills", id);
-          if (editId === id) { setEditId(null); setForm({ name: "", name_id: "" }); }
+          if (editId === id) { setEditId(null); replaceForm({ name: "", name_id: "" }); }
           toast.success("Skill berhasil dihapus");
           fetchAllSkills();
         } catch (err) {
@@ -350,16 +358,17 @@ function HardSkillsManager({ hardSkills, setHardSkills, fetchAllSkills }: Return
   const visibleItems = hardSkills.filter((item) => !query || matchesListSearch(query, item.name, item.name_id));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" inert={isSubmitting} aria-busy={isSubmitting}>
       <AdminCard
-        title="Add / Edit Hard Skill"
+        feedback={feedback}
+        title={editId ? `Edit · ${hardSkills.find(item => item.id === editId)?.name || form.name}` : "Tambah keahlian teknis"}
         compactHeader
-        preview={<AdminDraftPreview fill bilingual>{(lang) => <DraftContentCard title={(lang === "id" && form.name_id) || form.name} subtitle="Hard Skill"><Zap className="size-5 text-primary" /></DraftContentCard>}</AdminDraftPreview>}
+        preview={<AdminDraftPreview fill bilingual>{(lang) => <DraftContentCard title={(lang === "id" && form.name_id) || form.name} subtitle="Keahlian teknis"><Zap className="size-5 text-primary" /></DraftContentCard>}</AdminDraftPreview>}
         bilingual
         defaultLanguage="en"
-        actions={<AdminDraftActions
+        actions={<AdminDraftActions resetLabel={editId ? "Batalkan edit" : "Kosongkan formulir"}
             onTranslate={translateDraftFields(form, setForm, [["name_id", "name"]])}
-            onReset={() => { setForm({ name: "", name_id: "" }); setEditId(null); }}
+            onReset={() => { if (!confirmDiscard(dirty)) return; replaceForm({ name: "", name_id: "" }); setEditId(null); }}
             disabled={isSubmitting}
           />}
         footer={<>
@@ -369,14 +378,14 @@ function HardSkillsManager({ hardSkills, setHardSkills, fetchAllSkills }: Return
             ) : (
               <Save size={16} />
             )}
-            Simpan Hard Skill
+            Simpan Keahlian teknis
           </AdminBtn>
         </>}
       >
         <div className="col-span-full">
           <BilingualInput
             id="hard-skill-name"
-            label="Nama Skill"
+            label="Nama keahlian"
             required requiredLanguage="en"
             value={{ id: form.name_id, en: form.name }}
             onChange={({ id, en }) => setForm({ name_id: id, name: en })}
@@ -385,7 +394,7 @@ function HardSkillsManager({ hardSkills, setHardSkills, fetchAllSkills }: Return
 
       </AdminCard>
 
-      <AdminCard title={`Daftar Hard Skill (${visibleItems.length})`} compactHeader actions={<AdminListSearch label="Cari Hard Skill" value={searchQuery} onChange={setSearchQuery} className="sm:w-56 sm:flex-none" />}>
+      <AdminCard title={`Daftar Keahlian teknis (${visibleItems.length})`} compactHeader actions={<AdminListSearch label="Cari Keahlian teknis" value={searchQuery} onChange={setSearchQuery} className="sm:w-56 sm:flex-none" />}>
         {visibleItems.length ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {visibleItems.map((item) => (
@@ -418,8 +427,8 @@ function HardSkillsManager({ hardSkills, setHardSkills, fetchAllSkills }: Return
               </div>
             ))}
           </div>
-        ) : (
-          <AdminEmptyState icon={Tag} title={hardSkills.length ? "Hard Skill tidak ditemukan" : "Belum ada Hard Skill"} description={hardSkills.length ? "Coba kata kunci lain." : "Tambahkan melalui formulir di atas."} />
+        ) : isLoading || errors.hard ? null : (
+          <AdminEmptyState icon={Tag} actionLabel={hardSkills.length ? "Hapus pencarian" : undefined} onAction={() => setSearchQuery("")} title={hardSkills.length ? "Keahlian teknis tidak ditemukan" : "Belum ada Keahlian teknis"} description={hardSkills.length ? "Coba kata kunci lain." : "Tambahkan melalui formulir di atas."} />
         )}
       </AdminCard>
       <AdminConfirmModal
@@ -434,14 +443,16 @@ function HardSkillsManager({ hardSkills, setHardSkills, fetchAllSkills }: Return
 }
 
 // ─── Technical Skills Manager ─────────────────────────
-function TechnicalSkillsManager({ technicalSkills, setTechnicalSkills, fetchAllSkills }: ReturnType<typeof useSkills>) {
+function TechnicalSkillsManager({ technicalSkills, setTechnicalSkills, fetchAllSkills, errors, isLoading }: ReturnType<typeof useSkills>) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [form, setForm] = useState<TechnicalSkillDB>({
+  const [form, setForm, replaceForm, dirty] = useDraftForm<TechnicalSkillDB>({
     name: "",
     category: "",
     logo_url: "",
   });
   const [editId, setEditId] = useState<string | null>(null);
+  const feedback = useFormFeedback(form);
+  useEditFocus(editId, "tool-name", isLoading);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [imageResetKey, setImageResetKey] = useState(0);
   const [confirmModal, setConfirmModal] = useState<{
@@ -452,7 +463,7 @@ function TechnicalSkillsManager({ technicalSkills, setTechnicalSkills, fetchAllS
   } | null>(null);
 
   const handleSave = async () => {
-    if (!form.name.trim()) return toast.error("Nama tool wajib diisi!");
+    if (!form.name.trim()) return feedback.fail("tool-name", "Isi nama perangkat kerja.");
     setIsSubmitting(true);
     try {
       const dataToSave = {
@@ -471,38 +482,38 @@ function TechnicalSkillsManager({ technicalSkills, setTechnicalSkills, fetchAllS
         await skillsApi.create("skills", { ...dataToSave, order: maxOrder });
         toast.success("Technical skill berhasil ditambahkan");
       }
-      setForm({ name: "", category: "", logo_url: "" });
+      replaceForm({ name: "", category: "", logo_url: "" });
       setEditId(null);
       setImageResetKey((k) => k + 1);
       fetchAllSkills();
     } catch (err) {
-      toast.error("Gagal menyimpan technical skill");
+      toast.error("Gagal menyimpan perangkat kerja");
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleEdit = (item: TechnicalSkillDB) => {
-    setForm({
+    if (!confirmDiscard(dirty)) return;
+    replaceForm({
       name: item.name,
       category: item.category ?? "",
       logo_url: item.logo_url ?? "",
     });
     setEditId(item.id!);
     setImageResetKey((k) => k + 1);
-    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleDelete = (id: string) => {
     setConfirmModal({
       isOpen: true,
-      title: "Hapus Technical Tool?",
+      title: "Hapus Perangkat kerja?",
       message: "Apakah Anda yakin ingin menghapus technical tool ini?",
       onConfirm: async () => {
         try {
           await skillsApi.delete("skills", id);
           if (editId === id) {
-            setForm({ name: "", category: "", logo_url: "" });
+            replaceForm({ name: "", category: "", logo_url: "" });
             setEditId(null);
             setImageResetKey(k => k + 1);
           }
@@ -520,9 +531,10 @@ function TechnicalSkillsManager({ technicalSkills, setTechnicalSkills, fetchAllS
   const visibleItems = technicalSkills.filter((item) => !query || matchesListSearch(query, item.name, item.category));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" inert={isSubmitting} aria-busy={isSubmitting}>
       <AdminCard
-        title="Add / Edit Technical Tool"
+        feedback={feedback}
+        title={editId ? `Edit · ${technicalSkills.find(item => item.id === editId)?.name || form.name}` : "Tambah perangkat kerja"}
         compactHeader
         preview={
           <AdminDraftPreview
@@ -540,8 +552,9 @@ function TechnicalSkillsManager({ technicalSkills, setTechnicalSkills, fetchAllS
             <DraftContentCard title={form.name} subtitle={form.category} image={form.logo_url} imageStyle="icon" />
           </AdminDraftPreview>
         }
-        actions={<AdminDraftActions onReset={() => {
-            setForm({ name: "", category: "", logo_url: "" });
+        actions={<AdminDraftActions resetLabel={editId ? "Batalkan edit" : "Kosongkan formulir"} onReset={() => {
+            if (!confirmDiscard(dirty)) return;
+            replaceForm({ name: "", category: "", logo_url: "" });
             setEditId(null);
             setImageResetKey((key) => key + 1);
           }} disabled={isSubmitting} />}
@@ -558,16 +571,16 @@ function TechnicalSkillsManager({ technicalSkills, setTechnicalSkills, fetchAllS
       >
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
           <div>
-            <AdminFieldLabel required>Tool Name</AdminFieldLabel>
-            <AdminInput
+            <AdminFieldLabel htmlFor="tool-name" required>Nama perangkat kerja</AdminFieldLabel>
+            <AdminInput id="tool-name" required {...feedback.field("tool-name")}
               placeholder="MS Excel, SPSS, Python..."
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
             />
           </div>
           <div>
-            <AdminFieldLabel>Category (Optional)</AdminFieldLabel>
-            <AdminInput
+            <AdminFieldLabel htmlFor="tool-category">Kategori (opsional)</AdminFieldLabel>
+            <AdminInput id="tool-category"
               placeholder="Spreadsheet, Statistics, Programming..."
               value={form.category ?? ""}
               onChange={(e) => setForm({ ...form, category: e.target.value })}
@@ -577,7 +590,7 @@ function TechnicalSkillsManager({ technicalSkills, setTechnicalSkills, fetchAllS
 
       </AdminCard>
 
-      <AdminCard title={`Daftar Technical Tool (${visibleItems.length})`} compactHeader actions={<AdminListSearch label="Cari Technical Tool" value={searchQuery} onChange={setSearchQuery} className="sm:w-56 sm:flex-none" />}>
+      <AdminCard title={`Daftar Perangkat kerja (${visibleItems.length})`} compactHeader actions={<AdminListSearch label="Cari Perangkat kerja" value={searchQuery} onChange={setSearchQuery} className="sm:w-56 sm:flex-none" />}>
         {visibleItems.length ? (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {visibleItems.map((item) => (
@@ -625,8 +638,8 @@ function TechnicalSkillsManager({ technicalSkills, setTechnicalSkills, fetchAllS
               </div>
             ))}
           </div>
-        ) : (
-          <AdminEmptyState icon={Tag} title={technicalSkills.length ? "Technical Tool tidak ditemukan" : "Belum ada Technical Tool"} description={technicalSkills.length ? "Coba kata kunci lain." : "Tambahkan melalui formulir di atas."} />
+        ) : isLoading || errors.technical ? null : (
+          <AdminEmptyState icon={Tag} actionLabel={technicalSkills.length ? "Hapus pencarian" : undefined} onAction={() => setSearchQuery("")} title={technicalSkills.length ? "Perangkat kerja tidak ditemukan" : "Belum ada Perangkat kerja"} description={technicalSkills.length ? "Coba kata kunci lain." : "Tambahkan melalui formulir di atas."} />
         )}
       </AdminCard>
       <AdminConfirmModal
@@ -644,20 +657,21 @@ function TechnicalSkillsManager({ technicalSkills, setTechnicalSkills, fetchAllS
 export default function SkillManager() {
   const [activeTab, setActiveTab] = useState<SkillTab>("soft");
   const skills = useSkills();
-  const ActiveManager = { soft: SoftSkillsManager, hard: HardSkillsManager, technical: TechnicalSkillsManager }[activeTab];
+  const [visited, setVisited] = useState<SkillTab[]>(["soft"]);
+  const managers = { soft: SoftSkillsManager, hard: HardSkillsManager, technical: TechnicalSkillsManager };
 
   const tabs: { key: SkillTab; label: string; icon: any }[] = [
-    { key: "soft", label: "Soft Skills", icon: Brain },
-    { key: "hard", label: "Hard Skills", icon: Zap },
-    { key: "technical", label: "Technical Tools", icon: Tag },
+    { key: "soft", label: "Keahlian nonteknis", icon: Brain },
+    { key: "hard", label: "Keahlian teknis", icon: Zap },
+    { key: "technical", label: "Perangkat kerja", icon: Tag },
   ];
 
   return (
     <div className="flex flex-col gap-6">
       {/* ── Page Header ── */}
       <AdminPageHeader
-        title="Keahlian Section 7"
-        subtitle="Kelola konten accordion dan daftar skill yang tampil di halaman portofolio."
+        title={adminLabels.skills}
+        info="Kelola kelompok dan daftar keahlian yang tampil di halaman portofolio."
         icon={Zap}
       />
 
@@ -670,7 +684,10 @@ export default function SkillManager() {
             key={tab.key}
             type="button"
             aria-pressed={activeTab === tab.key}
-            onClick={() => setActiveTab(tab.key)}
+            onClick={() => {
+              setVisited(keys => keys.includes(tab.key) ? keys : [...keys, tab.key]);
+              setActiveTab(tab.key);
+            }}
             className={`flex-auto flex items-center justify-center gap-2 px-2 sm:flex-1 sm:px-4 py-3 rounded-xl font-bold text-xs uppercase tracking-widest transition-all cursor-pointer ${
               activeTab === tab.key
                 ? "bg-primary text-primary-foreground shadow-sm"
@@ -683,26 +700,20 @@ export default function SkillManager() {
         ))}
       </div>
 
-      {/* Tab Content */}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={activeTab}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.15 }}
-        >
-          {skills.errors[activeTab] && (
-            <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-border p-3 text-sm">
-              <span>Gagal memuat data keahlian pada panel ini.</span>
-              <button type="button" disabled={skills.isLoading} className="font-semibold text-primary underline" onClick={() => void skills.fetchAllSkills()}>
-                {skills.isLoading ? "Memuat…" : "Coba lagi"}
-              </button>
+      {/* Keep visited forms mounted so each tab retains its draft and language. */}
+      {visited.map(key => {
+        const Manager = managers[key];
+        return (
+          <motion.div key={key} hidden={activeTab !== key}
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
+            <AdminListStatus loading={skills.isLoading} failed={skills.errors[key]} name="daftar keahlian"
+              hasData={!!skills[`${key}Skills`].length} retry={skills.fetchAllSkills} />
+            <div inert={skills.isLoading || skills.errors[key]} className={skills.isLoading || skills.errors[key] ? "mt-4" : undefined}>
+              <Manager {...skills} />
             </div>
-          )}
-          <ActiveManager {...skills} />
-        </motion.div>
-      </AnimatePresence>
+          </motion.div>
+        );
+      })}
     </div>
   );
 }

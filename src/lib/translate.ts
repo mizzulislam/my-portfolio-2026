@@ -4,7 +4,7 @@ export type TranslateLang = "id" | "en";
  * Translates text between Indonesian and English using Google Translate's free
  * endpoint with MyMemory as fallback.
  */
-export async function translateText(
+export async function translateForEditor(
   text: string,
   from: TranslateLang,
   to: TranslateLang,
@@ -16,14 +16,14 @@ export async function translateText(
   // Primary: Free Google Translate API (No API key required, supports up to 5000 chars)
   try {
     const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${from}&tl=${to}&dt=t&q=${encoded}`;
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
     if (response.ok) {
       const data = await response.json();
       if (data && data[0]) {
         const translatedSegments = data[0]
           .map((segment: any) => segment[0])
           .join("");
-        if (translatedSegments) {
+        if (translatedSegments.trim()) {
           return translatedSegments;
         }
       }
@@ -36,32 +36,23 @@ export async function translateText(
   try {
     const response = await fetch(
       `https://api.mymemory.translated.net/get?q=${encoded}&langpair=${from}|${to}`,
+      { signal: AbortSignal.timeout(12000) },
     );
     const data = await response.json();
-    if (data.responseStatus === 200) {
-      return data.responseData.translatedText || text;
+    if (response.ok && data.responseStatus === 200 && data.responseData?.translatedText?.trim()) {
+      return data.responseData.translatedText;
     }
-    return text;
   } catch (error) {
     console.error("MyMemory translation failed:", error);
-    return text;
   }
+  throw new Error("Terjemahan tidak tersedia.");
 }
 
-export async function translateToIndonesian(text: string): Promise<string> {
-  if (!text || text.trim() === "") return "";
-  return translateText(text, "en", "id");
-}
-
-export async function translateArrayToIndonesian(
-  items: string[],
-): Promise<string[]> {
-  if (!items || items.length === 0) return [];
-
+// Preserve the existing fallback for callers outside the CMS forms.
+export async function translateText(text: string, from: TranslateLang, to: TranslateLang) {
   try {
-    return await Promise.all(items.map((item) => translateToIndonesian(item)));
-  } catch (error) {
-    console.error("Batch translation failed:", error);
-    return items;
+    return await translateForEditor(text, from, to);
+  } catch {
+    return text;
   }
 }

@@ -1,3 +1,5 @@
+import { adminLabels } from "../adminLabels";
+import { useSettingsForEditing } from "../useSettingsForEditing";
 import React, { useState, useEffect, useRef } from "react";
 import {
   Save,
@@ -22,15 +24,15 @@ import {
   ShowcaseContent,
   NonFormalCertPos,
 } from "@/src/types/siteSettings";
-import { mediaUrl, mediaFieldUrl, validateContactChannels } from "@/src/types/portfolioContent";
+import { mediaUrl, validateContactChannels } from "@/src/types/portfolioContent";
 import { siteSettingsApi, SITE_SETTINGS_UPDATED_EVENT } from "@/src/lib/api/siteSettings";
 import { getSafeImageUrl, isVideoMediaUrl, uploadDocumentToSupabase } from "@/src/lib/imageHelper";
 import { isMediaCarouselValue, parseMediaList } from "@/src/lib/mediaCarousel";
 import { AssetImage } from "@/src/components/ui/creative-ledger/AssetImage";
 import { PortfolioVideo } from "@/src/components/ui/creative-ledger/PortfolioVideo";
-import { translateText, TranslateLang } from "@/src/lib/translate";
+import { confirmDiscard, useDraftWarning } from "../useDraftGuard";
+import type { TranslateLang } from "@/src/lib/translate";
 import { toast } from "sonner";
-import { PageHeader } from "@/src/components/shared/page-header";
 import { Button } from "@/src/components/ui/button";
 import {
   Card,
@@ -38,7 +40,6 @@ import {
   CardDescription,
   CardFooter,
   CardHeader,
-  CardTitle,
 } from "@/src/components/ui/card";
 import {
   Field,
@@ -48,8 +49,9 @@ import {
 } from "@/src/components/ui/field";
 import { Input } from "@/src/components/ui/input";
 import { Textarea } from "@/src/components/ui/textarea";
-import { Spinner } from "@/src/components/ui/empty";
-import { ImageUpload } from "../AdminSharedUI";
+import { ValidatedInput, ValidationIssue } from "../AdminValidatedInput";
+import { useFormFeedback } from "../useFormFeedback";
+import { AdminPageHeader, ImageUpload, PendingUploads } from "../AdminSharedUI";
 import { BilingualInput } from "../AdminBilingualInput";
 import { AdminEditorLanguage } from "../AdminEditorLanguage";
 import { AdminDraftActions, translateBilingual } from "../AdminDraftActions";
@@ -57,7 +59,7 @@ import { Tooltip } from "@/src/components/ui/Tooltip";
 import { WorkDeskContentEditor, WorkDeskImageField } from "./WorkDeskContentEditor";
 import { lanyardImageUrl, workImageUrl } from "@/src/features/work-experience/workDeskContent";
 import { LanyardDesignPreview } from "@/src/features/work-experience/WorkBadge";
-import { applySiteEditorScope, experienceCopyKeys, getSiteEditorScope, hasSiteEditorChanges, siteEditorScopes, type SiteEditorMode, type SiteEditorScope } from "./siteEditorScope";
+import { applySiteEditorScope, experienceCopyKeys, getSiteEditorScope, hasSiteEditorChanges, invalidEditorMedia, siteEditorScopes, type SiteEditorMode, type SiteEditorScope } from "./siteEditorScope";
 import { WorkDeskPreview } from "./WorkDeskPreview";
 import { WorkApproachContentEditor } from "./WorkApproachContentEditor";
 import { portfolioModeLabels, type PortfolioMode } from "@/src/types/portfolioMode";
@@ -85,7 +87,7 @@ function SectionCard({
       <CardHeader className="border-b border-border/70 px-6 py-4">
         <div className="flex items-center gap-2">
           <Icon className="size-4 text-primary shrink-0" />
-          <CardTitle className="text-base">{title}</CardTitle>
+          <h2 className="text-base font-semibold wrap-anywhere">{title}</h2>
         </div>
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
@@ -123,14 +125,16 @@ function TextInput({
       <FieldLabel htmlFor={id} required={required}>
         {label}
       </FieldLabel>
-      <Input
+      <ValidatedInput
         id={id}
+        required={required}
+        aria-describedby={hint ? id + "-hint" : undefined}
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
       />
-      {hint && <FieldDescription>{hint}</FieldDescription>}
+      {hint && <FieldDescription id={id + "-hint"}>{hint}</FieldDescription>}
     </Field>
   );
 }
@@ -195,6 +199,9 @@ function ResumeFileUpload({
   onChange: (url: string) => void;
 }) {
   const [uploading, setUploading] = useState(false);
+  const track = React.useContext(PendingUploads);
+  const issue = React.useContext(ValidationIssue);
+  const invalid = issue?.id === "site-resume";
   const inputRef = useRef<HTMLInputElement>(null);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -206,6 +213,7 @@ function ResumeFileUpload({
     }
 
     setUploading(true);
+    track?.(n => n + 1);
     try {
       const publicUrl = await uploadDocumentToSupabase(file);
       onChange(publicUrl);
@@ -216,17 +224,17 @@ function ResumeFileUpload({
       );
     } finally {
       setUploading(false);
+      track?.(n => n - 1);
       if (inputRef.current) inputRef.current.value = "";
     }
   };
 
-  const fileName = value
-    ? decodeURIComponent(value.split("/").pop()?.split("?")[0] || "CV.pdf")
-    : "";
+  const fileName = value.split("/").pop()?.split("?")[0] || "CV.pdf";
 
   return (
     <Field className="sm:col-span-2 lg:col-span-3">
-      <FieldLabel>Dokumen CV (PDF)</FieldLabel>
+      <FieldLabel htmlFor="site-resume">Dokumen CV (PDF)</FieldLabel>
+      {invalid && <span className="text-sm text-destructive" id="site-resume-error">{issue.message}</span>}
       <input
         ref={inputRef}
         type="file"
@@ -266,10 +274,11 @@ function ResumeFileUpload({
               variant="outline"
               loading={uploading}
               disabled={uploading}
+              id="site-resume" aria-invalid={invalid || undefined} aria-describedby={invalid ? "site-resume-error" : undefined}
               onClick={() => inputRef.current?.click()}
             >
               <Upload className="size-3.5" />
-              <span>{uploading ? "Mengunggah..." : "Ganti File"}</span>
+              <span>{uploading ? "Mengunggah..." : "Ganti berkas"}</span>
             </Button>
             <Tooltip label="Hapus CV" side="top">
               <Button
@@ -277,7 +286,7 @@ function ResumeFileUpload({
                 size="icon"
                 variant="destructive"
                 onClick={() => onChange("")}
-                aria-label="Hapus CV"
+                disabled={uploading} aria-label="Hapus CV"
               >
                 <Trash2 className="size-3.5" />
               </Button>
@@ -287,18 +296,19 @@ function ResumeFileUpload({
       ) : (
         <button
           type="button"
+          id="site-resume" aria-invalid={invalid || undefined} aria-describedby={invalid ? "site-resume-error" : undefined}
           onClick={() => inputRef.current?.click()}
           disabled={uploading}
           className="w-full py-5 px-4 rounded-xl border-2 border-dashed border-border hover:border-primary/50 hover:bg-primary/5 bg-muted/20 transition-all flex items-center justify-center gap-2.5 text-muted-foreground hover:text-primary disabled:opacity-50 cursor-pointer"
         >
           <Upload className="size-4" />
           <span className="text-xs font-semibold">
-            {uploading ? "Mengunggah dokumen..." : "Upload Dokumen CV (PDF, maks 10MB)"}
+            {uploading ? "Mengunggah dokumen..." : "Unggah CV (PDF, maks. 10 MB)"}
           </span>
         </button>
       )}
       <FieldDescription>
-        Unggah file CV dalam format PDF. Kosongkan jika ingin menyembunyikan tombol CV di Section 2.
+        Unggah file CV dalam format PDF. Kosongkan jika ingin menyembunyikan tombol CV di beranda.
       </FieldDescription>
     </Field>
   );
@@ -312,46 +322,43 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
   const [form, setForm] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [savedSettings, setSavedSettings] = useState(DEFAULT_SITE_SETTINGS);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
   const [previewLang, setPreviewLang] = useState<"id" | "en">("id");
   const [heroLang, setHeroLang] = useState<TranslateLang>("id");
   const [translatingKey, setTranslatingKey] = useState<string | null>(null);
 
-  useEffect(() => {
-    siteSettingsApi.get().then((data) => {
-      setForm(data);
-      setSavedSettings(data);
-      setIsLoading(false);
-    });
-  }, []);
+  const loadingNotice = useSettingsForEditing(data => {
+    setForm(data);
+    setSavedSettings(data);
+  });
+  const isLoading = !!loadingNotice;
 
   const activeScope = getSiteEditorScope(mode, portfolioMode);
+  const feedback = useFormFeedback(form);
+  const [uploads, setUploads] = useState<Partial<Record<SiteEditorScope, number>>>({});
+  const trackUpload: React.Dispatch<React.SetStateAction<number>> = update => setUploads(counts => ({
+    ...counts,
+    [activeScope]: typeof update === "function" ? update(counts[activeScope] ?? 0) : update,
+  }));
+  const uploading = (uploads[activeScope] ?? 0) > 0;
   const activeScopes: SiteEditorScope[] = mode === "work-approach" ? [activeScope, "work-approach-label"] : [activeScope];
   const scoped = activeScopes.reduce((draft, scope) => applySiteEditorScope(draft, form, scope), savedSettings);
   const dirtyScopes = siteEditorScopes.filter((scope) => hasSiteEditorChanges(savedSettings, form, scope));
   const isDirty = dirtyScopes.length > 0;
   const isScopeDirty = activeScopes.some((scope) => dirtyScopes.includes(scope));
-  useEffect(() => {
-    if (!isDirty) return;
-    const confirmExit = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = true;
-    };
-    window.addEventListener("beforeunload", confirmExit);
-    return () => window.removeEventListener("beforeunload", confirmExit);
-  }, [isDirty]);
+  useDraftWarning(isDirty || Object.values(uploads).some(count => count > 0), true);
 
-  useEffect(() => {
+  const syncSettings = React.useEffectEvent((event: Event) => {
     if (isLoading || isSubmitting) return;
-    const sync = (event: Event) => {
-      const settings = (event as CustomEvent<SiteSettings>).detail;
-      if (!settings || dirtyScopes.some((scope) => hasSiteEditorChanges(savedSettings, settings, scope))) return;
-      setForm((draft) => dirtyScopes.reduce((updated, scope) => applySiteEditorScope(updated, draft, scope), settings));
-      setSavedSettings(settings);
-    };
+    const settings = (event as CustomEvent<SiteSettings>).detail;
+    if (!settings || dirtyScopes.some((scope) => hasSiteEditorChanges(savedSettings, settings, scope))) return;
+    setForm((draft) => dirtyScopes.reduce((updated, scope) => applySiteEditorScope(updated, draft, scope), settings));
+    setSavedSettings(settings);
+  });
+  useEffect(() => {
+    const sync = (event: Event) => syncSettings(event);
     window.addEventListener(SITE_SETTINGS_UPDATED_EVENT, sync);
     return () => window.removeEventListener(SITE_SETTINGS_UPDATED_EVENT, sync);
-  }, [dirtyScopes, isLoading, isSubmitting, savedSettings]);
+  }, []);
 
   const hero = form.landing_content.hero;
   const showcase = form.landing_content.showcase;
@@ -388,100 +395,70 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
     const key = `${section}-${from}-${to}`;
     setTranslatingKey(key);
     try {
-      if (section === "hero") {
-        const fields = [
-          "intro",
-          "presents",
-          "title",
-        ] as const;
-        const results = await Promise.all(
-          fields.map((k) => translateText(hero[k][from], from, to)),
-        );
-        setForm((f) => {
-          const next = { ...f.landing_content.hero };
-          fields.forEach((k, idx) => {
-            if (results[idx] && next[k][from] === hero[k][from] && next[k][to] === hero[k][to]) {
-              next[k] = { ...next[k], [to]: results[idx] };
-            }
-          });
-          return {
-            ...f,
-            landing_content: { ...f.landing_content, hero: next },
-          };
-        });
-      } else {
-        const fields = ["label", "quote"] as const;
-        const results = await Promise.all(
-          fields.map((k) => translateText(showcase[k][from], from, to)),
-        );
-        setForm((f) => {
-          const next = { ...f.landing_content.showcase };
-          fields.forEach((k, idx) => {
-            next[k] = { ...next[k], [to]: results[idx] || next[k][to] };
-          });
-          return {
-            ...f,
-            landing_content: { ...f.landing_content, showcase: next },
-          };
-        });
-      }
-      toast.success(
-        `Terjemahan ${from.toUpperCase()} → ${to.toUpperCase()} selesai! Silakan periksa hasilnya sebelum menyimpan.`,
-      );
-    } catch {
-      toast.error("Gagal menerjemahkan teks. Coba lagi beberapa saat.");
+      const fields = section === "hero" ? [hero.intro, hero.presents, hero.title] : [showcase.label, showcase.quote];
+      const translated = await Promise.all(fields.map(text => translateBilingual(text, from, to)));
+      if (translated.every((value, i) => value === fields[i])) return false;
+      setForm(current => {
+        const content = current.landing_content;
+        if (section === "hero") {
+          if (content.hero !== hero) return current;
+          const [intro, presents, title] = translated;
+          return { ...current, landing_content: { ...content, hero: { ...hero, intro, presents, title } } };
+        }
+        if (content.showcase !== showcase) return current;
+        const [label, quote] = translated;
+        return { ...current, landing_content: { ...content, showcase: { ...showcase, label, quote } } };
+      });
     } finally {
       setTranslatingKey(null);
     }
   };
 
+  const mediaInvalid = invalidEditorMedia(scoped, mode);
   const handleSave = async () => {
-    if (mode === "hero" && [form.landing_content.hero.backdrop_url, form.landing_content.showcase.video_url]
-      .some(url => url?.trim() && !mediaFieldUrl(url))) {
-      toast.error("Gunakan alamat media HTTPS atau jalur lokal yang diawali /.");
+    if (isSubmitting || uploading) return;
+    if (mediaInvalid) {
+      document.getElementById(mode === "hero" ? "hero-backdrop" : "showcase-video")?.focus();
       return;
     }
     if (mode === "settings") {
-      if ([scoped.linkedin_url, scoped.github_url, scoped.instagram_url, scoped.youtube_url, scoped.resume_url]
-        .some(url => url?.trim() && !mediaUrl(url))) {
-        toast.error("Periksa tautan profil dan CV. Gunakan HTTPS atau jalur lokal yang diawali /.");
-        return;
+      if (!scoped.full_name.trim()) return feedback.fail("site-full-name", "Masukkan nama lengkap.");
+      for (const key of ["linkedin", "github", "instagram", "youtube", "resume"] as const) {
+        const url = scoped[`${key}_url`];
+        if (url?.trim() && !mediaUrl(url)) {
+          return feedback.fail("site-" + key, "Gunakan tautan HTTPS atau jalur lokal yang diawali /.");
+        }
       }
       const channelError = validateContactChannels(scoped);
-      if (channelError) {
-        toast.error(channelError);
-        return;
-      }
+      if (channelError) return feedback.fail(channelError.includes("WhatsApp") ? "site-whatsapp" : "site-email", channelError);
     }
     if (mode === "work-approach") {
       const { photoUrl, steps } = scoped.landing_content.work_approach[portfolioMode];
       if (photoUrl.trim() && !workImageUrl(photoUrl.trim())) {
-        toast.error(`Gunakan tautan HTTPS atau path lokal untuk media ${portfolioModeLabels[portfolioMode]}.`);
-        return;
+        return feedback.fail(`work-approach-${portfolioMode}-photo`, "Gunakan tautan HTTPS atau jalur lokal yang diawali /.");
       }
       const emptyStep = steps.findIndex(({ title, description }) =>
         ![title.id, title.en, description.id, description.en].some((text) => text.trim()));
       if (emptyStep >= 0) {
-        toast.error(`Isi atau hapus langkah ${emptyStep + 1} pada ${portfolioModeLabels[portfolioMode]}.`);
-        return;
+        return feedback.fail(`work-approach-${portfolioMode}-${steps[emptyStep].id}-title-${previewLang}`,
+          `Isi atau hapus langkah ${emptyStep + 1} pada ${portfolioModeLabels[portfolioMode]}.`);
       }
-    } else {
+    } else if (mode === "experience" || mode === "settings") {
       const { assets, notes, stickers } = scoped.landing_content.work_desk;
       const strap = scoped.landing_content.work_id_card_lanyard_url;
-      if (strap?.trim() && !lanyardImageUrl(strap)) {
-        toast.error("Gunakan satu gambar untuk tali lanyard dari tautan HTTPS atau jalur lokal yang diawali /.");
-        return;
+      if (mode === "experience" && strap?.trim() && !lanyardImageUrl(strap)) {
+        return feedback.fail("work_id_card_lanyard_url", "Gunakan satu gambar dari tautan HTTPS atau jalur lokal yang diawali /.");
       }
-      const workImages = [
-        ...Object.values(assets),
-        ...notes.map((note) => note.avatar),
-        ...stickers.map((sticker) => sticker.image),
-        scoped.landing_content.work_id_card_holder_url ?? "",
-        scoped.landing_content.work_id_card_image_url ?? "",
-      ];
-      if (workImages.some((url) => url.trim() && !workImageUrl(url))) {
-        toast.error("Periksa URL gambar di Pengalaman Kerja & Organisasi. Gunakan tautan HTTPS atau path /assets/.");
-        return;
+      const workImages = mode === "experience" ? {
+        ...Object.fromEntries(notes.map(note => ["note-avatar-" + note.id, note.avatar])),
+        ...Object.fromEntries(stickers.map(sticker => ["sticker-image-" + sticker.id, sticker.image])),
+        work_id_card_image_url: scoped.landing_content.work_id_card_image_url ?? "",
+      } : {
+        ...Object.fromEntries(Object.entries(assets).map(([key, url]) => ["work-asset-" + key, url])),
+        work_id_card_holder_url: scoped.landing_content.work_id_card_holder_url ?? "",
+      };
+      for (const [id, url] of Object.entries(workImages)) {
+        if (url.trim() && !workImageUrl(url)) return feedback.fail(id, "Gunakan tautan HTTPS atau jalur lokal yang diawali /.");
       }
     }
     setIsSubmitting(true);
@@ -507,29 +484,21 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
     }
   };
 
-  if (isLoading) {
-    return (
-      <div className="flex flex-col items-center justify-center py-24 gap-3">
-        <Spinner className="size-8 text-primary" />
-        <p className="text-muted-foreground text-xs font-medium">
-          Memuat pengaturan situs...
-        </p>
-      </div>
-    );
-  }
+  if (loadingNotice) return loadingNotice;
 
   const quoteLines = (showcase.quote[previewLang] || "")
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
-  const titles = {
-    hero: ["Hero", "Kelola sapaan, judul, dan gambar latar bagian pembuka."],
-    "about-me": ["About Me", "Kelola kutipan dan video pada section Tentang Saya di beranda."],
-    experience: ["Meja Kerja & Dialog", "Kelola slide sticky notes, stiker, ID Card, dan tali lanyard."],
-    "work-approach": ["Cara Saya Bekerja", "Kelola teks, media (foto/video), dan langkah kerja pada Section 5 di halaman portofolio."],
-    settings: ["Pengaturan Situs", "Kelola identitas, kontak, tooltip, navigasi, dan posisi aset."],
+  const descriptions = {
+    hero: "Kelola sapaan, judul, dan gambar latar bagian pembuka.",
+    "about-me": "Kelola kutipan dan media pada bagian Tentang Saya di beranda.",
+    experience: "Kelola slide catatan, stiker, kartu identitas, dan tali lanyard.",
+    "work-approach": "Kelola teks, foto, video, dan langkah kerja di beranda.",
+    settings: "Kelola identitas, kontak, tooltip, navigasi, dan posisi aset.",
   };
-  const [title, description] = titles[mode];
+  const title = adminLabels[mode];
+  const description = descriptions[mode];
   const updateDesk: React.ComponentProps<typeof WorkDeskContentEditor>["onChange"] = (update) => setForm((current) => ({
     ...current,
     landing_content: { ...current.landing_content, work_desk: update(current.landing_content.work_desk) },
@@ -563,6 +532,8 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
         return { ...note, title, text };
       })),
     ]);
+    if (labels.every(([key, value]) => value === workDesk.labels[key]) &&
+        notes.every((note, i) => note.title === workDesk.notes[i].title && note.text === workDesk.notes[i].text)) return false;
     updateDesk((current) => current === workDesk ? {
       ...current,
       labels: { ...current.labels, ...Object.fromEntries(labels) },
@@ -584,6 +555,8 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
         return { ...step, title, description };
       })),
     ]);
+    if (label === approach.label && title === copy.title && description === copy.description && photoAlt === copy.photoAlt &&
+        steps.every((step, i) => step.title === copy.steps[i].title && step.description === copy.steps[i].description)) return false;
     updateApproach((current) => ({
       ...current,
       label: current.label === approach.label ? label : current.label,
@@ -591,10 +564,10 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
     }));
   };
   const sectionTitles = {
-    hero: "Section 1 — Hero",
-    "about-me": "Section 2 — Tentang Saya",
-    experience: "Konten Meja Kerja",
-    "work-approach": "Section 5 — Cara Saya Bekerja",
+    hero: "Sapaan, judul, dan latar",
+    "about-me": "Kutipan dan media",
+    experience: "Konten meja kerja",
+    "work-approach": "Konten cara kerja",
   };
   const translators = {
     hero: (from: TranslateLang, to: TranslateLang) => handleTranslateSection("hero", from, to),
@@ -609,32 +582,37 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
   const draftStatus = mode === "work-approach"
     ? [
       unsavedApproachModes.length > 0 && `Draf belum disimpan di ${unsavedApproachModes.join(" dan ")}`,
-      dirtyScopes.includes("work-approach-label") && "Label Section belum disimpan",
+      dirtyScopes.includes("work-approach-label") && "Label bagian belum disimpan",
     ].filter(Boolean).join(" · ")
     : isScopeDirty && "Perubahan belum disimpan";
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
+      <AdminPageHeader
         title={title}
         actions={draftStatus && <span role="status" className="text-sm font-medium text-muted-foreground">{draftStatus}</span>}
-        description={description}
+        {...(mode === "settings" ? { subtitle: description } : { info: description })}
       />
 
+      <PendingUploads.Provider value={trackUpload}>
+      <ValidationIssue.Provider value={feedback.issue}>
       <AdminEditorLanguage.Provider value={mode === "settings" ? undefined : editorLanguage}>
       <Card>
         {mode !== "settings" && (
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-3 sm:px-6">
-            <CardTitle className={mode === "hero" ? "text-base font-medium" : "text-base"}>
+            <h2 className="text-base font-semibold wrap-anywhere">
               {sectionTitles[mode]}
-            </CardTitle>
+            </h2>
             <AdminDraftActions
+              resetLabel={mode === "experience" ? "Kembalikan data tersimpan" : "Pulihkan bawaan"}
               onTranslate={translators[mode]}
-              onReset={() => setForm((current) => activeScopes.reduce(
-                (draft, scope) => applySiteEditorScope(draft, mode === "experience" ? savedSettings : DEFAULT_SITE_SETTINGS, scope),
-                current,
-              ))}
-              disabled={isSubmitting}
+              onReset={() => {
+                if (confirmDiscard(isScopeDirty)) setForm((current) => activeScopes.reduce(
+                  (draft, scope) => applySiteEditorScope(draft, mode === "experience" ? savedSettings : DEFAULT_SITE_SETTINGS, scope),
+                  current,
+                ));
+              }}
+              disabled={isSubmitting || uploading}
             />
           </CardHeader>
         )}
@@ -667,13 +645,14 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
                   hint="Ditampilkan huruf kapital, muncul huruf demi huruf."
                 />
                 <Field>
-                  <FieldLabel htmlFor="hero-backdrop">Media Latar Hero (Foto / Video / Carousel)</FieldLabel>
+                  <FieldLabel htmlFor="hero-backdrop">Media latar pembuka beranda</FieldLabel>
                   <ImageUpload
                     value={hero.backdrop_url}
                     onChange={(url) => setHero("backdrop_url", url)}
                     label="Unggah Foto / Video Latar"
                   />
-                  {isMediaCarouselValue(hero.backdrop_url) ? (
+                  {mediaInvalid && <p id="media-error" role="alert" className="text-sm text-destructive">Gunakan alamat media HTTPS atau jalur lokal yang diawali /.</p>}
+                  {!mediaInvalid && isMediaCarouselValue(hero.backdrop_url) ? (
                     <FieldDescription>
                       Mode carousel aktif ({parseMediaList(hero.backdrop_url).length} slide). Kelola urutan atau tambah media pada panel di atas.
                     </FieldDescription>
@@ -681,6 +660,8 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
                     <>
                       <Input
                         id="hero-backdrop"
+                        aria-invalid={mediaInvalid}
+                        aria-describedby={mediaInvalid ? "media-error" : undefined}
                         value={hero.backdrop_url}
                         onChange={(e) => setHero("backdrop_url", e.target.value)}
                         placeholder="/assets/creative-ledger/hero/backdrop.webp"
@@ -694,8 +675,8 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
               </FieldGroup>
 
               <div className="flex min-w-0 flex-col gap-1.5">
-                <h4 className="text-xs font-medium leading-normal">Pratinjau Langsung</h4>
-                <div aria-label="Pratinjau langsung Hero" role="region" className="relative flex aspect-video min-h-52 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-2xl border border-border bg-background lg:aspect-auto">
+                <h3 className="text-xs font-medium leading-normal">Pratinjau langsung</h3>
+                <div aria-label="Pratinjau pembuka beranda" role="region" className="relative flex aspect-video min-h-52 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-2xl border border-border bg-background lg:aspect-auto">
                   <AssetImage
                     src={getSafeImageUrl(hero.backdrop_url || DEFAULT_LANDING_CONTENT.hero.backdrop_url)}
                     alt=""
@@ -727,7 +708,7 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
               <FieldGroup>
                 <BilingualInput
                   id="showcase-label"
-                  label="Label Section"
+                  label="Label bagian"
                   value={showcase.label}
                   onChange={(v) => setShowcase("label", v)}
                 />
@@ -748,7 +729,8 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
                     label="Unggah Video / Foto Latar"
                     className="mb-2"
                   />
-                  {isMediaCarouselValue(showcase.video_url) ? (
+                  {mediaInvalid && <p id="media-error" role="alert" className="text-sm text-destructive">Gunakan alamat media HTTPS atau jalur lokal yang diawali /.</p>}
+                  {!mediaInvalid && isMediaCarouselValue(showcase.video_url) ? (
                     <FieldDescription>
                       Mode carousel aktif ({parseMediaList(showcase.video_url).length} slide). Kelola urutan atau tambah media pada panel di atas.
                     </FieldDescription>
@@ -756,6 +738,8 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
                     <>
                       <Input
                         id="showcase-video"
+                        aria-invalid={mediaInvalid}
+                        aria-describedby={mediaInvalid ? "media-error" : undefined}
                         value={showcase.video_url}
                         onChange={(e) => setShowcase("video_url", e.target.value)}
                         placeholder="/assets/creative-ledger/hero/mode-fat.webm"
@@ -769,7 +753,7 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
               </FieldGroup>
 
               <div className="flex min-w-0 flex-col gap-1.5">
-                <h2 className="text-xs font-medium">Pratinjau Langsung</h2>
+                <h3 className="text-xs font-medium">Pratinjau langsung</h3>
                 <div role="region" aria-label="Pratinjau langsung Tentang Saya" className="relative flex aspect-video min-h-52 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-slate-950">
                   {showcase.video_url && (
                     isVideoMediaUrl(showcase.video_url) ? (
@@ -852,7 +836,7 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
                     value={lanyardImageUrl(form.landing_content.work_id_card_lanyard_url)}
                     onChange={(url) => updateCardImage("work_id_card_lanyard_url", url)}
                   />
-                  <Input
+                  <ValidatedInput
                     id="work_id_card_lanyard_url"
                     placeholder="https://… atau /assets/…"
                     value={form.landing_content.work_id_card_lanyard_url ?? ""}
@@ -945,8 +929,8 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
           {/* ===================== SOCIAL BUTTONS ===================== */}
           <SectionCard
             icon={Share2}
-            title="Tombol Sosial Section 2"
-            description="Tombol bulat di kanan atas Section 2. Kosongkan kolom untuk menyembunyikan tombolnya."
+            title="Tombol sosial dan CV"
+            description="Tombol bulat di bagian Tentang saya di beranda. Kosongkan kolom untuk menyembunyikan tombolnya."
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <ResumeFileUpload
@@ -1013,19 +997,27 @@ export default function SiteSettingsManager({ mode, portfolioMode }: { mode: Sit
           </>}
         </CardContent>
 
-        <CardFooter data-admin-card-footer className="border-t border-border/70 px-6 py-4 bg-muted/20 flex flex-wrap items-center justify-end gap-2">
+        <CardFooter data-admin-card-footer className="border-t border-border/70 px-4 sm:px-6 py-4 flex flex-wrap items-center justify-end gap-2">
+          <span className="mr-auto text-xs leading-relaxed text-muted-foreground">
+            {mode === "work-approach"
+              ? `Khusus ${portfolioModeLabels[portfolioMode]}. Label bagian berlaku untuk kedua mode.`
+              : "Berlaku untuk Mode FAT dan Mode Seni."}
+          </span>
+          {uploading && <span role="status" className="text-sm text-muted-foreground">Menunggu unggahan…</span>}
           <Button
             type="button"
             onClick={handleSave}
             loading={isSubmitting}
-            disabled={isSubmitting || !isScopeDirty || translatingKey !== null}
+            disabled={isSubmitting || uploading || !isScopeDirty || translatingKey !== null}
           >
             <Save className="size-4" />
-            <span>{mode === "hero" || mode === "work-approach" ? "Simpan Perubahan" : "Simpan Pengaturan"}</span>
+            <span>Simpan perubahan</span>
           </Button>
         </CardFooter>
       </Card>
       </AdminEditorLanguage.Provider>
+      </ValidationIssue.Provider>
+      </PendingUploads.Provider>
     </div>
   );
 }

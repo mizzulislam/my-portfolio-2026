@@ -12,6 +12,7 @@ import {
 import { Button } from "@/src/components/ui/button";
 import { Input } from "@/src/components/ui/input";
 import { compressImageToWebP } from "@/src/lib/imageCompressor";
+import { useDialogFocus } from "../shared/useDialogFocus";
 import { getSafeImageUrl, uploadMediaToSupabase } from "@/src/lib/imageHelper";
 import {
   buildMediaPresentationUrl,
@@ -74,6 +75,7 @@ export function MediaEditorDialog({
   onApplyUrl,
   onConfirmFileUpload,
 }: MediaEditorDialogProps) {
+  const focus = useDialogFocus();
   const isNewFileCrop = kind === "image" && Boolean(pendingFile);
   const [imageTab, setImageTab] = useState<"pan" | "crop">(isNewFileCrop ? "crop" : "pan");
   const [objectUrl, setObjectUrl] = useState<string>("");
@@ -446,7 +448,7 @@ export function MediaEditorDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[92dvh] overflow-y-auto p-4 sm:p-6">
+      <DialogContent {...focus} className="max-w-2xl max-h-[92dvh] overflow-y-auto p-4 sm:p-6">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
             {kind === "video" ? <Clock className="size-4 text-primary" /> : <Crop className="size-4 text-primary" />}

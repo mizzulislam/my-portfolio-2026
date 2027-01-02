@@ -135,7 +135,7 @@ export default function MessageDetail({
               </div>
               <div className="min-w-0">
                 <CardTitle className="truncate text-base">Isi Pesan</CardTitle>
-                <CardDescription className="truncate">
+                <CardDescription className="wrap-anywhere">
                   Pesan masuk melalui formulir kontak
                 </CardDescription>
               </div>
@@ -183,8 +183,8 @@ export default function MessageDetail({
                 {senderInitial}
               </div>
               <div className="min-w-0 flex-1">
-                <CardTitle className="truncate text-base">{senderName}</CardTitle>
-                <CardDescription className="truncate">
+                <CardTitle className="wrap-anywhere text-base">{senderName}</CardTitle>
+                <CardDescription className="wrap-anywhere">
                   Pengirim Formulir Kontak
                 </CardDescription>
               </div>
@@ -202,7 +202,7 @@ export default function MessageDetail({
                   className="inline-flex min-w-0 items-center gap-1.5 text-sm font-medium text-primary hover:underline"
                 >
                   <Mail className="size-3.5 shrink-0" />
-                  <span className="truncate">{selectedMessage.email}</span>
+                  <span className="min-w-0 wrap-anywhere">{selectedMessage.email}</span>
                 </a>
                 <Tooltip
                   label={copiedEmail ? "Email tersalin" : "Salin email"}

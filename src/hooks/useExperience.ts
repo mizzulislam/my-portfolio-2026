@@ -1,19 +1,21 @@
 import { useState, useEffect, useCallback } from "react";
 import { Experience } from "@/src/types";
 import { experienceApi } from "@/src/lib/api/experience";
-import { toast } from "sonner";
 
 export function useExperience(type: Experience["type"]) {
   const [items, setItems] = useState<Experience[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
+  const [loadFailed, setLoadFailed] = useState(false);
+
   const fetchItems = useCallback(async () => {
     setIsLoading(true);
     try {
-      const data = await experienceApi.getAll(undefined, type);
+      const data = await experienceApi.getAll(type);
+      setLoadFailed(false);
       setItems(data);
-    } catch (err) {
-      toast.error("Gagal memuat data pengalaman");
+    } catch {
+      setLoadFailed(true);
     } finally {
       setIsLoading(false);
     }
@@ -23,5 +25,5 @@ export function useExperience(type: Experience["type"]) {
     fetchItems();
   }, [fetchItems]);
 
-  return { items, isLoading, fetchItems };
+  return { items, isLoading, loadFailed, fetchItems };
 }

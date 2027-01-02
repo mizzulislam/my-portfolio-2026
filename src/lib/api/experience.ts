@@ -1,3 +1,4 @@
+import { readCompleteList } from "./readCompleteList";
 import { supabase } from "../supabase";
 import { Experience } from "@/src/types";
 import { getSafeImageUrl } from "../imageHelper";
@@ -24,17 +25,11 @@ export const experienceApi = {
     return (data ?? []) as (Experience & { id: string })[];
   },
 
-  getAll: async (limit = 100, type?: Experience["type"]) => {
-    const query = supabase.from("experience").select(EXPERIENCE_COLUMNS);
-    if (type) query.eq("type", type);
-    const { data, error } = await query
-      .order("start_date", { ascending: false })
-      .limit(limit);
-    if (error) throw error;
-    return (data || []).map((exp) => ({
-      ...exp,
-      logo_url: getSafeImageUrl(exp.logo_url),
-    })) as Experience[];
+  getAll: async (type: Experience["type"]) => {
+    const items = await readCompleteList<Experience>((from, to) =>
+      supabase.from("experience").select(EXPERIENCE_COLUMNS, { count: "exact" }).eq("type", type)
+        .order("order").order("id").range(from, to));
+    return items.map(exp => ({ ...exp, logo_url: getSafeImageUrl(exp.logo_url) }));
   },
 
   create: async (exp: Omit<Experience, "id">) => {
@@ -63,14 +58,16 @@ export const experienceApi = {
     return data;
   },
 
-  updateOrder: async (id: string, order: number) => {
-    const { data, error } = await supabase
-      .from("experience")
-      .update({ order })
-      .eq("id", id).select("id").single();
-    if (error || !data) throw error ?? new Error("Urutan pengalaman belum tersimpan.");
+  updateOrder: async (type: Experience["type"], items: Experience[]) => {
+    const { data, error } = await supabase.rpc("portfolio_reorder_experience", {
+      p_type: type,
+      p_rows: items.map(({ id, order }) => ({ id, previous: order ?? null })),
+    });
+    if (error?.code === "PGRST202") throw new Error("Migrasi pengurutan pengalaman belum tersedia.");
+    if (error?.code === "PT409") throw new Error("Urutan pengalaman sudah berubah. Periksa daftar terbaru.");
+    if (error || data !== items.length) throw new Error("Penyimpanan urutan belum terkonfirmasi. Periksa daftar terbaru.");
     notifyExperienceUpdated();
-    auditLogger.log("Reorder Experience", "experience", `Urutan pengalaman ID ${id} diubah ke posisi ${order}.`);
+    auditLogger.log("Reorder Experience", "experience", `Urutan ${items.length} pengalaman (${type}) diperbarui.`);
   },
 };
 

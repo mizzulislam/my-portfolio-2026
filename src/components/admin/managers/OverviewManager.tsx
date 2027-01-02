@@ -1,3 +1,4 @@
+import { adminLabels } from "../adminLabels";
 import React, { useEffect, useState } from "react";
 import {
   FolderKanban,
@@ -25,21 +26,18 @@ import {
   CardDescription,
   CardFooter,
   CardHeader,
-  CardTitle,
 } from "@/src/components/ui/card";
 import { Empty } from "@/src/components/ui/empty";
 import { Tooltip } from "@/src/components/ui/Tooltip";
 
-interface OverviewStats {
-  projectsCount: number;
-  certificationsCount: number;
-  certCategoriesCount: number;
-  experienceCount: number;
-  skillsCount: number;
-  messagesCount: number;
-  unreadMessagesCount: number;
-  aboutPhotosCount: number;
-}
+type OverviewStats = {
+  projectsCount: number | null;
+  certificationsCount: number | null;
+  certCategoriesCount: number | null;
+  experienceCount: number | null;
+  messagesCount: number | null;
+  unreadMessagesCount: number | null;
+};
 
 interface RecentMessage {
   id: string;
@@ -50,89 +48,59 @@ interface RecentMessage {
   is_read: boolean;
 }
 
-// Count-only cache belongs to this authenticated CMS session. Never retain inbox text.
-export type OverviewCache = { stats: OverviewStats; until: number };
-
 interface OverviewManagerProps {
   onNavigate: (menuKey: string) => void;
   userEmail?: string;
-  cache: React.MutableRefObject<OverviewCache | null>;
 }
 
 export default function OverviewManager({
   onNavigate,
   userEmail,
-  cache,
 }: OverviewManagerProps) {
-  const [stats, setStats] = useState<OverviewStats>({
-    projectsCount: 0,
-    certificationsCount: 0,
-    certCategoriesCount: 0,
-    experienceCount: 0,
-    skillsCount: 0,
-    messagesCount: 0,
-    unreadMessagesCount: 0,
-    aboutPhotosCount: 0,
-  });
-  const [recentMessages, setRecentMessages] = useState<RecentMessage[]>([]);
+  const [stats, setStats] = useState<OverviewStats | null>(null);
+  const [recentMessages, setRecentMessages] = useState<RecentMessage[] | null>(null);
+  const [refreshedAt, setRefreshedAt] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
-
-  const fetchOverviewData = async (force = false) => {
-    const cached = !force && cache.current && cache.current.until > Date.now() ? cache.current.stats : null;
-    setIsLoading(true);
-    try {
-      const counts = cached ? [] : [
-        supabase.from("projects").select("id", { count: "exact", head: true }),
-        supabase.from("certifications").select("id", { count: "exact", head: true }),
-        supabase.from("cert_categories").select("id", { count: "exact", head: true }),
-        supabase.from("experience").select("id", { count: "exact", head: true }),
-        supabase.from("skills").select("id", { count: "exact", head: true }),
-        supabase.from("messages").select("id", { count: "exact", head: true }),
-        supabase
-          .from("messages")
-          .select("id", { count: "exact", head: true })
-          .eq("is_read", false),
-        supabase.from("about_photos").select("id", { count: "exact", head: true }),
-      ];
-      const results = await Promise.all([
-        ...counts,
-        supabase
-          .from("messages")
-          .select("id, name, email, message, created_at, is_read")
-          .order("created_at", { ascending: false })
-          .limit(4),
-      ]);
-
-      const failure = results.find((result) => result.error);
-      if (failure) throw failure.error;
-      const [projCount, certCount, catCount, expCount, skillCount, msgCount, unreadCount, photoCount] = results.map((result) => result.count);
-      const latestMessages = results.at(-1)?.data;
-
-      const next = cached ?? {
-        projectsCount: projCount || 0,
-        certificationsCount: certCount || 0,
-        certCategoriesCount: catCount || 0,
-        experienceCount: expCount || 0,
-        skillsCount: skillCount || 0,
-        messagesCount: msgCount || 0,
-        unreadMessagesCount: unreadCount || 0,
-        aboutPhotosCount: photoCount || 0,
-      };
-      if (!cached) cache.current = { stats: next, until: Date.now() + 15000 };
-      setStats(next);
-
-      setRecentMessages((latestMessages as RecentMessage[]) || []);
-    } catch {
-      toast.error("Gagal memuat data statistik dashboard.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const failed = stats && (Object.values(stats).some(value => value == null) || recentMessages === null);
+  const refresh = () => setAttempt(value => value + 1);
 
   useEffect(() => {
-    fetchOverviewData();
-  }, []);
+    let active = true;
+    setIsLoading(true);
+    const options = { count: "exact", head: true } as const;
+    const count = async (query: PromiseLike<{ count: number | null; error: unknown }>) => {
+      try {
+        const result = await query;
+        return result.error ? null : result.count;
+      } catch { return null; }
+    };
+    const latest = async () => {
+      try {
+        const { data, error } = await supabase.from("messages")
+          .select("id, name, email, message, created_at, is_read")
+          .order("created_at", { ascending: false }).limit(4);
+        return error ? null : data as RecentMessage[] | null;
+      } catch { return null; }
+    };
+    Promise.all([
+      count(supabase.from("projects").select("id", options)),
+      count(supabase.from("certifications").select("id", options)),
+      count(supabase.from("cert_categories").select("id", options)),
+      count(supabase.from("experience").select("id", options).eq("type", "work")),
+      count(supabase.from("messages").select("id", options)),
+      count(supabase.from("messages").select("id", options).eq("is_read", false)),
+      latest(),
+    ]).then(([projectsCount, certificationsCount, certCategoriesCount, experienceCount, messagesCount, unreadMessagesCount, messages]) => {
+      if (!active) return;
+      setStats({ projectsCount, certificationsCount, certCategoriesCount, experienceCount, messagesCount, unreadMessagesCount });
+      setRecentMessages(messages);
+      setRefreshedAt(new Date().toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta" }));
+      setIsLoading(false);
+    });
+    return () => { active = false; };
+  }, [attempt]);
 
   const handleExportBackup = async (scope: "content" | "inbox" = "content") => {
     setIsExporting(true);
@@ -141,7 +109,7 @@ export default function OverviewManager({
       auditLogger.log("Export Backup JSON", "system", `Ekspor ${scope} dari ${tables} tabel (${rows} baris).`);
       toast.success(`Cadangan diunduh. ${tables} tabel dan ${rows} baris.`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Gagal mengekspor data backup.");
+      toast.error(error instanceof Error ? error.message : "Gagal mengunduh cadangan.");
     } finally {
       setIsExporting(false);
     }
@@ -150,17 +118,17 @@ export default function OverviewManager({
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="Portfolio Command Center"
-        description="Ringkasan eksekutif, metrik performa konten, dan kontrol terpusat portofolio Anda."
+        title={adminLabels.overview}
+        description="Jumlah konten portofolio, pesan terbaru, dan pintasan pengelolaan."
         actions={
-          <Tooltip label="Refresh Data" side="bottom">
+          <Tooltip label="Muat ulang data" side="bottom">
             <Button
               type="button"
               variant="outline"
               size="icon"
-              onClick={() => void fetchOverviewData(true)}
+              onClick={refresh}
               disabled={isLoading}
-              aria-label="Refresh Data"
+              aria-label="Muat ulang data"
             >
               <RefreshCw className={isLoading ? "animate-spin" : ""} />
             </Button>
@@ -168,42 +136,47 @@ export default function OverviewManager({
         }
       />
 
+      <div role="status" className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+        {isLoading ? "Memuat ringkasan…" : <>
+          <span>Terakhir diperiksa pukul {refreshedAt} WIB</span>
+          {failed && <>
+            <span>Data bertanda — gagal dimuat.</span>
+            <Button variant="outline" size="sm" onClick={refresh}>Coba lagi</Button>
+          </>}
+        </>}
+      </div>
+
       {/* KPI Metrics Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <DashboardKpiCard
-          label="Total Proyek"
-          value={isLoading ? "-" : stats.projectsCount}
+          label="Total proyek"
+          value={isLoading ? "…" : stats?.projectsCount ?? "—"}
           sublabel="Karya di portofolio"
           icon={FolderKanban}
           tone="blue"
           onClick={() => onNavigate("projects")}
         />
         <DashboardKpiCard
-          label="Lisensi & Sertifikat"
-          value={isLoading ? "-" : stats.certificationsCount}
-          sublabel={`${stats.certCategoriesCount} Kategori`}
+          label="Sertifikat dan lisensi"
+          value={isLoading ? "…" : stats?.certificationsCount ?? "—"}
+          sublabel={isLoading ? "" : `${stats?.certCategoriesCount ?? "—"} kategori`}
           icon={Award}
           tone="emerald"
           onClick={() => onNavigate("certifications")}
         />
         <DashboardKpiCard
-          label="Pesan Masuk"
-          value={isLoading ? "-" : stats.messagesCount}
-          sublabel={
-            stats.unreadMessagesCount > 0
-              ? `${stats.unreadMessagesCount} Belum Dibaca`
-              : "Semua Sudah Dibaca"
-          }
+          label="Pesan masuk"
+          value={isLoading ? "…" : stats?.messagesCount ?? "—"}
+          sublabel={isLoading ? "" : stats?.unreadMessagesCount == null ? "— belum dibaca"
+            : `${stats.unreadMessagesCount} belum dibaca`}
           icon={Mail}
-          tone={stats.unreadMessagesCount > 0 ? "amber" : "purple"}
+          tone={stats?.unreadMessagesCount ? "amber" : "purple"}
           onClick={() => onNavigate("messages")}
         />
         <DashboardKpiCard
-          label="Pengalaman & Keahlian"
-          value={
-            isLoading ? "-" : stats.experienceCount + stats.skillsCount
-          }
-          sublabel={`${stats.experienceCount} Karir - ${stats.skillsCount} Tools`}
+          label="Pengalaman kerja"
+          value={isLoading ? "…" : stats?.experienceCount ?? "—"}
+          sublabel="Pekerjaan dan magang"
           icon={Briefcase}
           tone="rose"
           onClick={() => onNavigate("experience-work")}
@@ -214,8 +187,8 @@ export default function OverviewManager({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="min-w-0 lg:col-span-1">
           <CardHeader className="border-b border-border/70 px-6 py-4">
-            <CardTitle className="truncate text-base">Aksi Cepat</CardTitle>
-            <CardDescription className="truncate" title="Pintasan pengelolaan konten dan pencadangan data.">
+            <h2 className="text-base font-semibold wrap-anywhere">Aksi cepat</h2>
+            <CardDescription className="wrap-anywhere" title="Pintasan pengelolaan konten dan pencadangan data.">
               Pintasan pengelolaan konten dan pencadangan data.
             </CardDescription>
           </CardHeader>
@@ -264,7 +237,7 @@ export default function OverviewManager({
             >
               <span className="inline-flex items-center gap-2">
                 <ShieldCheck className="size-4 text-primary" />
-                System Health & Audit
+                Status sistem
               </span>
               <ChevronRight className="size-4 text-muted-foreground" />
             </Button>
@@ -275,20 +248,23 @@ export default function OverviewManager({
               className="mt-2"
             >
               <Download className="size-4" />
-              Ekspor Konten JSON
+              Ekspor konten JSON
             </Button>
+            <p className="text-xs text-muted-foreground">Berisi data dan referensi media. Berkas media perlu dicadangkan terpisah.</p>
           </CardContent>
         </Card>
 
         <Card className="min-w-0 lg:col-span-2 overflow-hidden flex flex-col">
           <CardHeader className="border-b border-border/70 px-6 py-4">
-            <CardTitle className="truncate text-base">Pesan Masuk Terbaru</CardTitle>
-            <CardDescription className="truncate" title="Ringkasan 4 pesan terakhir dari formulir kontak.">
+            <h2 className="text-base font-semibold wrap-anywhere">Pesan masuk terbaru</h2>
+            <CardDescription className="wrap-anywhere" title="Ringkasan 4 pesan terakhir dari formulir kontak.">
               Ringkasan 4 pesan terakhir dari formulir kontak.
             </CardDescription>
           </CardHeader>
           <CardContent className="p-0 flex-1">
-            {recentMessages.length === 0 ? (
+            {isLoading ? <p className="p-6 text-sm">Memuat pesan…</p>
+            : !recentMessages ? <p className="p-6 text-sm">Pesan terbaru gagal dimuat.</p>
+            : recentMessages.length === 0 ? (
               <Empty
                 icon={Mail}
                 title="Belum ada pesan masuk"
@@ -299,8 +275,7 @@ export default function OverviewManager({
                 {recentMessages.map((msg) => (
                   <div
                     key={msg.id}
-                    onClick={() => onNavigate("messages")}
-                    className="px-6 py-4 flex items-start justify-between gap-4 hover:bg-muted/30 transition-colors cursor-pointer"
+                    className="px-6 py-4 flex items-start justify-between gap-4 wrap-anywhere"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -318,12 +293,12 @@ export default function OverviewManager({
                     <div className="flex flex-col items-end gap-1.5 shrink-0">
                       <span className="text-[11px] text-muted-foreground tabular-nums">
                         {new Date(msg.created_at).toLocaleDateString("id-ID", {
-                          day: "2-digit",
+                          timeZone: "Asia/Jakarta", day: "2-digit",
                           month: "short",
                         })}
                       </span>
                       {!msg.is_read && (
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-none text-[11px] font-medium leading-none uppercase tracking-wider bg-amber-500/15 text-amber-400 border border-amber-500/35">
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded-none text-[11px] font-medium leading-none uppercase tracking-wider bg-amber-500/15 text-amber-900 dark:text-amber-300 border border-amber-500/35">
                           Baru
                         </span>
                       )}
@@ -340,7 +315,7 @@ export default function OverviewManager({
               size="sm"
               onClick={() => onNavigate("messages")}
             >
-              Lihat Semua
+              Buka pesan masuk
               <ChevronRight className="size-4" />
             </Button>
           </CardFooter>

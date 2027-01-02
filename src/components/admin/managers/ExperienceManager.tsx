@@ -1,3 +1,6 @@
+import { useFormFeedback, useEditFocus } from "../useFormFeedback";
+import { adminLabels } from "../adminLabels";
+import { confirmDiscard, useDraftForm, useDraftWarning } from "../useDraftGuard";
 import { BilingualInput } from "../AdminBilingualInput";
 import { AdminDraftActions, translateDraftFields } from "../AdminDraftActions";
 import { AdminDraftPreview, DraftContentCard } from "../AdminDraftPreview";
@@ -52,7 +55,7 @@ import {
   AdminEmptyState,
   AdminPageHeader,
 } from "../AdminSharedUI";
-import { AdminListFilter, AdminListSearch, matchesListSearch } from "../AdminListControls";
+import { AdminOrderButtons, type OrderPosition, AdminListStatus, AdminListFilter, AdminListSearch, matchesListSearch } from "../AdminListControls";
 import AdminSortDropdown, { SortOption } from "../AdminSortDropdown";
 import { Tooltip } from "@/src/components/ui/Tooltip";
 
@@ -60,11 +63,13 @@ function SortableExperienceCard({
   item,
   onEdit,
   onDelete,
+  position,
   isDraggable = false,
 }: {
   item: Experience;
   onEdit: (item: Experience) => void;
   onDelete: (id: string) => void;
+  position: OrderPosition;
   isDraggable?: boolean;
 }) {
   const {
@@ -90,11 +95,13 @@ function SortableExperienceCard({
       className={`p-5 bg-card border rounded-2xl relative group overflow-hidden transition-all duration-200 shadow-xs ${isDragging ? "border-primary cms-drag-glow" : "border-border/80 hover:border-primary/40"}`}
     >
       {isDraggable && (
-        <Tooltip label="Drag to reorder" side="top">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <Tooltip label="Seret untuk mengubah urutan" side="top">
           <div
             {...attributes}
             {...listeners}
-            className="absolute top-4 left-4 size-8 rounded-lg bg-muted/60 border border-border cursor-grab active:cursor-grabbing text-muted-foreground hover:text-primary hover:bg-primary/10 transition-all flex items-center justify-center"
+            aria-label={`Pindahkan ${item.role} di ${item.company}`}
+            className="size-11 touch-none rounded-lg bg-muted/60 border border-border cursor-grab active:cursor-grabbing text-muted-foreground hover:text-primary hover:bg-primary/10 transition-all flex items-center justify-center"
           >
             <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
               <circle cx="5" cy="4" r="1.5" />
@@ -106,10 +113,12 @@ function SortableExperienceCard({
             </svg>
           </div>
         </Tooltip>
+        <AdminOrderButtons label={`${item.role} di ${item.company}`} {...position} />
+        </div>
       )}
 
-      <div className="flex items-start justify-between gap-4">
-        <div className={cn("flex items-start gap-3.5 min-w-0 flex-1", isDraggable && "pl-10")}>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-[min(100%,12rem)] flex-1 items-start gap-3.5 wrap-anywhere">
           <div
             className={`size-11 rounded-xl flex items-center justify-center shrink-0 border ${item.type === "work" ? "bg-primary/10 border-primary/20 text-primary" : "bg-emerald-500/10 border-emerald-500/20 text-emerald-500"}`}
           >
@@ -125,9 +134,9 @@ function SortableExperienceCard({
                 {item.role}
               </h3>
               <span
-                className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${item.type === "work" ? "bg-primary/10 text-primary border-primary/20" : "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"}`}
+                className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${item.type === "work" ? "bg-primary/10 text-accent-foreground border-primary/20" : "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border-emerald-500/20"}`}
               >
-                {item.type === "work" ? "Professional" : "Organizational"}
+                {item.type === "work" ? "Kerja" : "Organisasi"}
               </span>
             </div>
             <p className="text-xs font-medium text-muted-foreground mt-0.5">
@@ -144,8 +153,9 @@ function SortableExperienceCard({
           <Tooltip label="Edit Pengalaman" side="top">
             <button
               type="button"
+              disabled={isDraggable}
               onClick={() => onEdit(item)}
-              aria-label="Edit Pengalaman"
+              aria-label={`Edit ${item.role} di ${item.company}`}
               className="size-8 rounded-xl bg-muted/50 hover:bg-primary/15 text-muted-foreground hover:text-primary border border-border transition-all flex items-center justify-center cursor-pointer"
             >
               <Edit2 size={14} />
@@ -154,8 +164,9 @@ function SortableExperienceCard({
           <Tooltip label="Hapus Pengalaman" side="top">
             <button
               type="button"
+              disabled={isDraggable}
               onClick={() => onDelete(item.id!)}
-              aria-label="Hapus Pengalaman"
+              aria-label={`Hapus ${item.role} di ${item.company}`}
               className="size-8 rounded-xl bg-muted/50 hover:bg-destructive/15 text-muted-foreground hover:text-destructive border border-border transition-all flex items-center justify-center cursor-pointer"
             >
               <Trash2 size={14} />
@@ -186,20 +197,21 @@ function SortableExperienceCard({
   );
 }
 export default function ExperienceManager({ type, onOpenDesk }: { type: Experience["type"]; onOpenDesk: () => void }) {
-  const { items, isLoading, fetchItems } = useExperience(type);
-  const pageTitle = type === "work" ? "Work Experience" : "Organizational Experience";
+  const { items, isLoading, loadFailed, fetchItems } = useExperience(type);
+  const pageTitle = type === "work" ? adminLabels["experience-work"] : adminLabels["experience-org"];
   const entityLabel = type === "work" ? "Perusahaan / instansi" : "Organisasi";
   const periodLabel = type === "work" ? "Periode Kerja" : "Periode Organisasi";
   const [isReordering, setIsReordering] = useState(false);
   const [pendingOrder, setPendingOrder] = useState<Experience[]>([]);
+  useDraftWarning(pendingOrder.length > 0);
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
+    saveOrder?: boolean;
     title: string;
     message: string;
     onConfirm: () => void;
   } | null>(null);
-  const [dragSuccess, setDragSuccess] = useState(false);
-  const [form, setForm] = useState<Experience>({
+  const [form, setForm, replaceForm, dirty] = useDraftForm<Experience>({
     company: "",
     role: "",
     type,
@@ -216,6 +228,8 @@ export default function ExperienceManager({ type, onOpenDesk }: { type: Experien
   });
   const [editId, setEditId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const feedback = useFormFeedback(form, !form.company.trim() || !form.role.trim() ? "en" : undefined);
+  useEditFocus(editId, "exp-company", isLoading);
   const [searchQuery, setSearchQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState("all");
   const [sortBy, setSortBy] = useState<string>("order");
@@ -259,13 +273,13 @@ export default function ExperienceManager({ type, onOpenDesk }: { type: Experien
       const valB = parseEducationDate(b.start_date ?? "") || (b.start_date ?? "").toLowerCase();
       return sortOrder === "asc" ? valA.localeCompare(valB) : valB.localeCompare(valA);
     }
-    const orderA = a.order ?? 0;
-    const orderB = b.order ?? 0;
+    const orderA = a.order ?? Infinity;
+    const orderB = b.order ?? Infinity;
     return sortOrder === "asc" ? orderA - orderB : orderB - orderA;
   });
   const reorderItems = pendingOrder.length > 0
     ? pendingOrder
-    : [...items].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    : [...items].sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity));
   const visibleItems = isReordering ? reorderItems : sortedExperiences;
 
   const sensors = useSensors(
@@ -275,32 +289,33 @@ export default function ExperienceManager({ type, onOpenDesk }: { type: Experien
     }),
   );
 
+  const moveExperience = (from: number, to: number) => {
+    if (isSubmitting || from < 0 || to < 0) return;
+    setPendingOrder(arrayMove(reorderItems, from, to));
+  };
+
   const handleDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
-    if (!over || active.id === over.id) return;
+    if (isSubmitting || !over || active.id === over.id) return;
     const oldIndex = reorderItems.findIndex((item) => item.id === active.id);
     const newIndex = reorderItems.findIndex((item) => item.id === over.id);
     if (oldIndex < 0 || newIndex < 0) return;
-    setPendingOrder(arrayMove(reorderItems, oldIndex, newIndex));
+    moveExperience(oldIndex, newIndex);
   };
 
   const handleConfirmOrder = async () => {
+    if (isSubmitting || !pendingOrder.length) return;
+    setConfirmModal(null);
+    setIsSubmitting(true);
     try {
-      await Promise.all(
-        pendingOrder.map((item, index) =>
-          experienceApi.updateOrder(item.id!, index + 1)
-        ),
-      );
-      setPendingOrder([]);
-      setConfirmModal(null);
-      setIsReordering(false);
-      setDragSuccess(true);
-      setTimeout(() => setDragSuccess(false), 3000);
+      await experienceApi.updateOrder(type, pendingOrder);
       toast.success("Urutan berhasil diperbarui!");
-      fetchItems();
     } catch (err) {
-      console.error(err);
-      toast.error("Gagal memperbarui urutan");
+      toast.error(err instanceof Error ? err.message : "Gagal memperbarui urutan.");
+    } finally {
+      handleDiscardOrder();
+      await fetchItems();
+      setIsSubmitting(false);
     }
   };
 
@@ -310,7 +325,7 @@ export default function ExperienceManager({ type, onOpenDesk }: { type: Experien
   };
 
   const resetForm = () => {
-    setForm({
+    replaceForm({
       company: "",
       role: "",
       type,
@@ -329,10 +344,10 @@ export default function ExperienceManager({ type, onOpenDesk }: { type: Experien
   };
 
   const handleSave = async () => {
-    if (!form.role.trim() || !form.company.trim())
-      return toast.error("Jabatan dan instansi wajib diisi.");
-    if (!editId && !form.start_date?.trim())
-      return toast.error("Pilih tanggal mulai pengalaman.");
+    if (isSubmitting || isReordering || isLoading || loadFailed) return;
+    if (!form.company.trim()) return feedback.fail("exp-company-en", `Isi ${entityLabel.toLowerCase()} dalam bahasa Inggris (EN).`, "en");
+    if (!form.role.trim()) return feedback.fail("exp-role-en", "Isi jabatan dalam bahasa Inggris (EN).", "en");
+    if (!editId && !form.start_date?.trim()) return feedback.fail("experience-period", "Pilih tanggal mulai pengalaman.");
     setIsSubmitting(true);
     try {
       const dataToSave = {
@@ -348,7 +363,8 @@ export default function ExperienceManager({ type, onOpenDesk }: { type: Experien
       };
 
       if (editId) {
-        await experienceApi.update(editId, dataToSave);
+        const { id, order, ...fields } = dataToSave;
+        await experienceApi.update(editId, fields);
         toast.success("Perubahan berhasil disimpan!");
       } else {
         const maxOrder =
@@ -369,39 +385,48 @@ export default function ExperienceManager({ type, onOpenDesk }: { type: Experien
   };
 
   const handleEdit = (item: Experience) => {
-    setForm(item);
+    if (isReordering || isSubmitting || !confirmDiscard(dirty)) return;
+    replaceForm(item);
     setEditId(item.id!);
   };
   const handleDelete = (id: string) => {
+    if (isReordering || isSubmitting) return;
     setConfirmModal({
       isOpen: true,
       title: "Hapus Pengalaman Kerja / Organisasi?",
       message: "Apakah Anda yakin ingin menghapus riwayat pengalaman ini secara permanen?",
       onConfirm: async () => {
+        setConfirmModal(null);
+        setIsSubmitting(true);
         try {
           await experienceApi.delete(id);
+          if (editId === id) resetForm();
           toast.success("Pengalaman berhasil dihapus");
           fetchItems();
         } catch (err) {
           toast.error("Gagal menghapus data");
+        } finally {
+          setIsSubmitting(false);
         }
-        setConfirmModal(null);
       },
     });
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" inert={isSubmitting || isLoading} aria-busy={isSubmitting || isLoading}>
       {/* ── Page Header ── */}
       <AdminPageHeader
         title={pageTitle}
-        subtitle={type === "work" ? "Kelola riwayat kerja, magang, dan kontribusi profesional." : "Kelola jabatan, kegiatan, dan kontribusi organisasi."}
+        info={type === "work" ? "Kelola riwayat kerja, magang, dan kontribusi profesional." : "Kelola jabatan, kegiatan, dan kontribusi organisasi."}
         icon={Briefcase}
         actions={<AdminBtn variant="secondary" onClick={onOpenDesk}>Meja Kerja &amp; Dialog</AdminBtn>}
       />
 
+      <AdminListStatus loading={isLoading} failed={loadFailed} name="pengalaman" hasData={!!items.length} retry={fetchItems} />
+      <div className="flex flex-col gap-6" inert={loadFailed}>
       <AdminCard
-        title={editId ? "Edit Pengalaman" : "Tambah Pengalaman"}
+        feedback={feedback}
+        title={editId ? `Edit pengalaman · ${items.find(item => item.id === editId)?.company || form.company}` : "Tambah pengalaman"}
         compactHeader
         preview={
           <AdminDraftPreview
@@ -450,13 +475,13 @@ export default function ExperienceManager({ type, onOpenDesk }: { type: Experien
         }
         bilingual
         defaultLanguage="en"
-        actions={<AdminDraftActions
+        actions={<AdminDraftActions resetLabel={editId ? "Batalkan edit" : "Kosongkan formulir"}
             onTranslate={translateDraftFields(form, setForm, [["role_id", "role"], ["company_id", "company"], ["location_id", "location"], ["details_id", "details"]])}
-            onReset={resetForm}
-            disabled={isSubmitting}
+            onReset={() => { if (confirmDiscard(dirty)) resetForm(); }}
+            disabled={isSubmitting || isReordering || loadFailed}
           />}
         footer={<>
-          <AdminBtn onClick={handleSave} disabled={isSubmitting}>
+          <AdminBtn onClick={handleSave} disabled={isSubmitting || isReordering || loadFailed}>
             {isSubmitting ? (
               <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
             ) : (
@@ -471,7 +496,7 @@ export default function ExperienceManager({ type, onOpenDesk }: { type: Experien
             <BilingualInput id="exp-company" label={entityLabel} required requiredLanguage="en" value={{ id: form.company_id ?? "", en: form.company }} onChange={({ id, en }) => setForm({ ...form, company_id: id, company: en })} />
             <BilingualInput id="exp-role" label="Jabatan" required requiredLanguage="en" value={{ id: form.role_id ?? "", en: form.role }} onChange={({ id, en }) => setForm({ ...form, role_id: id, role: en })} />
             <PeriodCalendarField
-              id="experience-period"
+              id="experience-period" required={!editId} invalid={feedback.issue?.id === "experience-period"}
               label={periodLabel}
               value={[form.start_date, form.end_date].filter(Boolean).join(" – ")}
               savedStart={parseEducationDate(form.start_date ?? "")}
@@ -527,6 +552,7 @@ export default function ExperienceManager({ type, onOpenDesk }: { type: Experien
                       isOpen: true,
                       title: "Simpan Urutan Baru?",
                       message: "Urutan pengalaman akan diperbarui dan langsung terlihat di halaman portfolio.",
+                      saveOrder: true,
                       onConfirm: handleConfirmOrder,
                     })
                   }
@@ -534,23 +560,26 @@ export default function ExperienceManager({ type, onOpenDesk }: { type: Experien
                   <Check size={16} /> Simpan Urutan
                 </AdminBtn>
               )}
-              <AdminBtn variant="secondary" onClick={handleDiscardOrder}>
+              <AdminBtn variant="secondary" onClick={() => { if (confirmDiscard(pendingOrder.length > 0)) handleDiscardOrder(); }}>
                 <X size={16} /> Batal
               </AdminBtn>
             </>
           ) : (
-            <AdminBtn variant="secondary" onClick={() => setIsReordering(true)}>
+            <AdminBtn variant="secondary" disabled={items.length < 2 || loadFailed} onClick={() => setIsReordering(true)}>
               <GripVertical size={16} />
-              Edit Urutan
+              Atur semua ({items.length})
             </AdminBtn>
           )}
         </div>
         }
       >
 
-        {visibleItems.length === 0 ? (
+        {isReordering && <p role="status" className="mb-3 text-sm text-muted-foreground">Mengurutkan semua entri {pageTitle.toLowerCase()} ({items.length}). Filter dipulihkan setelah selesai.</p>}
+        {visibleItems.length === 0 ? isLoading || loadFailed ? null : (
           <AdminEmptyState
             icon={Briefcase}
+            actionLabel={items.length ? "Hapus filter" : undefined}
+            onAction={() => { setSearchQuery(""); setLocationFilter("all"); }}
             title={items.length ? "Pengalaman tidak ditemukan" : "Belum Ada Pengalaman"}
             description={items.length ? "Ubah kata kunci atau filter lokasi." : "Tambahkan pengalaman melalui formulir di atas."}
           />
@@ -565,12 +594,13 @@ export default function ExperienceManager({ type, onOpenDesk }: { type: Experien
               strategy={rectSortingStrategy}
             >
               <div className="space-y-2.5">
-                {visibleItems.map((item) => (
+                {visibleItems.map((item, index) => (
                   <SortableExperienceCard
                     key={item.id}
                     item={item}
                     onEdit={handleEdit}
                     onDelete={handleDelete}
+                    position={{ index, total: visibleItems.length, move: moveExperience }}
                     isDraggable={isReordering}
                   />
                 ))}
@@ -579,22 +609,19 @@ export default function ExperienceManager({ type, onOpenDesk }: { type: Experien
           </DndContext>
         )}
       </AdminCard>
+      </div>
 
       {/* Custom Confirmation Modal */}
       <AdminConfirmModal
         isOpen={confirmModal?.isOpen || false}
         title={confirmModal?.title || ""}
         message={confirmModal?.message || ""}
+        confirmText={confirmModal?.saveOrder ? "Simpan urutan" : "Hapus pengalaman"}
+        variant={confirmModal?.saveOrder ? "primary" : "danger"}
         onConfirm={confirmModal?.onConfirm || (() => {})}
         onCancel={() => setConfirmModal(null)}
       />
 
-      {/* Notifikasi Sukses */}
-      {dragSuccess && (
-        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[999] bg-green-500/20 border border-green-500/40 text-green-400 px-8 py-4 rounded-2xl font-bold text-sm backdrop-blur-xl shadow-2xl flex items-center gap-3">
-          <Check size={18} /> Urutan berhasil disimpan!
-        </div>
-      )}
     </div>
   );
 }

@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { AdminInfoPanel } from "../AdminTitleInfo";
+import { useSettingsForEditing } from "../useSettingsForEditing";
+import { useDraftForm } from "../useDraftGuard";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, Save, X } from "lucide-react";
 import { arrayMove } from "@dnd-kit/sortable";
@@ -12,13 +15,11 @@ import type { Certificate, CertificateRows } from "../../../types/certification"
 import { certificateSummary, featuredItems, localizeCollection, TRAIL_LIMIT, trailItems } from "../../../features/certifications/collection";
 
 export function CertificationIntroEditor({ certificates, categories, disabled }: CertificateRows & { disabled: boolean }) {
-  const [settings, setSettings] = useState<SiteSettings>();
+  const [settings, setSettings, replaceSettings] = useDraftForm<SiteSettings | undefined>(undefined);
   const [saving, setSaving] = useState(false);
   const collection = useMemo(() => localizeCollection({ certificates, categories }, [], "id"), [certificates, categories]);
-  useEffect(() => {
-    siteSettingsApi.getForEditing().then(setSettings).catch(() => toast.error("Gagal memuat teks sertifikasi."));
-  }, []);
-  if (!settings) return null;
+  const loadingNotice = useSettingsForEditing(replaceSettings);
+  if (!settings) return loadingNotice;
   const content = settings.landing_content.certifications_overview;
   const trail = trailItems(collection.items, collection.categories, content.trailIds);
   const featured = featuredItems(collection.items, collection.categories, content.featuredIds);
@@ -38,8 +39,8 @@ export function CertificationIntroEditor({ certificates, categories, disabled }:
             featuredIds: content.featuredIds === null ? null : featured.map(item => item.id),
           },
         },
-      }, "Konten Section 8 dan arsip sertifikat diperbarui.", "certifications_overview");
-      setSettings(saved);
+      }, "Pengantar sertifikat dan arsip sertifikat diperbarui.", "certifications_overview");
+      replaceSettings(saved);
       toast.success("Konten sertifikasi berhasil disimpan.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Gagal menyimpan konten sertifikasi.");
@@ -51,8 +52,8 @@ export function CertificationIntroEditor({ certificates, categories, disabled }:
     <BilingualInput id={"cert-intro-" + key} label={label} hint={hint} value={content[key]}
       onChange={value => update({ [key]: value })} />
   );
-  return <AdminCard title="Konten Section 8" compactHeader
-    description="Kosongkan teks untuk menghapusnya. Panah ke arsip tetap tersedia jika teks tautan dihapus."
+  return <div inert={saving} aria-busy={saving}><AdminCard title="Pengantar sertifikat" compactHeader
+    info="Kosongkan teks untuk menghapusnya. Panah ke arsip tetap tersedia jika teks tautan dihapus."
     footer={<AdminBtn disabled={saving || disabled} onClick={save}><Save size={16} />Simpan konten sertifikasi</AdminBtn>}>
     <fieldset disabled={saving} className="grid min-w-0 gap-4">
       {field("heading", "Judul bagian")}
@@ -75,7 +76,7 @@ export function CertificationIntroEditor({ certificates, categories, disabled }:
       <ImageSelection kind="featured" disabled={disabled} manual={content.featuredIds !== null}
         images={featured} items={collection.items} onChange={featuredIds => update({ featuredIds })} />
     </fieldset>
-  </AdminCard>;
+  </AdminCard></div>;
 }
 
 function ImageSelection({ kind, disabled, manual, images, items, onChange }: {
@@ -91,21 +92,20 @@ function ImageSelection({ kind, disabled, manual, images, items, onChange }: {
   const name = featured ? "pratinjau" : "jejak";
   const ids = images.map(item => item.id);
   const available = items.filter(item => item.image && !images.some(image => image.image === item.image));
-  return <details className="min-w-0 rounded-xl border p-4">
-    <summary className="cursor-pointer text-sm font-medium">
-      {featured ? "Sertifikat pilihan di beranda" : "Gambar jejak kursor"} · {manual ? "Pilihan sendiri" : "Otomatis"} ({images.length})
-    </summary>
+  const guidance = featured
+    ? "Pilih hingga tiga sertifikat untuk desktop dan ponsel. Urutan pertama di depan, kedua di kiri, ketiga di kanan. Pilihan otomatis mengutamakan kategori kompetensi."
+    : `Pilih hingga ${limit} gambar untuk jejak kursor di sisi kiri dan kanan pada desktop.`;
+  return <AdminInfoPanel
+    label={featured ? "Sertifikat pilihan di beranda" : "Gambar jejak kursor"}
+    status={` · ${manual ? "Pilihan sendiri" : "Otomatis"} (${images.length})`}
+    info={`${guidance} Kosongkan pilihan untuk menyembunyikan ${name} tanpa menghapus sertifikat.`}
+    className="text-sm"
+  >
     <fieldset disabled={disabled} className="mt-4 grid min-w-0 gap-3 text-sm">
       <label className="flex items-center gap-2 font-medium">
         <input type="checkbox" id={"cert-" + kind + "-auto"} checked={!manual} onChange={() => onChange(manual ? null : ids)} />
         Pilih otomatis dari kategori dan urutan arsip
       </label>
-      <p className="text-muted-foreground">
-        {featured
-          ? "Pilih hingga tiga sertifikat untuk desktop dan ponsel. Urutan pertama di depan, kedua di kiri, ketiga di kanan. Pilihan otomatis mengutamakan kategori kompetensi."
-          : "Pilih hingga " + limit + " gambar untuk jejak kursor di sisi kiri dan kanan pada desktop."}
-        {" "}Kosongkan pilihan untuk menyembunyikan {name} tanpa menghapus sertifikat.
-      </p>
       <ol className="grid gap-1">
         {images.map((item, index) => <li key={item.id} className="flex min-w-0 items-center gap-2 border-b py-1">
           <AssetImage className="h-10 w-12 object-contain" src={getSafeImageUrl(item.image)} loading="lazy" alt="" />
@@ -137,5 +137,5 @@ function ImageSelection({ kind, disabled, manual, images, items, onChange }: {
         <AdminBtn variant="secondary" disabled={!ids.length} onClick={() => onChange([])}>Kosongkan {name}</AdminBtn>
       </div>}
     </fieldset>
-  </details>;
+  </AdminInfoPanel>;
 }

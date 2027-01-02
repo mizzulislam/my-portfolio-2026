@@ -24,6 +24,9 @@ Nomor versi berikut memetakan riwayat yang tercatat di Supabase atau nomor berka
 | 20261222000100 | [Pencabutan TRUNCATE](migrations/20261222000100_revoke_public_table_maintenance.sql) | Lokal |
 | 20261222224723 | [Kuota kontak dan revisi proyek](migrations/20261222224723_portfolio_contact_and_project_revision.sql) | Supabase |
 | 20261228014242 | [Urutan atomik dan pencarian inbox](migrations/20261228014242_portfolio_admin_order_and_inbox.sql) | Supabase |
+| 20261230000000 | [Urutan pengalaman per jenis](migrations/20261230000000_portfolio_experience_order.sql) | Supabase |
+
+Sebelum merilis pengurutan pengalaman, terapkan migrasi 20261230000000 pada skema dengan kolom `experience.type` dan `experience.order` (integer). Fungsi `portfolio_reorder_experience` memeriksa seluruh daftar untuk jenis `work` atau `org` dalam satu transaksi.
 
 Untuk Fase 3, jalankan [pemeriksaan metadata](verify_phase3.sql). Kedua fungsi memakai hak pemanggil, memeriksa admin dan memiliki `search_path` kosong. Harapkan `anon_execute = false` dan `authenticated_execute = true`. Pengurutan mengharuskan `id` bertipe UUID dan kolom `order` bertipe integer pada ketiga tabel. Rilis aplikasi setelah kedua fungsi tersedia. Untuk kembali ke aplikasi sebelumnya, pertahankan fungsi tambahan dan hentikan penyuntingan urutan selama pergantian versi.
 

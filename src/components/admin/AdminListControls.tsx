@@ -1,14 +1,54 @@
 import { useId, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, Search, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, Search, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
 import { PortalMenu } from "@/src/components/shared/portal-menu";
 import { Button } from "@/src/components/ui/button";
 import { Input } from "@/src/components/ui/input";
 import { cn } from "@/src/lib/utils";
 
+export type OrderPosition = {
+  index: number;
+  total: number;
+  move: (from: number, to: number) => void;
+};
+
+export function AdminOrderButtons({ label, index, total, move }: OrderPosition & { label: string }) {
+  return <div className="flex shrink-0 items-center gap-1" role="group" aria-label={`${label}, posisi ${index + 1} dari ${total}`}>
+    <span className="min-w-8 text-center text-xs tabular-nums text-muted-foreground">{index + 1}/{total}</span>
+    {([-1, 1] as const).map(step => {
+      const target = index + step;
+      const Icon = step < 0 ? ArrowUp : ArrowDown;
+      const direction = step < 0 ? "Naik" : "Turun";
+      return <Button type="button" key={step} variant="outline" size="icon" className="size-10 pointer-coarse:size-11"
+        disabled={target < 0 || target >= total} aria-label={`${direction} · ${label}`} title={direction}
+        onClick={() => move(index, target)}>
+        <Icon aria-hidden="true" />
+      </Button>;
+    })}
+  </div>;
+}
+
 export type ListOption = { label: string; value: string };
 
 export function matchesListSearch(query: string, ...values: Array<string | null | undefined>) {
-  return values.some((value) => value?.toLocaleLowerCase().includes(query));
+  const needle = query.trim().normalize("NFKC").toLocaleLowerCase("id-ID");
+  return !needle || values.some(value => value?.normalize("NFKC").toLocaleLowerCase("id-ID").includes(needle));
+}
+
+export function AdminListStatus({ loading, failed, name, hasData, retry }: {
+  loading: boolean;
+  failed: boolean;
+  name: string;
+  hasData: boolean;
+  retry: () => void;
+}) {
+  if (loading) return <p role="status" className="text-sm text-muted-foreground">Memuat {name}…</p>;
+  if (!failed) return null;
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-border p-3 text-sm">
+      <span>Gagal memuat {name}.{hasData && " Data terakhir ditampilkan dalam mode baca saja."}</span>
+      <Button type="button" variant="outline" onClick={retry}>Coba lagi</Button>
+    </div>
+  );
 }
 
 export function AdminListSearch({ label, value, onChange, placeholder, className }: {
@@ -25,7 +65,7 @@ export function AdminListSearch({ label, value, onChange, placeholder, className
       <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input ref={input} aria-label={label} placeholder={placeholder ?? label} value={value} onChange={(event) => onChange(event.target.value)} className="h-9 bg-muted/35 pl-9 pr-9" />
       {value && (
-        <Button type="button" variant="ghost" size="table-action" aria-label="Kosongkan pencarian" className="absolute right-0.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+        <Button type="button" variant="ghost" size="table-action" aria-label={`Kosongkan pencarian · ${label}`} className="absolute right-0.5 top-1/2 -translate-y-1/2 text-muted-foreground"
           onClick={() => { onChange(""); input.current?.focus(); }}>
           <X aria-hidden="true" />
         </Button>
@@ -55,7 +95,7 @@ export function AdminListDropdown({ label, summary, icon: Icon, active, classNam
   return (
     <div className={cn("inline-flex min-w-0 max-w-full", className)}>
       <Button ref={trigger} type="button" variant="outline"
-        aria-label={label} aria-expanded={open} aria-controls={open ? id : undefined} aria-haspopup="dialog"
+        aria-label={`${label} · ${summary}`} aria-expanded={open} aria-controls={open ? id : undefined} aria-haspopup="dialog"
         title={summary}
         onClick={() => {
           setOpen(!open);

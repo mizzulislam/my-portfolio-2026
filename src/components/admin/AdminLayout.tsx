@@ -1,3 +1,4 @@
+import { adminLabels } from "./adminLabels";
 import { useTheme } from "@/src/app/ThemeContext";
 import React, { ReactNode, useState, useEffect, useId, useLayoutEffect, useRef } from "react";
 import { User } from "@supabase/supabase-js";
@@ -52,34 +53,35 @@ interface MenuEntry {
 
 const MENU_GROUPS: { id: string; entries: MenuEntry[] }[] = [
   { id: "main", entries: [
-    { key: "overview", label: "Ringkasan", icon: LayoutDashboard },
-    { key: "messages", label: "Pesan", icon: MessageSquare },
+    { key: "overview", label: adminLabels["overview"], icon: LayoutDashboard },
+    { key: "messages", label: adminLabels["messages"], icon: MessageSquare },
   ] },
   {
     id: "content",
     entries: [
-      { key: "hero", label: "Hero", icon: Monitor },
-      { key: "about-me", label: "About Me", icon: UserIcon },
-      { key: "education", label: "Education", icon: GraduationCap, children: [
-        { key: "education-formal", label: "Formal", pageLabel: "Formal Education", icon: BookOpen },
-        { key: "education-nonformal", label: "Non-Formal", pageLabel: "Non-Formal Education", icon: BookMarked },
+      { key: "hero", label: adminLabels["hero"], icon: Monitor },
+      { key: "about-me", label: adminLabels["about-me"], icon: UserIcon },
+      { key: "education", label: "Pendidikan", icon: GraduationCap, children: [
+        { key: "education-formal", label: adminLabels["education-formal"], icon: BookOpen },
+        { key: "education-nonformal", label: adminLabels["education-nonformal"], icon: BookMarked },
       ] },
-      { key: "experience", label: "Experience", icon: Briefcase, children: [
-        { key: "experience-work", label: "Work Experience", icon: Building2 },
-        { key: "experience-org", label: "Organizational Experience", icon: Users },
+      { key: "experience-group", label: "Pengalaman", icon: Briefcase, children: [
+        { key: "experience-work", label: adminLabels["experience-work"], icon: Building2 },
+        { key: "experience-org", label: adminLabels["experience-org"], icon: Users },
+      { key: "experience", label: adminLabels.experience, icon: Briefcase },
       ] },
-      { key: "work-approach", label: "Cara Saya Bekerja", icon: ListChecks },
-      { key: "projects", label: "Proyek Saya", icon: Folder },
-      { key: "skills", label: "Skill", icon: Zap },
-      { key: "certifications", label: "Certificate", icon: Award },
-      { key: "contact", label: "Kontak", icon: Mail },
-      { key: "footer", label: "Footer", icon: PanelBottom },
-      { key: "about", label: "About Photos", icon: Image },
+      { key: "work-approach", label: adminLabels["work-approach"], icon: ListChecks },
+      { key: "projects", label: adminLabels["projects"], icon: Folder },
+      { key: "skills", label: adminLabels["skills"], icon: Zap },
+      { key: "certifications", label: adminLabels["certifications"], icon: Award },
+      { key: "contact", label: adminLabels["contact"], icon: Mail },
+      { key: "footer", label: adminLabels["footer"], icon: PanelBottom },
+      { key: "about", label: adminLabels["about"], icon: Image },
     ],
   },
   { id: "config", entries: [
-    { key: "settings", label: "Pengaturan Situs", icon: Sliders },
-    { key: "system", label: "System & Health", icon: Server },
+    { key: "settings", label: adminLabels["settings"], icon: Sliders },
+    { key: "system", label: adminLabels["system"], icon: Server },
   ] },
 ];
 const topLevelMenus = MENU_GROUPS.flatMap((group) => group.entries);
@@ -123,7 +125,7 @@ function PortfolioModeSwitcher({ portfolioMode, onPortfolioModeChange }: Portfol
     <div
       role="radiogroup"
       aria-label="Mode konten portofolio"
-      className="relative isolate grid h-9 w-24 shrink-0 grid-cols-2 gap-x-[var(--mode-gap)] rounded-xl border border-input bg-card p-[3px] [--mode-gap:0.25rem] md:mr-1 md:w-[12.25rem] md:[--mode-gap:0.375rem]"
+      className="relative isolate grid h-9 w-24 shrink-0 grid-cols-2 gap-x-[var(--mode-gap)] rounded-xl border border-input bg-card p-[3px] [--mode-gap:0.25rem] lg:mr-1 lg:w-[12.25rem] lg:[--mode-gap:0.375rem]"
     >
       <div aria-hidden="true" className="pointer-events-none absolute inset-[3px] grid grid-cols-2 gap-x-[var(--mode-gap)]">
         <span
@@ -146,9 +148,9 @@ function PortfolioModeSwitcher({ portfolioMode, onPortfolioModeChange }: Portfol
             onChange={() => onPortfolioModeChange(value)}
           />
           <span className="flex items-center justify-center gap-1.5 rounded-lg px-1 text-[11px] font-semibold whitespace-nowrap text-muted-foreground hover:text-foreground peer-checked:text-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-ring md:text-xs">
-            <Icon aria-hidden="true" className={cn("hidden size-3.5 shrink-0 md:block", portfolioMode === value && "text-primary")} />
-            <span className="md:hidden">{shortLabel}</span>
-            <span className="hidden md:inline">{portfolioModeLabels[value]}</span>
+            <Icon aria-hidden="true" className={cn("hidden size-3.5 shrink-0 lg:block", portfolioMode === value && "text-primary")} />
+            <span className="lg:hidden">{shortLabel}</span>
+            <span className="hidden lg:inline">{portfolioModeLabels[value]}</span>
           </span>
         </label>
       ))}
@@ -218,19 +220,6 @@ export default function AdminLayout({
     };
   }, []);
 
-  // Auto-collapse desktop sidebar when clicking anywhere outside the sidebar
-  useEffect(() => {
-    if (isCollapsed) return;
-    const handleClickOutsideSidebar = (event: MouseEvent) => {
-      if (!window.matchMedia("(min-width: 768px)").matches) return;
-      const target = event.target as Node;
-      if (sidebarRef.current && !sidebarRef.current.contains(target) && !desktopToggleRef.current?.contains(target)) {
-        setIsCollapsed(true);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutsideSidebar);
-    return () => document.removeEventListener("mousedown", handleClickOutsideSidebar);
-  }, [isCollapsed]);
 
   useEffect(() => {
     if (!isMobileOpen) return;
@@ -263,7 +252,7 @@ export default function AdminLayout({
 
   useEffect(() => {
     if (activeBtnRef.current) {
-      activeBtnRef.current.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      activeBtnRef.current.scrollIntoView({ block: "nearest", behavior: "instant" });
     }
   }, [activeMenu]);
 
@@ -280,7 +269,14 @@ export default function AdminLayout({
       subPage.onBack();
       return;
     }
-    if (breadcrumbParent) setActiveMenu(breadcrumbParent.key);
+    if (breadcrumbParent?.children) {
+      setIsCollapsed(false);
+      setExpandedMenus(current => ({ ...current, [breadcrumbParent.key]: true }));
+      if (!window.matchMedia("(min-width: 768px)").matches) setIsMobileOpen(true);
+      requestAnimationFrame(() => sidebarRef.current?.querySelector<HTMLButtonElement>(
+        `[aria-controls="cms-submenu-${breadcrumbParent.key}"]`,
+      )?.focus());
+    } else if (breadcrumbParent) setActiveMenu(breadcrumbParent.key);
   };
   const previewHref = portfolioMode === "creator" ? "/?mode=seni" : "/";
 
@@ -301,7 +297,7 @@ export default function AdminLayout({
         aria-expanded={submenuId ? expanded : undefined}
         aria-controls={submenuId}
         onClick={() => {
-          if (railOnly) setIsCollapsed(false);
+          if (railOnly && submenuId) setIsCollapsed(false);
           if (submenuId) {
             setExpandedMenus((current) => ({ ...current, [item.key]: railOnly || !current[item.key] }));
             return;
@@ -310,7 +306,7 @@ export default function AdminLayout({
           setIsMobileOpen(false);
         }}
         className={cn(
-          "group flex h-8.5 w-full cursor-pointer items-center overflow-hidden rounded-lg px-1.5 transition-colors",
+          "group flex min-h-8.5 w-full cursor-pointer items-center overflow-hidden rounded-lg px-1.5 transition-colors",
           selected ? "bg-primary text-primary-foreground shadow-xs"
             : containsSelection ? "bg-muted/50 text-foreground"
               : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
@@ -320,7 +316,7 @@ export default function AdminLayout({
           <item.icon size={nested ? 13 : 15} className={cn(!selected && "group-hover:text-primary")} />
         </span>
         {!railOnly && <span className={cn(
-          "min-w-0 flex-1 truncate pr-2 text-left text-[11.5px] font-semibold",
+          "min-w-0 flex-1 wrap-anywhere py-1 pr-2 text-left text-[11.5px] font-semibold",
         )}>{item.label}</span>}
         {submenuId && !railOnly && <ChevronDown aria-hidden="true" size={14} className={cn("mr-1.5 shrink-0 motion-safe:transition-transform", expanded && "rotate-180")} />}
       </button>
@@ -363,7 +359,7 @@ export default function AdminLayout({
               </button>
             ) : (
               <span className="text-[10px] font-medium text-muted-foreground block truncate leading-none">
-                Executive CMS
+                Portal CMS
               </span>
             )}
             <span className="text-xs font-bold text-foreground block truncate mt-0.5">
@@ -375,12 +371,13 @@ export default function AdminLayout({
         <div className="flex items-center gap-1.5 shrink-0">
           <Tooltip label={dbTooltipLabel} side="bottom">
             <div
+              role="status"
               aria-label={`${dbTooltipLabel} (${dbLatencyText})`}
               className={cn(
                 "h-8 rounded-xl border inline-flex items-center gap-1.5 px-1.5 text-[11px] font-semibold tabular-nums min-[420px]:px-2",
                 databaseReady
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-                  : "border-amber-500/30 bg-amber-500/10 text-amber-400",
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+                  : "border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-300",
               )}
             >
               <span
@@ -406,7 +403,7 @@ export default function AdminLayout({
             target="_blank"
             rel="noreferrer"
             className="size-8 rounded-xl bg-primary/10 border border-primary/25 text-primary flex items-center justify-center"
-            aria-label="Live Preview"
+            aria-label="Buka situs publik"
           >
             <ExternalLink size={14} />
           </a>
@@ -448,7 +445,7 @@ export default function AdminLayout({
         </div>
 
         {/* Grouped Navigation Menu */}
-        <nav className="flex-1 py-2.5 px-2 flex flex-col overflow-y-auto no-scrollbar scroll-smooth pb-6">
+        <nav className="flex-1 py-2.5 px-2 flex flex-col overflow-y-auto no-scrollbar motion-safe:scroll-smooth pb-6">
           {MENU_GROUPS.map((group, groupIdx) => (
             <div key={group.id} className={cn(groupIdx > 0 && "mt-1.5")}>
               {groupIdx > 0 && <div role="separator" className={cn("my-2 ml-3.5 h-px bg-border/70", railOnly ? "w-5" : "mr-3.5")} />}
@@ -502,7 +499,7 @@ export default function AdminLayout({
             {!isCollapsed && (
               <div className="min-w-0 pr-3 leading-tight">
                 <p className="truncate text-xs font-semibold">Portfolio 2026</p>
-                <p className="truncate text-[10px] font-medium text-primary">Executive CMS</p>
+                <p className="truncate text-[10px] font-medium text-primary">Portal CMS</p>
               </div>
             )}
           </div>
@@ -514,9 +511,10 @@ export default function AdminLayout({
             <button
               type="button"
               onClick={() => setActiveMenu("overview")}
+              aria-label="Portal CMS"
               className="min-w-0 shrink-0 max-w-[48%] truncate cursor-pointer font-medium transition-colors hover:text-foreground"
             >
-              Executive CMS
+              <span className="hidden lg:inline">Portal </span>CMS
             </button>
             <span className="text-muted-foreground/50 select-none">/</span>
             {breadcrumbParent && (
@@ -524,14 +522,15 @@ export default function AdminLayout({
                 <button
                   type="button"
                   onClick={handleParentBreadcrumbClick}
-                  className="min-w-0 max-w-[30%] truncate cursor-pointer font-medium transition-colors hover:text-foreground"
+                  title={breadcrumbParent.label}
+                  className="min-w-0 shrink-0 max-w-[45%] truncate cursor-pointer font-medium transition-colors hover:text-foreground"
                 >
                   {breadcrumbParent.label}
                 </button>
                 <span className="text-muted-foreground/50 select-none">/</span>
               </>
             )}
-            <span className="text-foreground font-semibold truncate">
+            <span title={currentPageLabel} aria-current="page" className="text-foreground font-semibold truncate">
               {currentPageLabel}
             </span>
           </nav>
@@ -540,12 +539,13 @@ export default function AdminLayout({
           <div className="flex items-center gap-1.5 shrink-0">
             <Tooltip label={dbTooltipLabel} side="bottom">
               <div
+                role="status"
                 aria-label={`${dbTooltipLabel} (${dbLatencyText})`}
                 className={cn(
                   "h-8 px-2.5 rounded-xl border inline-flex items-center gap-1.5 text-[11px] font-semibold tabular-nums transition-colors select-none",
                   databaseReady
-                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-                    : "border-amber-500/30 bg-amber-500/10 text-amber-400",
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+                    : "border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-300",
                 )}
               >
                 <span
@@ -561,12 +561,12 @@ export default function AdminLayout({
             </Tooltip>
 
             <PortfolioModeSwitcher portfolioMode={portfolioMode} onPortfolioModeChange={onPortfolioModeChange} />
-            <Tooltip label="Live Preview" side="bottom">
+            <Tooltip label="Buka situs publik" side="bottom">
               <a
                 href={previewHref}
                 target="_blank"
                 rel="noreferrer"
-                aria-label="Live Preview"
+                aria-label="Buka situs publik"
                 className="size-8 rounded-xl border border-border bg-card hover:bg-muted/60 text-primary shadow-2xs flex items-center justify-center transition-colors"
               >
                 <ExternalLink size={14} />

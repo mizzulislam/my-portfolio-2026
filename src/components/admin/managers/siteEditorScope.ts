@@ -1,3 +1,4 @@
+import { mediaFieldUrl } from "@/src/types/portfolioContent";
 import type { SiteSettings } from "@/src/types/siteSettings";
 import type { WorkDeskContent } from "@/src/features/work-experience/workDeskContent";
 import type { PortfolioMode } from "@/src/types/portfolioMode";
@@ -15,6 +16,12 @@ export function getSiteEditorScope(menu: SiteEditorMode, portfolioMode: Portfoli
 
 export function isSiteEditorMode(mode: string): mode is SiteEditorMode {
   return siteEditorModes.some((scope) => scope === mode);
+}
+
+export function invalidEditorMedia(settings: SiteSettings, mode: SiteEditorMode) {
+  const url = mode === "hero" ? settings.landing_content.hero.backdrop_url
+    : mode === "about-me" ? settings.landing_content.showcase.video_url : "";
+  return Boolean(url?.trim() && !mediaFieldUrl(url));
 }
 
 export const experienceCopyKeys = [
@@ -41,7 +48,7 @@ function equalSettingsValue(left: unknown, right: unknown): boolean {
 }
 
 export function hasSiteEditorChanges(base: SiteSettings, draft: SiteSettings, scope: SiteEditorScope) {
-  return !equalSettingsValue(applySiteEditorScope(base, draft, scope), base);
+  return base !== draft && !equalSettingsValue(applySiteEditorScope(base, draft, scope), base);
 }
 
 function withPositions<T extends { id: string; left: number; top: number; width: number; rotation?: number }>(entries: T[], from: T[]) {
@@ -119,8 +126,11 @@ export function applySiteEditorScope(base: SiteSettings, draft: SiteSettings, mo
     };
   }
 
-  const certificates = new Map(edited.non_formal_certs?.map((entry) => [entry.id, entry]));
-  const educationStyles = new Map(edited.education_desk?.map((entry) => [entry.id, entry.bookStyle]));
+  // Other editors retain these arrays by reference. Only merge positions when they changed.
+  const certificates = edited.non_formal_certs === settings.non_formal_certs
+    ? null : new Map(edited.non_formal_certs?.map((entry) => [entry.id, entry]));
+  const educationStyles = edited.education_desk === settings.education_desk
+    ? null : new Map(edited.education_desk?.map((entry) => [entry.id, entry.bookStyle]));
   return {
     ...base,
     full_name: draft.full_name,
@@ -141,13 +151,13 @@ export function applySiteEditorScope(base: SiteSettings, draft: SiteSettings, mo
       },
       work_id_card_holder_url: edited.work_id_card_holder_url,
       non_formal_prompt_template: edited.non_formal_prompt_template,
-      ...(settings.education_desk && {
+      ...(educationStyles && settings.education_desk && {
         education_desk: settings.education_desk.map((entry) => ({
           ...entry,
           bookStyle: educationStyles.get(entry.id) ?? entry.bookStyle,
         })),
       }),
-      non_formal_certs: settings.non_formal_certs?.map((entry) => {
+      non_formal_certs: !certificates ? settings.non_formal_certs : settings.non_formal_certs?.map((entry) => {
         const editedEntry = certificates.get(entry.id);
         return editedEntry ? { ...entry, stackedPos: editedEntry.stackedPos, spreadPos: editedEntry.spreadPos } : entry;
       }),

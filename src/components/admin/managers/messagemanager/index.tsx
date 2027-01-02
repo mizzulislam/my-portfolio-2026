@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { adminLabels } from "../../adminLabels";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Mail } from "lucide-react";
 import { useMessages } from "../../../../hooks/useMessages";
 import type { AdminBreadcrumbSubPage } from "../../AdminLayout";
@@ -25,7 +26,7 @@ export default function MessageManager({
 }) {
   const {
     setMessages,
-    isLoading,
+    isLoading, busy, loadFailed,
     selectedMessage,
     setSelectedMessage,
     selectedIds,
@@ -50,12 +51,36 @@ export default function MessageManager({
     MESSAGES_PER_PAGE,
     setMessagesPerPage,
   } = useMessages();
+  const origin = useRef<{ id: string; top: number } | null>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const openMessage = (msg: (typeof paginatedMessages)[number]) => {
+    origin.current = { id: msg.id, top: window.scrollY };
+    void handleOpenMessage(msg);
+  };
+  const detailId = selectedMessage?.id;
+  useEffect(() => {
+    if (detailId) {
+      back.current?.focus();
+      window.scrollTo(0, 0);
+    } else if (!isLoading && origin.current) {
+      const { id, top } = origin.current;
+      origin.current = null;
+      const row = document.getElementById("open-message-" + id);
+      if (row) {
+        window.scrollTo({ top, behavior: "instant" });
+        row.focus({ preventScroll: true });
+      } else {
+        document.querySelector<HTMLInputElement>('input[aria-label="Cari pesan"]')?.focus();
+      }
+    }
+  }, [detailId, isLoading]);
   const [isReplyModalOpen, setIsReplyModalOpen] = useState(false);
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
     title: string;
     message: string;
-    onConfirm: () => void;
+    selection?: string[];
+    onConfirm?: () => void;
   } | null>(null);
 
   const handleBackToInbox = useCallback(() => {
@@ -78,22 +103,27 @@ export default function MessageManager({
     return () => onDetailChange?.(null);
   }, [onDetailChange]);
 
+  useEffect(() => {
+    if (confirmModal?.selection && confirmModal.selection !== selectedIds) setConfirmModal(null);
+  }, [confirmModal, selectedIds]);
+
   const triggerDeleteSelected = () => {
     if (selectedIds.length === 0) return;
     setConfirmModal({
       isOpen: true,
       title: "Hapus Pesan Terpilih?",
       message: `Apakah Anda yakin ingin menghapus ${selectedIds.length} pesan terpilih secara permanen?`,
-      onConfirm: async () => {
-        await handleDeleteSelected();
-        setConfirmModal(null);
-      },
+      selection: selectedIds,
     });
   };
 
   return (
     <div className="flex flex-col gap-6">
       {selectedMessage ? (
+        <>
+        <Button ref={back} variant="outline" className="self-start" onClick={handleBackToInbox}>
+          <ChevronLeft aria-hidden="true" /> Kembali ke pesan
+        </Button>
         <MessageDetail
           selectedMessage={selectedMessage}
           onDelete={(id) => {
@@ -120,11 +150,12 @@ export default function MessageManager({
           }}
           onReply={() => setIsReplyModalOpen(true)}
         />
+        </>
       ) : (
         <>
           {/* Page Header */}
           <AdminPageHeader
-            title="Kotak Masuk"
+            title={adminLabels.messages}
             subtitle="Pesan masuk dari formulir kontak web portofolio, tawaran kolaborasi, dan pertanyaan klien."
           />
 
@@ -142,16 +173,24 @@ export default function MessageManager({
               filterStatus={filterStatus}
               setFilterStatus={setFilterStatus}
               onRefresh={fetchMessages}
-              isLoading={isLoading}
+              isLoading={busy}
             />
 
             {/* Message List */}
             <div className="divide-y divide-border/70">
-              {paginatedMessages.length === 0 ? (
+              {isLoading ? (
+                <p role="status" className="py-12 px-4 text-center text-muted-foreground">Memuat pesan…</p>
+              ) : loadFailed ? (
+                <div className="p-4" role="alert">
+                  <AdminEmptyState icon={Mail} title="Gagal memuat pesan" description="Periksa koneksi lalu coba lagi." actionLabel="Coba lagi" onAction={fetchMessages} />
+                </div>
+              ) : paginatedMessages.length === 0 ? (
                 <div className="py-12 px-4">
                   <AdminEmptyState
                     icon={Mail}
-                    title="Tidak Ada Pesan"
+                    title={searchQuery || filterStatus !== "all" ? "Pesan tidak ditemukan" : "Belum ada pesan"}
+                    actionLabel={searchQuery || filterStatus !== "all" ? "Hapus filter" : undefined}
+                    onAction={() => { setSearchQuery(""); setFilterStatus("all"); }}
                     description={
                       searchQuery || filterStatus !== "all"
                         ? "Tidak ada pesan yang cocok dengan kriteria pencarian atau filter yang dipilih."
@@ -163,7 +202,7 @@ export default function MessageManager({
                 paginatedMessages.map((msg) => (
                   <div
                     key={msg.id}
-                    onClick={() => handleOpenMessage(msg)}
+                    onClick={() => openMessage(msg)}
                     className={`group relative flex items-center gap-3 px-3 py-3.5 transition-colors cursor-pointer sm:gap-4 sm:px-5 ${
                       msg.is_read
                         ? "hover:bg-muted/40"
@@ -171,6 +210,7 @@ export default function MessageManager({
                     }`}
                   >
                     <Checkbox
+                      disabled={busy}
                       checked={selectedIds.includes(msg.id)}
                       onClick={(event) => event.stopPropagation()}
                       onCheckedChange={() => toggleSelect(msg.id)}
@@ -181,8 +221,9 @@ export default function MessageManager({
                     />
                     <button
                       type="button"
-                      onClick={event => { event.stopPropagation(); void handleOpenMessage(msg); }}
-                      aria-label={`Buka pesan dari ${msg.name}`}
+                      onClick={event => { event.stopPropagation(); openMessage(msg); }}
+                      id={`open-message-${msg.id}`}
+                      aria-label={`Buka pesan dari ${msg.name} · ${msg.subject?.trim() || 'Pesan Tanpa Subjek'}${msg.is_read ? '' : ' · Belum dibaca'}`}
                       className={`text-left focus-visible:outline focus-visible:outline-ring cursor-pointer w-20 sm:w-28 md:w-48 shrink-0 truncate text-sm ${
                         !msg.is_read
                           ? "font-bold text-foreground"
@@ -197,14 +238,14 @@ export default function MessageManager({
                           !msg.is_read ? "text-foreground font-semibold" : ""
                         }
                       >
-                        Pesan Baru —{" "}
+                        {msg.subject?.trim() || "Pesan Tanpa Subjek"} —{" "}
                       </span>
                       <span className="ml-1 opacity-85">{msg.message}</span>
                     </div>
                     <div className="flex-1 min-w-0 overflow-hidden text-sm whitespace-nowrap text-ellipsis text-muted-foreground sm:hidden">
-                      <span>{msg.message}</span>
+                      <span>{msg.subject?.trim() || "Pesan Tanpa Subjek"} — {msg.message}</span>
                     </div>
-                    <div className="w-12 shrink-0 text-right sm:w-16 text-[11px] font-mono text-muted-foreground uppercase tracking-tighter tabular-nums">
+                    <div title="Waktu Indonesia Barat" className="w-12 shrink-0 text-right sm:w-16 text-[11px] font-mono text-muted-foreground uppercase tracking-tighter tabular-nums">
                       {formatGmailDate(msg.created_at)}
                     </div>
                   </div>
@@ -212,7 +253,7 @@ export default function MessageManager({
               )}
             </div>
 
-            {totalCount > 0 && (
+            {!isLoading && totalCount > 0 && (
               <CardFooter className="flex-wrap justify-between gap-x-4 gap-y-2 rounded-b-2xl border-t border-border/70 bg-muted/20 px-3 py-3.5 sm:px-6">
                 <p aria-live="polite" className="text-sm whitespace-nowrap text-muted-foreground tabular-nums">
                   {(currentPage - 1) * MESSAGES_PER_PAGE + 1}–{Math.min(currentPage * MESSAGES_PER_PAGE, totalCount)} dari {totalCount}
@@ -290,17 +331,24 @@ export default function MessageManager({
           isOpen={isReplyModalOpen}
           onClose={() => setIsReplyModalOpen(false)}
           recipientEmail={selectedMessage.email as string}
-          subject="Balasan Untuk Pesan Anda"
+          subject={`Re: ${selectedMessage.subject?.trim() || "Pesan Tanpa Subjek"}`}
           onSuccess={() => {
             setIsReplyModalOpen(false);
           }}
         />
       )}
       <AdminConfirmModal
-        isOpen={confirmModal?.isOpen || false}
+        isOpen={!!confirmModal?.isOpen && (!confirmModal.selection || confirmModal.selection === selectedIds)}
         title={confirmModal?.title || ""}
         message={confirmModal?.message || ""}
-        onConfirm={confirmModal?.onConfirm || (() => {})}
+        onConfirm={() => {
+          if (confirmModal?.selection) {
+            setConfirmModal(null);
+            void handleDeleteSelected(confirmModal.selection);
+          } else {
+            confirmModal?.onConfirm?.();
+          }
+        }}
         onCancel={() => setConfirmModal(null)}
       />
     </div>

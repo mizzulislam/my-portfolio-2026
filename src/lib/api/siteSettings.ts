@@ -1,3 +1,4 @@
+import { mergeAboutSection, type AboutSection } from "./aboutSection";
 import { publishChange } from "./contentEvents";
 import { supabase } from "../supabase";
 import {
@@ -61,7 +62,7 @@ export const siteSettingsApi = {
   update: async (
     settings: Partial<SiteSettings>,
     auditDetails?: string,
-    landingKey?: keyof SiteSettings["landing_content"],
+    scope?: keyof SiteSettings["landing_content"] | { about: AboutSection },
   ): Promise<SiteSettings> => {
     const updated: SiteSettings = {
       ...normalizeSiteSettings(settings),
@@ -69,8 +70,12 @@ export const siteSettingsApi = {
     };
     const { id: _ignoredId, ...payload } = updated;
 
-    const { data: existing, error: fetchError } = await supabase.from("site_settings")
-      .select("id, updated_at, landing_content").limit(1).maybeSingle();
+    const about = typeof scope === "object" ? scope.about : undefined;
+    const landingKey = typeof scope === "string" ? scope : undefined;
+    const source = supabase.from("site_settings");
+    const { data: existing, error: fetchError } = about
+      ? await source.select("id, updated_at, about_page_content").limit(1).maybeSingle()
+      : await source.select("id, updated_at, landing_content").limit(1).maybeSingle();
 
     if (fetchError) {
       if (isMissingColumnError(fetchError)) throw new Error(MIGRATION_HINT);
@@ -82,11 +87,20 @@ export const siteSettingsApi = {
     }
 
     // Preserve the raw JSON for other sections, including fields this editor doesn't know about.
-    const storedLanding = existing?.landing_content ?? {};
-    if (typeof storedLanding !== "object" || Array.isArray(storedLanding)) {
+    const storedLanding = existing && "landing_content" in existing ? existing.landing_content ?? {} : {};
+    if (!about && (typeof storedLanding !== "object" || Array.isArray(storedLanding))) {
       throw new Error("Konten beranda tidak valid. Periksa pengaturan situs sebelum menyimpan.");
     }
-    const changes = landingKey
+    const changes = about
+      ? {
+          updated_at: updated.updated_at,
+          about_page_content: mergeAboutSection(
+            existing && "about_page_content" in existing ? existing.about_page_content : null,
+            updated.about_page_content,
+            about,
+          ),
+        }
+      : landingKey
       ? {
           updated_at: updated.updated_at,
           ...(landingKey === "contact" && { email: updated.email.trim(), whatsapp_number: updated.whatsapp_number.trim() }),

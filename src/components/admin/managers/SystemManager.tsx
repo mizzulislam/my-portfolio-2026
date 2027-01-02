@@ -1,3 +1,4 @@
+import { adminLabels } from "../adminLabels";
 import React, { useState, useEffect } from "react";
 import {
   ShieldCheck,
@@ -21,7 +22,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/src/components/ui/card";
 import { AdminListFilter, AdminListSearch, matchesListSearch } from "../AdminListControls";
 import {
@@ -56,7 +56,7 @@ export default function SystemManager({ userEmail }: SystemManagerProps) {
   const [auditLoadFailed, setAuditLoadFailed] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedModule, setSelectedModule] = useState<string>("all");
-  const [isExporting, setIsExporting] = useState(false);
+  const [exporting, setExporting] = useState<"content" | "inbox" | null>(null);
   const [isPinging, setIsPinging] = useState(false);
   const [dbLatency, setDbLatency] = useState<number | null>(null);
   const [dbStatus, setDbStatus] = useState<"checking" | "connected" | "error">("checking");
@@ -94,13 +94,18 @@ export default function SystemManager({ userEmail }: SystemManagerProps) {
   }, []);
 
   const handleConfirmClearLogs = () => {
-    auditLogger.clearLogs();
+    if (!auditLogger.clearLogs()) {
+      toast.error("Riwayat di perangkat ini gagal dihapus. Periksa izin penyimpanan browser.");
+      return;
+    }
     loadLogs();
-    toast.success("Riwayat audit log berhasil dibersihkan.");
+    toast.success("Riwayat di perangkat ini berhasil dihapus.");
   };
 
   const handleExportBackup = async (scope: "content" | "inbox" = "content") => {
-    setIsExporting(true);
+    if (exporting) return;
+    if (scope === "inbox" && !window.confirm("Berkas akan berisi nama, alamat email, dan isi pesan pengunjung. Simpan di lokasi pribadi. Unduh seluruh pesan masuk?")) return;
+    setExporting(scope);
     try {
       const { tables, rows } = await downloadCmsBackup(userEmail, scope);
       auditLogger.log("Export Backup JSON", "system", `Ekspor ${scope} dari ${tables} tabel (${rows} baris).`);
@@ -109,7 +114,7 @@ export default function SystemManager({ userEmail }: SystemManagerProps) {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Gagal mengekspor data backup.");
     } finally {
-      setIsExporting(false);
+      setExporting(null);
     }
   };
 
@@ -122,7 +127,7 @@ export default function SystemManager({ userEmail }: SystemManagerProps) {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title="System Health & Audit Trail"
+        title={adminLabels.system}
         description="Pemantauan koneksi database Supabase, pencadangan data, dan riwayat aktivitas administrator."
         actions={
           <>
@@ -138,19 +143,23 @@ export default function SystemManager({ userEmail }: SystemManagerProps) {
             <Button
               type="button"
               onClick={() => void handleExportBackup()}
-              loading={isExporting}
+              loading={exporting === "content"} disabled={!!exporting}
             >
               <Download className="size-4" />
-              <span>Ekspor Konten JSON</span>
+              <span>Ekspor konten JSON</span>
             </Button>
-            <Button variant="outline" onClick={() => void handleExportBackup("inbox")} disabled={isExporting}>
+            <Button variant="outline" onClick={() => void handleExportBackup("inbox")} disabled={!!exporting} loading={exporting === "inbox"}>
               <Download className="size-4" />
-              <span>Ekspor Inbox JSON</span>
+              <span>Ekspor pesan JSON</span>
             </Button>
           </>
         }
       />
 
+      <p className="text-sm text-muted-foreground" role="status">
+        {exporting ? exporting === "inbox" ? "Menyiapkan ekspor pesan…" : "Menyiapkan ekspor konten…"
+          : "Ekspor konten mencakup data dan referensi media. Cadangkan berkas media secara terpisah. Ekspor pesan berisi data pribadi pengunjung."}
+      </p>
       {/* System Diagnostics KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <DashboardKpiCard
@@ -180,8 +189,8 @@ export default function SystemManager({ userEmail }: SystemManagerProps) {
 
       <Card className="overflow-hidden">
         <CardHeader className="px-6 py-4">
-          <CardTitle className="text-base">Riwayat perubahan di database</CardTitle>
-          <CardDescription>50 perubahan terbaru pada konten CMS dan inbox.</CardDescription>
+          <h2 className="text-base font-semibold wrap-anywhere">Riwayat perubahan di database</h2>
+          <CardDescription>50 perubahan terbaru pada konten CMS dan pesan masuk.</CardDescription>
         </CardHeader>
         <CardContent className="p-0">
           {auditLoadFailed ? (
@@ -194,7 +203,7 @@ export default function SystemManager({ userEmail }: SystemManagerProps) {
               {databaseEvents ? "Belum ada perubahan tercatat." : "Memuat riwayat database…"}
             </p>
           ) : (
-            <Table>
+            <Table scrollLabel="Riwayat perubahan di database">
               <TableHeader>
                 <TableRow>
                   <TableHead>Waktu</TableHead>
@@ -225,7 +234,7 @@ export default function SystemManager({ userEmail }: SystemManagerProps) {
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-2">
               <Server className="size-4 text-primary shrink-0" />
-              <CardTitle className="text-base">Riwayat aktivitas di perangkat ini</CardTitle>
+              <h2 className="text-base font-semibold wrap-anywhere">Riwayat aktivitas di perangkat ini</h2>
             </div>
             <CardDescription>
               Catatan aktivitas CMS dari browser ini.
@@ -250,7 +259,7 @@ export default function SystemManager({ userEmail }: SystemManagerProps) {
         </CardHeader>
 
         <CardContent className="p-0">
-          <Table>
+          <Table scrollLabel="Riwayat aktivitas di perangkat ini">
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-6 text-left">Aksi</TableHead>
@@ -267,7 +276,7 @@ export default function SystemManager({ userEmail }: SystemManagerProps) {
                     <Empty
                       icon={Activity}
                       title={logs.length ? "Aktivitas tidak ditemukan" : "Belum ada log aktivitas"}
-                      description={logs.length ? "Ubah kata kunci atau filter modul." : "Setiap aksi tambah, ubah, atau hapus data di CMS akan tercatat otomatis di sini."}
+                      description={logs.length ? "Ubah kata kunci atau filter modul." : "Aktivitas yang dicatat CMS pada perangkat ini akan muncul di sini."}
                     />
                   </TableCell>
                 </TableRow>
@@ -320,7 +329,7 @@ export default function SystemManager({ userEmail }: SystemManagerProps) {
       <ConfirmActionDialog
         open={confirmClearOpen}
         onOpenChange={setConfirmClearOpen}
-        title="Hapus Riwayat Audit Log?"
+        title="Hapus riwayat di perangkat ini?"
         description="Seluruh catatan aktivitas CMS di browser ini akan dihapus. Tindakan ini tidak dapat dibatalkan."
         confirmLabel="Ya, Bersihkan"
         destructive

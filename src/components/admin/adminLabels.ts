@@ -1,0 +1,21 @@
+// Shared by the sidebar, breadcrumbs, and page headings.
+export const adminLabels = {
+  overview: "Ringkasan",
+  messages: "Pesan masuk",
+  hero: "Pembuka beranda",
+  "about-me": "Tentang saya di beranda",
+  "education-formal": "Pendidikan formal",
+  "education-nonformal": "Pendidikan nonformal",
+  "experience-work": "Pengalaman kerja",
+  "experience-org": "Pengalaman organisasi",
+  experience: "Meja Kerja & Dialog",
+  "work-approach": "Cara Saya Bekerja",
+  projects: "Proyek Saya",
+  skills: "Keahlian",
+  certifications: "Sertifikat dan lisensi",
+  contact: "Kontak",
+  footer: "Footer",
+  about: "Halaman Tentang Saya",
+  settings: "Pengaturan Situs",
+  system: "Status sistem",
+} as const;

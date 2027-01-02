@@ -1,9 +1,12 @@
+import { useFormFeedback, useEditFocus } from "../useFormFeedback";
+import { useSettingsForEditing } from "../useSettingsForEditing";
+import { confirmDiscard, useDraftForm } from "../useDraftGuard";
 import { AdminDraftActions, translateDraftFields } from "../AdminDraftActions";
 import { AdminDraftPreview } from "../AdminDraftPreview";
 import { BilingualInput } from "../AdminBilingualInput";
 import { Button } from "@/src/components/ui/button";
 import { Field, FieldLabel } from "@/src/components/ui/field";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   BookOpen,
   Edit2,
@@ -21,7 +24,6 @@ import {
   AdminEmptyState,
 } from "../AdminSharedUI";
 import {
-  DEFAULT_EDUCATION_DESK,
   EducationDeskEntry,
   SiteSettings,
 } from "@/src/types/siteSettings";
@@ -84,12 +86,13 @@ const parseLines = (raw: string): string[] =>
 
 export default function EducationDeskManager() {
   const [settings, setSettings] = useState<SiteSettings | null>(null);
-  const [items, setItems] = useState<EducationDeskEntry[]>(DEFAULT_EDUCATION_DESK);
+  const items = settings?.landing_content.education_desk ?? [];
   const [searchQuery, setSearchQuery] = useState("");
-  const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
-  const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [form, setForm, replaceForm, dirty] = useDraftForm<FormState>(EMPTY_FORM);
+  const feedback = useFormFeedback(form, !form.levelId.trim() || !form.institution.trim() ? "id" : undefined);
+  useEditFocus(editId, "education-level");
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
     title: string;
@@ -97,53 +100,40 @@ export default function EducationDeskManager() {
     onConfirm: () => void;
   } | null>(null);
 
-  const loadData = async () => {
-    setIsLoading(true);
-    try {
-      const s = await siteSettingsApi.get();
-      setSettings(s);
-      const list = s.landing_content.education_desk;
-      setItems(list ?? DEFAULT_EDUCATION_DESK);
-    } catch {
-      toast.error("Gagal memuat data Pendidikan Saya.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
+  const loadingNotice = useSettingsForEditing(setSettings);
 
   const persistList = async (nextList: EducationDeskEntry[], successMsg: string) => {
+    if (!settings || isSaving) return false;
     setIsSaving(true);
     try {
-      const base = settings ?? (await siteSettingsApi.get());
+      const base = settings;
       const updated = await siteSettingsApi.update({
         ...base,
         landing_content: {
           ...base.landing_content,
           education_desk: nextList,
         },
-      });
+      }, "Daftar pendidikan formal diperbarui.", "education_desk");
       setSettings(updated);
-      setItems(updated.landing_content.education_desk ?? nextList);
       toast.success(successMsg);
+      return true;
     } catch (err: any) {
       toast.error(err?.message || "Gagal menyimpan data Pendidikan Saya.");
+      return false;
     } finally {
       setIsSaving(false);
     }
   };
 
   const resetForm = () => {
-    setForm(EMPTY_FORM);
+    replaceForm(EMPTY_FORM);
     setEditId(null);
   };
 
   const handleEdit = (entry: EducationDeskEntry) => {
+    if (isSaving || !confirmDiscard(dirty)) return;
     setEditId(entry.id);
-    setForm({
+    replaceForm({
       levelId: entry.level.id,
       levelEn: entry.level.en,
       institution: entry.institution,
@@ -163,18 +153,16 @@ export default function EducationDeskManager() {
       coursesId: entry.courses.id.join("\n"),
       coursesEn: entry.courses.en.join("\n"),
     });
-    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const period = form.period;
   const bookStyle = items.find((item) => item.id === editId)?.bookStyle ?? "book";
   const handleSave = async () => {
-    if (!form.institution.trim() || !form.levelId.trim() || !period.trim()) {
-      toast.error("Jenjang Pendidikan, Nama Instansi, dan Periode wajib diisi!");
-      return;
-    }
+    if (!form.levelId.trim()) return feedback.fail("education-level-id", "Isi jenjang pendidikan dalam bahasa Indonesia (ID).", "id");
+    if (!form.institution.trim()) return feedback.fail("education-institution-id", "Isi nama instansi dalam bahasa Indonesia (ID).", "id");
+    if (!period.trim()) return feedback.fail("education-period", "Pilih periode pendidikan.");
     if (!form.image.trim()) {
-      toast.error("Unggah gambar buku atau ijazah terlebih dahulu.");
+      feedback.fail("education-media", "Unggah gambar buku atau ijazah terlebih dahulu.");
       return;
     }
 
@@ -223,13 +211,13 @@ export default function EducationDeskManager() {
       ? items.map((it) => (it.id === editId ? entry : it))
       : [...items, entry];
 
-    await persistList(
+    const saved = await persistList(
       nextList,
       editId
         ? "Data Pendidikan Saya berhasil diperbarui."
         : "Jenjang Pendidikan Saya baru berhasil ditambahkan.",
     );
-    resetForm();
+    if (saved) resetForm();
   };
 
   const handleDelete = (entry: EducationDeskEntry) => {
@@ -242,13 +230,15 @@ export default function EducationDeskManager() {
       title: `Hapus ${entry.institution}?`,
       message: "Jenjang ini akan dihapus dari section Pendidikan Saya (Meja Interaktif).",
       onConfirm: async () => {
-        const nextList = items.filter((it) => it.id !== entry.id);
-        await persistList(nextList, "Jenjang pendidikan berhasil dihapus.");
-        if (editId === entry.id) resetForm();
         setConfirmModal(null);
+        const nextList = items.filter((it) => it.id !== entry.id);
+        if (!await persistList(nextList, "Jenjang pendidikan berhasil dihapus.")) return;
+        if (editId === entry.id) resetForm();
       },
     });
   };
+
+  if (loadingNotice) return loadingNotice;
 
   const query = searchQuery.trim().toLocaleLowerCase();
   const visibleItems = newestEducationFirst(items.filter((item) => !query || matchesListSearch(
@@ -256,15 +246,16 @@ export default function EducationDeskManager() {
   )));
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" inert={isSaving} aria-busy={isSaving}>
       {/* Form Tambah / Edit Jenjang Section 3 */}
       <AdminCard
-        title="Section 3 — Pendidikan Formal"
+        feedback={feedback}
+        title={editId ? `Edit pendidikan · ${items.find(item => item.id === editId)?.institution || form.institution}` : "Tambah pendidikan formal"}
         compactHeader
         bilingual
-        actions={<AdminDraftActions
+        actions={<AdminDraftActions resetLabel={editId ? "Batalkan edit" : "Kosongkan formulir"}
             onTranslate={translateDraftFields(form, setForm, [["levelId", "levelEn"], ["institution", "institutionEn"], ["location", "locationEn"], ["majorId", "majorEn"], ["focusId", "focusEn"], ["detailsId", "detailsEn"], ["coursesId", "coursesEn"]])}
-            onReset={resetForm}
+            onReset={() => { if (confirmDiscard(dirty)) resetForm(); }}
             disabled={isSaving}
           />}
         preview={
@@ -273,7 +264,7 @@ export default function EducationDeskManager() {
               <ImageUpload
                 value={form.image}
                 onChange={(url) => setForm((current) => ({ ...current, image: url }))}
-                label="Unggah Media Buku / Ijazah"
+                id="education-media" label="Unggah buku atau ijazah (wajib)"
                 previewClassName="h-[3.875rem]"
               />
               <ImageUpload
@@ -344,7 +335,7 @@ export default function EducationDeskManager() {
             placeholder={{ id: "Contoh: Sleman, DI Yogyakarta", en: "Mengikuti ID jika kosong" }}
           />
 
-          <EducationPeriodField value={period} onChange={(value) => setForm({ ...form, period: value })} />
+          <EducationPeriodField invalid={feedback.issue?.id === "education-period"} value={period} onChange={(value) => setForm({ ...form, period: value })} />
 
           <Field>
             <FieldLabel htmlFor="education-grade">Nilai Akhir / IPK (Opsional)</FieldLabel>
@@ -401,21 +392,14 @@ export default function EducationDeskManager() {
       {/* Daftar Jenjang Pendidikan Section 3 */}
       <AdminCard
         title={`Daftar Pendidikan Formal (${visibleItems.length})`}
+        info={items.length > 1 ? "Diurutkan dari periode selesai terbaru ke terlama." : undefined}
         compactHeader
         actions={<AdminListSearch label="Cari pendidikan formal" placeholder="Cari instansi, jenjang, atau jurusan…" value={searchQuery} onChange={setSearchQuery} className="sm:w-64 sm:flex-none" />}
       >
-        {items.length > 1 && (
-          <p className="mb-4 text-xs text-muted-foreground">
-            Diurutkan dari periode selesai terbaru ke terlama.
-          </p>
-        )}
-        {isLoading ? (
-          <div className="py-10 text-center text-sm text-muted-foreground">
-            Memuat data Pendidikan Saya...
-          </div>
-        ) : visibleItems.length === 0 ? (
+        {visibleItems.length === 0 ? (
           <AdminEmptyState
             icon={BookOpen}
+            actionLabel={items.length ? "Hapus pencarian" : undefined} onAction={() => setSearchQuery("")}
             title={items.length ? "Pendidikan tidak ditemukan" : "Belum ada jenjang pendidikan"}
             description={items.length ? "Coba kata kunci lain." : "Tambahkan jenjang pendidikan melalui formulir di atas."}
           />
@@ -464,7 +448,7 @@ export default function EducationDeskManager() {
                   <Button
                     type="button"
                     onClick={() => handleEdit(item)}
-                    title="Edit" aria-label="Edit"
+                    title="Edit" aria-label={`Edit ${item.institution}`}
                     variant="ghost" size="table-action" className="text-primary hover:bg-primary/10 hover:text-primary"
                   >
                     <Edit2 className="w-4 h-4" />
@@ -472,7 +456,7 @@ export default function EducationDeskManager() {
                   <Button
                     type="button"
                     onClick={() => handleDelete(item)}
-                    title="Hapus" aria-label="Hapus"
+                    title="Hapus" aria-label={`Hapus ${item.institution}`}
                     variant="ghost" size="table-action" className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                   >
                     <Trash2 className="w-4 h-4" />

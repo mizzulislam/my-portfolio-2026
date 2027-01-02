@@ -1,3 +1,5 @@
+import { useFormFeedback, useEditFocus } from "../useFormFeedback";
+import { adminLabels } from "../adminLabels";
 import { mediaFieldUrl } from "@/src/types/portfolioContent";
 import { saveOrder } from "@/src/lib/api/saveOrder";
 import { AdminDraftActions, translateDraftFields } from "../AdminDraftActions";
@@ -7,9 +9,8 @@ import { CertificationIntroEditor } from "./CertificationIntroEditor";
 import { credentialUrl } from "../../../features/certifications/collection";
 import { useState } from "react";
 import { CATEGORY_ICON_OPTIONS, categoryIcon } from "../../../features/certifications/categoryIcons";
-import { motion, AnimatePresence } from "motion/react";
 import { CertificationItem } from "@/src/types/certification";
-import { translateToIndonesian } from "@/src/lib/translate";
+import { confirmDiscard, useDraftForm, useDraftWarning } from "../useDraftGuard";
 import { toast } from "sonner";
 import { certificationsApi } from "@/src/lib/api/certifications";
 import { useCertifications } from "@/src/hooks/useCertifications";
@@ -57,9 +58,18 @@ import {
   AdminEmptyState,
   AdminPageHeader,
 } from "../AdminSharedUI";
-import { AdminListFilter, AdminListSearch, matchesListSearch } from "../AdminListControls";
+import { AdminOrderButtons, type OrderPosition, AdminListStatus, AdminListFilter, AdminListSearch, matchesListSearch } from "../AdminListControls";
 import AdminSortDropdown, { SortOption } from "../AdminSortDropdown";
 import { Tooltip } from "@/src/components/ui/Tooltip";
+
+const categoryColors = [
+  "text-yellow-900 dark:text-yellow-300 bg-yellow-500/10 border-yellow-500/20",
+  "text-blue-900 dark:text-blue-300 bg-blue-500/10 border-blue-500/20",
+  "text-emerald-900 dark:text-emerald-300 bg-emerald-500/10 border-emerald-500/20",
+  "text-purple-900 dark:text-purple-300 bg-purple-500/10 border-purple-500/20",
+  "text-pink-900 dark:text-pink-300 bg-pink-500/10 border-pink-500/20",
+  "text-orange-900 dark:text-orange-300 bg-orange-500/10 border-orange-500/20",
+];
 
 function renderCategoryIcon(iconName: string, size = 16, className = "text-blue-400") {
   const IconComp = categoryIcon(iconName || "");
@@ -79,10 +89,11 @@ function toSortValue(year: string, month: string): number {
 }
 
 // --- Komponen Kartu Sertifikat yang Bisa Disortir ---
-function SortableCertCard({ item, onEdit, onDelete, isDraggable, categoryName, categoryColor,}: {
+function SortableCertCard({ item, onEdit, onDelete, isDraggable, position, categoryName, categoryColor,}: {
   item: CertificationItem;
   onEdit: (item: CertificationItem) => void;
   onDelete: (id: string) => void;
+  position: OrderPosition;
   isDraggable: boolean;
   categoryName?: string;
   categoryColor?: string;
@@ -96,19 +107,9 @@ function SortableCertCard({ item, onEdit, onDelete, isDraggable, categoryName, c
     zIndex: isDragging ? 999 : 1,
   };
 
-  // Warna otomatis berdasarkan index atau fallback
-  const colorPalette = [
-    "text-yellow-400 bg-yellow-500/10 border-yellow-500/20",
-    "text-blue-400 bg-blue-500/10 border-blue-500/20",
-    "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
-    "text-purple-400 bg-purple-500/10 border-purple-500/20",
-    "text-pink-400 bg-pink-500/10 border-pink-500/20",
-    "text-orange-400 bg-orange-500/10 border-orange-500/20",
-  ];
-
   const meta = {
     label: categoryName || item.category_id,
-    color: categoryColor || colorPalette[0],
+    color: categoryColor || categoryColors[0],
   };
 
   // Format tanggal untuk tampilan
@@ -134,8 +135,8 @@ function SortableCertCard({ item, onEdit, onDelete, isDraggable, categoryName, c
             className="size-full object-contain p-1"
           />
         ) : (
-          <div className="w-full h-full flex items-center justify-center text-slate-600 text-xs font-bold">
-            No Image
+          <div className="flex size-full items-center justify-center text-center text-xs font-medium text-muted-foreground">
+            Tanpa gambar
           </div>
         )}
       </div>
@@ -153,7 +154,7 @@ function SortableCertCard({ item, onEdit, onDelete, isDraggable, categoryName, c
         {/* Issuer & Date */}
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
           {item.issuer && (
-            <span className="text-xs text-primary font-medium">
+            <span className="text-xs text-accent-foreground font-medium">
               {item.issuer}
             </span>
           )}
@@ -177,9 +178,11 @@ function SortableCertCard({ item, onEdit, onDelete, isDraggable, categoryName, c
         )}
       </div>
 
-      {/* Tombol Aksi Box Icon */}
+      {/* Tombol Aksi */}
       <div className="col-span-full flex flex-wrap justify-end gap-1.5 border-t border-border pt-2 lg:col-span-1 lg:border-0 lg:pt-0">
         {isDraggable && (
+          <>
+          <AdminOrderButtons label={item.title} {...position} />
           <Tooltip label="Geser untuk mengubah urutan" side="top">
             <div
               {...attributes}
@@ -197,14 +200,15 @@ function SortableCertCard({ item, onEdit, onDelete, isDraggable, categoryName, c
               </svg>
             </div>
           </Tooltip>
+        </>
         )}
-        <Tooltip label="View Detail" side="top">
+        <Tooltip label="Lihat kredensial" side="top">
           <AdminBtn
             variant="ghost"
             size="icon"
             disabled={!credentialUrl(item.link)}
             onClick={() => window.open(credentialUrl(item.link), "_blank", "noopener,noreferrer")}
-            aria-label="View Detail"
+            aria-label={`Lihat kredensial ${item.title}`}
           >
             <Eye size={16} />
           </AdminBtn>
@@ -214,18 +218,18 @@ function SortableCertCard({ item, onEdit, onDelete, isDraggable, categoryName, c
             variant="secondary"
             size="icon"
             onClick={() => onEdit(item)}
-            aria-label="Edit"
+            disabled={isDraggable} aria-label={`Edit ${item.title}`}
           >
             <Edit2 size={16} />
           </AdminBtn>
         </Tooltip>
-        <Tooltip label="Delete" side="top">
+        <Tooltip label="Hapus" side="top">
           <AdminBtn
             variant="danger"
             size="icon"
             disabled={isDraggable}
             onClick={() => onDelete(item.id!)}
-            aria-label="Delete"
+            aria-label={`Hapus ${item.title}`}
           >
             <Trash2 size={16} />
           </AdminBtn>
@@ -247,7 +251,7 @@ export default function CertificateManager() {
   const EMPTY_CAT = { name: "", name_id: "", icon: "", description: "", description_id: "" };
 
   const { items, categories: dbCategories, fetchAllData, isLoading, supportsExpiry, loadError } = useCertifications();
-  const [form, setForm] = useState<CertificationItem>(EMPTY_FORM);
+  const [form, setForm, replaceForm, dirty] = useDraftForm<CertificationItem>(EMPTY_FORM);
   const [editId, setEditId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isReordering, setIsReordering] = useState(false);
@@ -263,17 +267,16 @@ export default function CertificateManager() {
   const [filterCategory, setFilterCategory] = useState<string>("all");
   const [savingOrder, setSavingOrder] = useState(false);
   const [imageResetKey, setImageResetKey] = useState(0);
-  const [catForm, setCatForm] = useState(EMPTY_CAT);
+  const [catForm, setCatForm, replaceCategory, categoryDirty] = useDraftForm(EMPTY_CAT);
+  const orderDirty = isReordering && pendingOrder.some((item, i) => item.id !== items[i]?.id);
+  useDraftWarning(orderDirty);
   const [catEditId, setCatEditId] = useState<string | null>(null);
   const [isAddingCat, setIsAddingCat] = useState(false);
 
-  const [isIconDropdownOpen, setIsIconDropdownOpen] = useState(false);
-  const [isCatDropdownOpen, setIsCatDropdownOpen] = useState(false);
-  const [isIssueMonthOpen, setIsIssueMonthOpen] = useState(false);
-  const [isIssueYearOpen, setIsIssueYearOpen] = useState(false);
-  const [isExpiryMonthOpen, setIsExpiryMonthOpen] = useState(false);
-  const [isExpiryYearOpen, setIsExpiryYearOpen] = useState(false);
-
+  const feedback = useFormFeedback(form, !form.title.trim() ? "en" : undefined);
+  const categoryFeedback = useFormFeedback(catForm, !catForm.name.trim() ? "en" : undefined);
+  useEditFocus(editId, "certificate-title", isLoading);
+  useEditFocus(catEditId, "certificate-category-name", isLoading);
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, {
@@ -298,11 +301,11 @@ export default function CertificateManager() {
 
   const handleSaveCategory = async () => {
     if (isReordering || isLoading || loadError || savingOrder) return;
-    if (!catForm.name.trim()) return toast.error("Nama kategori wajib diisi!");
+    if (!catForm.name.trim()) return categoryFeedback.fail("certificate-category-name-en", "Isi nama kategori dalam bahasa Inggris (EN).", "en");
     setIsAddingCat(true);
     try {
-      const name_id = catForm.name_id.trim() || await translateToIndonesian(catForm.name);
-      const description_id = catForm.description_id.trim() || await translateToIndonesian(catForm.description);
+      const name_id = catForm.name_id.trim();
+      const description_id = catForm.description_id.trim();
       const payload = {
         name: catForm.name,
         name_id,
@@ -320,7 +323,7 @@ export default function CertificateManager() {
         });
       }
 
-      setCatForm(EMPTY_CAT);
+      replaceCategory(EMPTY_CAT);
       setCatEditId(null);
       fetchAllData(); // Refresh semua data lewat hook
       toast.success("Kategori berhasil disimpan!");
@@ -339,15 +342,15 @@ export default function CertificateManager() {
     description: string;
     description_id?: string;
   }) => {
+    if (!confirmDiscard(categoryDirty)) return;
     setCatEditId(cat.id);
-    setCatForm({
+    replaceCategory({
       name: cat.name,
       name_id: cat.name_id ?? "",
       description_id: cat.description_id ?? "",
       icon: cat.icon,
       description: cat.description || "",
     }); // ← ambil description dari DB
-    document.querySelector<HTMLInputElement>('[id^="certificate-category-name-"]')?.scrollIntoView({ block: "center" });
   };
 
   const handleDeleteCategory = (id: string) => {
@@ -366,7 +369,7 @@ export default function CertificateManager() {
       onConfirm: async () => {
         try {
           await certificationsApi.deleteCategory(id);
-          if (catEditId === id) { setCatEditId(null); setCatForm(EMPTY_CAT); }
+          if (catEditId === id) { setCatEditId(null); replaceCategory(EMPTY_CAT); }
           if (form.category_id === id) setForm({ ...form, category_id: "" });
           toast.success("Kategori berhasil dihapus");
           fetchAllData();
@@ -380,32 +383,24 @@ export default function CertificateManager() {
 
   const handleSave = async () => {
     if (isReordering || isLoading || loadError || savingOrder) return;
-    if (!form.title.trim() || !form.category_id) {
-      toast.error("Judul dan kategori wajib diisi!");
-      return;
+    if (!dbCategories.some(category => category.id === form.category_id)) {
+      return feedback.fail("certificate-category", dbCategories.length ? "Pilih kategori sertifikat." : "Tambahkan kategori terlebih dahulu.");
     }
-
+    if (!form.title.trim()) return feedback.fail("certificate-title-en", "Isi judul sertifikat dalam bahasa Inggris (EN).", "en");
     if (form.image_url?.trim() && !mediaFieldUrl(form.image_url)) {
-      toast.error("Gunakan alamat media HTTPS atau jalur lokal yang diawali /.");
-      return;
+      return feedback.fail("certificate-upload", "Gunakan alamat media HTTPS atau jalur lokal yang diawali /.");
     }
     if (form.link?.trim() && !credentialUrl(form.link)) {
-      toast.error("Gunakan alamat kredensial HTTPS yang lengkap.");
-      return;
+      return feedback.fail("credential-url", "Gunakan alamat kredensial HTTPS yang lengkap.");
     }
-    if ((form.issue_month && !form.issue_year) || (form.expiry_month && !form.expiry_year)) {
-      toast.error("Lengkapi tahun untuk bulan yang dipilih.");
-      return;
-    }
-    if (form.expiry_year && toSortValue(form.expiry_year, form.expiry_month || "Dec") < toSortValue(form.issue_year, form.issue_month)) {
-      toast.error("Masa berlaku tidak boleh berakhir sebelum tanggal terbit.");
-      return;
+    if (form.issue_month && !form.issue_year) return feedback.fail("issue-year", "Pilih tahun terbit atau kosongkan bulan.");
+    if (supportsExpiry && form.expiry_month && !form.expiry_year) return feedback.fail("expiry-year", "Pilih tahun berakhir atau kosongkan bulan.");
+    if (supportsExpiry && form.expiry_year && toSortValue(form.expiry_year, form.expiry_month || "Dec") < toSortValue(form.issue_year, form.issue_month)) {
+      return feedback.fail("expiry-year", "Masa berlaku tidak boleh berakhir sebelum tanggal terbit.");
     }
     setIsSubmitting(true);
     try {
-      const title_id = form.title_id.trim()
-        ? form.title_id
-        : await translateToIndonesian(form.title);
+      const title_id = form.title_id.trim();
 
       const { expiry_month, expiry_year, ...draft } = form;
       const dataToSave = {
@@ -433,17 +428,17 @@ export default function CertificateManager() {
   };
 
   const resetForm = () => {
-    setForm(EMPTY_FORM);
+    replaceForm(EMPTY_FORM);
     setEditId(null);
     setImageResetKey((prev) => prev + 1);
   };
 
   const handleEdit = (item: CertificationItem) => {
-    setForm({ ...item, title_id: item.title_id ?? "", issuer: item.issuer ?? "", credential_id: item.credential_id ?? "",
+    if (!confirmDiscard(dirty)) return;
+    replaceForm({ ...item, title_id: item.title_id ?? "", issuer: item.issuer ?? "", credential_id: item.credential_id ?? "",
       image_url: item.image_url ?? "", link: item.link === "#" ? "" : item.link ?? "" });
     setEditId(item.id!);
     setImageResetKey((prev) => prev + 1);
-    document.querySelector<HTMLInputElement>('[id^="certificate-title-"]')?.scrollIntoView({ block: "center" });
   };
 
   const handleDelete = (id: string) => {
@@ -474,7 +469,12 @@ export default function CertificateManager() {
     const sourceList = filteredItems;
     const oldIndex = sourceList.findIndex((i) => i.id === active.id);
     const newIndex = sourceList.findIndex((i) => i.id === over.id);
+    moveCertificate(oldIndex, newIndex);
+  };
+
+  const moveCertificate = (oldIndex: number, newIndex: number) => {
     if (oldIndex < 0 || newIndex < 0 || savingOrder) return;
+    const sourceList = filteredItems;
     const reordered = arrayMove(sourceList, oldIndex, newIndex);
     // Keep the global slots of other categories intact during a filtered drag.
     const scope = new Set(sourceList.map(item => item.id));
@@ -506,6 +506,8 @@ export default function CertificateManager() {
   const query = searchQuery.trim().toLocaleLowerCase();
   const filterOptions = [{ value: "all", label: "Semua kategori" }, ...dbCategories.map((category) => ({ value: category.id, label: category.name }))];
   const activeCategory = filterOptions.some((option) => option.value === filterCategory) ? filterCategory : "all";
+  const orderCount = items.filter(item => activeCategory === "all" || item.category_id === activeCategory).length;
+  const orderScope = filterOptions.find(option => option.value === activeCategory)?.label;
   const filteredItems = (isReordering ? pendingOrder : items).filter((item) =>
     (activeCategory === "all" || item.category_id === activeCategory) &&
     (isReordering || !query || matchesListSearch(query, item.title, item.title_id, item.issuer, item.credential_id)),
@@ -542,59 +544,64 @@ export default function CertificateManager() {
     return sortOrder === "asc" ? orderA - orderB : orderB - orderA;
   });
 
-  const categoryOptions = dbCategories.map((cat) => ({
-    value: cat.id,
-    label: cat.name,
-    icon: cat.icon,
-  }));
-
-  // Bulan untuk dropdown
-  const months = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-  ];
-  // Tahun dari 2015 sampai tahun sekarang + 5
-  const currentYear = new Date().getFullYear();
-  const years = Array.from({ length: currentYear - 2014 + 5 }, (_, i) =>
-    String(2015 + i),
-  );
+  const selectClass = "h-10 w-full min-w-0 rounded-xl border border-input bg-field-bg px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring";
+  const dateFields = (kind: "issue" | "expiry", label: string) => {
+    const monthKey = `${kind}_month` as const;
+    const yearKey = `${kind}_year` as const;
+    const month = form[monthKey] || "";
+    const year = form[yearKey] || "";
+    const latest = new Date().getFullYear() + 5;
+    const years = Array.from({ length: latest - 1899 }, (_, i) => String(latest - i));
+    if (year && !years.includes(year)) years.unshift(year);
+    return (
+      <fieldset className="min-w-0 space-y-2">
+        <legend className="text-sm font-medium">{label} (opsional)</legend>
+        <div className="grid min-w-0 grid-cols-2 gap-2">
+          <select className={selectClass} aria-label={`Bulan ${label.toLowerCase()}`} value={month}
+            onChange={event => setForm({ ...form, [monthKey]: event.target.value })}>
+            <option value="">Tanpa bulan</option>
+            {month && !Object.hasOwn(MONTH_ORDER, month) && <option value={month}>{month}</option>}
+            {Object.keys(MONTH_ORDER).map((key, index) =>
+              <option key={key} value={key}>{new Date(2020, index, 1).toLocaleString("id-ID", { month: "long" })}</option>)}
+          </select>
+          <select id={kind + "-year"} className={selectClass} aria-label={`Tahun ${label.toLowerCase()}`} value={year}
+            required={!!month} {...feedback.field(kind + "-year")}
+            onChange={event => setForm({ ...form, [yearKey]: event.target.value })}>
+            <option value="">{month ? "Pilih tahun" : "Tanpa tahun"}</option>
+            {years.map(value => <option key={value} value={value}>{value}</option>)}
+          </select>
+        </div>
+        {month && <p className="text-xs text-muted-foreground">Tahun wajib diisi jika bulan dipilih.</p>}
+      </fieldset>
+    );
+  };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" inert={isAddingCat || isSubmitting} aria-busy={isAddingCat || isSubmitting}>
       {/* ── Page Header ── */}
       <AdminPageHeader
-        title="Certificates & Licenses"
-        subtitle="Kelola Section 8, kategori dan dokumen dalam arsip sertifikat."
+        title={adminLabels.certifications}
+        info="Kelola pengantar, kategori, dan dokumen dalam arsip sertifikat."
         icon={Award}
       />
 
       <CertificationIntroEditor certificates={items} categories={dbCategories} disabled={isLoading || loadError} />
 
-      {loadError && <div role="alert" className="flex flex-wrap items-center gap-3">
-        Data sertifikasi gagal dimuat. Muat ulang daftar sebelum menyimpan perubahan.
-        <AdminBtn onClick={fetchAllData} disabled={isLoading}>Coba lagi</AdminBtn>
-      </div>}
+      <AdminListStatus loading={isLoading} failed={loadError} name="daftar sertifikat dan kategori"
+        hasData={!!(items.length || dbCategories.length)} retry={fetchAllData} />
+      <div className="flex flex-col gap-6" inert={isLoading || loadError || savingOrder}>
 
       {/* ── Kelola Kategori ── */}
       <AdminCard
-        title="Manage Categories"
+        feedback={categoryFeedback} title={catEditId ? `Edit kategori · ${dbCategories.find(cat => cat.id === catEditId)?.name || catForm.name}` : "Tambah kategori"}
         compactHeader
         preview={<AdminDraftPreview fill bilingual>{(lang) => <DraftContentCard title={(lang === "id" && catForm.name_id) || catForm.name} subtitle="Kategori sertifikat" detail={(lang === "id" && catForm.description_id) || catForm.description}>{renderCategoryIcon(catForm.icon, 26)}</DraftContentCard>}</AdminDraftPreview>}
         bilingual
         defaultLanguage="en"
         actions={<AdminDraftActions
+            resetLabel={catEditId ? "Batalkan edit kategori" : "Kosongkan formulir kategori"}
             onTranslate={translateDraftFields(catForm, setCatForm, [["name_id", "name"], ["description_id", "description"]])}
-            onReset={() => { setCatForm(EMPTY_CAT); setCatEditId(null); }}
+            onReset={() => { if (!confirmDiscard(categoryDirty)) return; replaceCategory(EMPTY_CAT); setCatEditId(null); }}
             disabled={isAddingCat || isReordering || savingOrder || isLoading || loadError}
           />}
         footer={<>
@@ -603,74 +610,23 @@ export default function CertificateManager() {
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <BilingualInput
-            id="certificate-category-name"
+            id="certificate-category-name" required requiredLanguage="en"
             label="Nama Kategori"
             value={{ id: catForm.name_id, en: catForm.name }}
             onChange={({ id, en }) => setCatForm({ ...catForm, name_id: id, name: en })}
           />
-          <div className="relative">
-            <AdminFieldLabel>Icon</AdminFieldLabel>
-            <button
-              type="button"
-              onClick={() => setIsIconDropdownOpen(!isIconDropdownOpen)}
-              className="w-full h-9 bg-field-bg border border-border rounded-xl px-3 text-xs sm:text-sm text-left flex items-center justify-between hover:border-primary/50 transition-all cursor-pointer"
-            >
-              <span
-                className={`flex items-center gap-2 ${catForm.icon ? "text-foreground" : "text-muted-foreground"}`}
-              >
-                {catForm.icon ? (
-                  <>
-                    {renderCategoryIcon(catForm.icon, 16)}
-                    <span>{catForm.icon.replace(/^[^\w]+/, "").trim()}</span>
-                  </>
-                ) : (
-                  "Select Icon"
-                )}
-              </span>
-
-              <ChevronDown
-                size={18}
-                className={`text-slate-400 transition-transform duration-300 ${isIconDropdownOpen ? "rotate-180" : ""}`}
-              />
-            </button>
-
-            <AnimatePresence>
-              {isIconDropdownOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  className="absolute z-20 mt-2 w-full bg-popover border border-border rounded-2xl py-2 shadow-2xl overflow-hidden"
-                >
-                  <div className="grid grid-cols-1 gap-0.5 max-h-60 overflow-y-auto custom-scrollbar">
-                    {CATEGORY_ICON_OPTIONS.map((item) => {
-                      const Icon = item.icon;
-                      const isSelected =
-                        catForm.icon === item.name ||
-                        catForm.icon?.includes(item.name);
-                      return (
-                        <button
-                          key={item.name}
-                          type="button"
-                          onClick={() => {
-                            setCatForm({ ...catForm, icon: item.name });
-                            setIsIconDropdownOpen(false);
-                          }}
-                          className={`w-full text-left px-5 py-2.5 transition-all flex items-center gap-3 ${
-                            isSelected
-                              ? "bg-primary/15 text-primary font-bold"
-                              : "text-foreground hover:bg-muted/60"
-                          }`}
-                        >
-                          <Icon size={16} />
-                          <span className="text-xs font-semibold">{item.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+          <div>
+            <AdminFieldLabel htmlFor="category-icon">Ikon kategori</AdminFieldLabel>
+            <div className="flex min-w-0 items-center gap-2">
+              {renderCategoryIcon(catForm.icon)}
+              <select id="category-icon" className={selectClass} value={catForm.icon}
+                onChange={e => setCatForm({ ...catForm, icon: e.target.value })}>
+                <option value="">Ikon bawaan</option>
+                {catForm.icon && !CATEGORY_ICON_OPTIONS.some(option => option.name === catForm.icon) &&
+                  <option value={catForm.icon}>{catForm.icon}</option>}
+                {CATEGORY_ICON_OPTIONS.map(option => <option key={option.name} value={option.name}>{option.label}</option>)}
+              </select>
+            </div>
           </div>
           <BilingualInput
             id="certificate-category-description"
@@ -685,6 +641,9 @@ export default function CertificateManager() {
 
       <AdminCard title={`Daftar Kategori (${dbCategories.length})`} compactHeader>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {!isLoading && !loadError && !dbCategories.length && (
+            <p className="text-sm text-muted-foreground">Belum ada kategori. Tambahkan kategori sebelum membuat sertifikat.</p>
+          )}
           {dbCategories.map((cat, i) => (
             <div
               key={cat.id}
@@ -720,7 +679,7 @@ export default function CertificateManager() {
                   <button
                     onClick={() => handleEditCategory(cat)}
                     className="p-2 rounded-xl bg-muted/60 text-muted-foreground hover:text-primary hover:bg-primary/10 transition-all"
-                    aria-label="Edit category"
+                    aria-label={`Edit kategori ${cat.name}`}
                   >
                     <Edit2 size={14} />
                   </button>
@@ -730,7 +689,7 @@ export default function CertificateManager() {
                     disabled={isReordering || isLoading || loadError || savingOrder}
                     onClick={() => handleDeleteCategory(cat.id)}
                     className="cursor-pointer rounded-lg p-2 text-destructive hover:bg-destructive/10"
-                    aria-label="Delete category"
+                    aria-label={`Hapus kategori ${cat.name}`}
                   >
                     <Trash2 size={14} />
                   </button>
@@ -742,7 +701,7 @@ export default function CertificateManager() {
       </AdminCard>
       {/* Modern Category Dropdown */}
       <AdminCard
-        title="Add / Edit Certificate"
+        feedback={feedback} title={editId ? `Edit sertifikat · ${items.find(item => item.id === editId)?.title || form.title}` : "Tambah sertifikat"}
         compactHeader
         preview={
           <AdminDraftPreview
@@ -752,7 +711,7 @@ export default function CertificateManager() {
               <ImageUpload
                 value={form.image_url}
                 onChange={(url) => setForm(current => ({ ...current, image_url: url }))}
-                label="Unggah Media Sertifikat"
+                id="certificate-upload" label="Unggah media sertifikat"
                 resetKey={imageResetKey}
                 previewClassName="h-[3.875rem]"
               />
@@ -764,8 +723,9 @@ export default function CertificateManager() {
         bilingual
         defaultLanguage="en"
         actions={<AdminDraftActions
+            resetLabel={editId ? "Batalkan edit" : "Kosongkan formulir"}
             onTranslate={translateDraftFields(form, setForm, [["title_id", "title"]])}
-            onReset={resetForm}
+            onReset={() => { if (confirmDiscard(dirty)) resetForm(); }}
             disabled={isSubmitting || isReordering || isLoading || savingOrder}
           />}
         footer={<>
@@ -773,288 +733,29 @@ export default function CertificateManager() {
         </>}
       >
         <div className="space-y-6">
-          <div className="relative">
-            <AdminFieldLabel required>Certificate Category</AdminFieldLabel>
-            <button
-              type="button"
-              onClick={() => setIsCatDropdownOpen(!isCatDropdownOpen)}
-              className="w-full h-9 bg-field-bg border border-border rounded-xl px-3 text-xs sm:text-sm text-left flex items-center justify-between hover:border-primary/50 transition-all cursor-pointer"
-            >
-              <span
-                className={
-                  form.category_id ? "text-foreground flex items-center gap-2" : "text-muted-foreground"
-                }
-              >
-                {form.category_id ? (
-                  <>
-                    {renderCategoryIcon(
-                      dbCategories.find((c) => c.id === form.category_id)?.icon || "",
-                      16
-                    )}
-                    <span>
-                      {dbCategories.find((c) => c.id === form.category_id)?.name || "Select Category"}
-                    </span>
-                  </>
-                ) : (
-                  "Select Category"
-                )}
-              </span>
-
-              <ChevronDown
-                size={18}
-                className={`text-slate-400 transition-transform duration-300 ${isCatDropdownOpen ? "rotate-180" : ""}`}
-              />
-            </button>
-            <AnimatePresence>
-              {isCatDropdownOpen && (
-                <motion.div
-                  initial={{ opacity: 1, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  className="absolute z-10 mt-2 w-full bg-popover border border-border rounded-2xl py-2 max-h-60 overflow-y-auto custom-scrollbar shadow-xl"
-                >
-                  {categoryOptions.map((opt) => (
-                    <button
-                      key={opt.value}
-                      onClick={() => {
-                        setForm({ ...form, category_id: opt.value });
-                        setIsCatDropdownOpen(false);
-                      }}
-                      className="w-full text-left px-5 py-2.5 text-foreground hover:bg-primary/10 transition-all flex items-center gap-2.5"
-                    >
-                      {renderCategoryIcon(opt.icon, 16)}
-                      <span className="text-xs font-medium">{opt.label}</span>
-                    </button>
-                  ))}
-                </motion.div>
-              )}
-            </AnimatePresence>
+          <div>
+            <AdminFieldLabel htmlFor="certificate-category" required>Kategori sertifikat</AdminFieldLabel>
+            <select id="certificate-category" className={selectClass} required {...feedback.field("certificate-category")}
+              value={form.category_id ?? ""} onChange={event => setForm({ ...form, category_id: event.target.value })}>
+              <option value="">Pilih kategori</option>
+              {dbCategories.map(category => <option key={category.id} value={category.id}>{category.name_id || category.name}</option>)}
+            </select>
           </div>
-
           <BilingualInput id="certificate-title" label="Judul Sertifikat" required requiredLanguage="en" value={{ id: form.title_id ?? "", en: form.title }} onChange={({ id, en }) => setForm({ ...form, title_id: id, title: en })} />
 
           {/* ── Baris 3: Issuing Organization (full width) ── */}
           <div>
-            <AdminFieldLabel required>Issuing Organization</AdminFieldLabel>
-            <AdminInput
+            <AdminFieldLabel htmlFor="certificate-issuer">Penerbit (opsional)</AdminFieldLabel>
+            <AdminInput id="certificate-issuer"
               placeholder="Google, Dicoding, Coursera, DQLab..."
               value={form.issuer}
               onChange={(e) => setForm({ ...form, issuer: e.target.value })}
             />
           </div>
 
-          {/* ── Baris 4: Issue Date & Expiration Date ── */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            {/* ISSUE DATE */}
-            <div>
-              <AdminFieldLabel required>Issue Date</AdminFieldLabel>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {/* Month Dropdown */}
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setIsIssueMonthOpen(!isIssueMonthOpen)}
-                    className="w-full h-9 bg-field-bg border border-border rounded-xl px-3 text-xs sm:text-sm text-left flex items-center justify-between hover:border-primary/50 transition-all cursor-pointer"
-                  >
-                    <span
-                      className={
-                        form.issue_month ? "text-foreground" : "text-muted-foreground"
-                      }
-                    >
-                      {form.issue_month || "Month"}
-                    </span>
-                    <ChevronDown
-                      size={16}
-                      className={`text-muted-foreground transition-transform ${isIssueMonthOpen ? "rotate-180" : ""}`}
-                    />
-                  </button>
-                  <AnimatePresence>
-                    {isIssueMonthOpen && (
-                      <motion.div
-                        initial={{ opacity: 0, y: -10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -10 }}
-                        className="absolute z-20 mt-2 w-full bg-popover border border-border rounded-2xl py-2 max-h-60 overflow-y-auto shadow-xl"
-                      >
-                        {months.map((m) => (
-                          <button
-                            key={m}
-                            onClick={() => {
-                              setForm({ ...form, issue_month: m });
-                              setIsIssueMonthOpen(false);
-                            }}
-                            className="w-full text-left px-5 py-2 text-foreground hover:bg-primary/10 transition-all"
-                          >
-                            {m}
-                          </button>
-                        ))}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-
-                {/* Year Dropdown */}
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setIsIssueYearOpen(!isIssueYearOpen)}
-                    className="w-full h-9 bg-field-bg border border-border rounded-xl px-3 text-xs sm:text-sm text-left flex items-center justify-between hover:border-primary/50 transition-all cursor-pointer"
-                  >
-                    <span
-                      className={
-                        form.issue_year ? "text-foreground" : "text-muted-foreground"
-                      }
-                    >
-                      {form.issue_year || "Year"}
-                    </span>
-                    <ChevronDown
-                      size={16}
-                      className={`text-muted-foreground transition-transform ${isIssueYearOpen ? "rotate-180" : ""}`}
-                    />
-                  </button>
-                  <AnimatePresence>
-                    {isIssueYearOpen && (
-                      <motion.div
-                        initial={{ opacity: 0, y: -10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -10 }}
-                        className="absolute z-20 mt-2 w-full bg-popover border border-border rounded-2xl py-2 max-h-60 overflow-y-auto shadow-2xl"
-                      >
-                        {years.map((y) => (
-                          <button
-                            key={y}
-                            onClick={() => {
-                              setForm({ ...form, issue_year: y });
-                              setIsIssueYearOpen(false);
-                            }}
-                            className="w-full text-left px-5 py-2 text-foreground hover:bg-primary/10 transition-all"
-                          >
-                            {y}
-                          </button>
-                        ))}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              </div>
-            </div>
-
-            {/* EXPIRATION DATE */}
-            {supportsExpiry ? <div>
-              <AdminFieldLabel>
-                Expiration Date{" "}
-                <span className="text-muted-foreground font-normal text-[11px]">
-                  — Leave blank if none
-                </span>
-              </AdminFieldLabel>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {/* Expiry Month */}
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setIsExpiryMonthOpen(!isExpiryMonthOpen)}
-                    className="w-full h-9 bg-field-bg border border-border rounded-xl px-3 text-xs sm:text-sm text-left flex items-center justify-between hover:border-primary/50 transition-all cursor-pointer"
-                  >
-                    <span
-                      className={
-                        form.expiry_month ? "text-foreground" : "text-muted-foreground"
-                      }
-                    >
-                      {form.expiry_month || "Month"}
-                    </span>
-                    <ChevronDown
-                      size={16}
-                      className={`text-muted-foreground transition-transform ${isExpiryMonthOpen ? "rotate-180" : ""}`}
-                    />
-                  </button>
-                  <AnimatePresence>
-                    {isExpiryMonthOpen && (
-                      <motion.div
-                        initial={{ opacity: 0, y: -10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -10 }}
-                        className="absolute z-20 mt-2 w-full bg-popover border border-border rounded-2xl py-2 max-h-60 overflow-y-auto shadow-xl"
-                      >
-                        <button
-                          onClick={() => {
-                            setForm({ ...form, expiry_month: "" });
-                            setIsExpiryMonthOpen(false);
-                          }}
-                          className="w-full text-left px-5 py-2 text-muted-foreground hover:bg-muted/60 italic"
-                        >
-                          None
-                        </button>
-                        {months.map((m) => (
-                          <button
-                            key={m}
-                            onClick={() => {
-                              setForm({ ...form, expiry_month: m });
-                              setIsExpiryMonthOpen(false);
-                            }}
-                            className="w-full text-left px-5 py-2 text-foreground hover:bg-primary/10 transition-all"
-                          >
-                            {m}
-                          </button>
-                        ))}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-
-                {/* Expiry Year */}
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setIsExpiryYearOpen(!isExpiryYearOpen)}
-                    className="w-full h-9 bg-field-bg border border-border rounded-xl px-3 text-xs sm:text-sm text-left flex items-center justify-between hover:border-primary/50 transition-all cursor-pointer"
-                  >
-                    <span
-                      className={
-                        form.expiry_year ? "text-foreground" : "text-muted-foreground"
-                      }
-                    >
-                      {form.expiry_year || "Year"}
-                    </span>
-                    <ChevronDown
-                      size={16}
-                      className={`text-muted-foreground transition-transform ${isExpiryYearOpen ? "rotate-180" : ""}`}
-                    />
-                  </button>
-                  <AnimatePresence>
-                    {isExpiryYearOpen && (
-                      <motion.div
-                        initial={{ opacity: 0, y: -10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -10 }}
-                        className="absolute z-20 mt-2 w-full bg-popover border border-border rounded-2xl py-2 max-h-60 overflow-y-auto shadow-xl"
-                      >
-                        <button
-                          onClick={() => {
-                            setForm({ ...form, expiry_year: "" });
-                            setIsExpiryYearOpen(false);
-                          }}
-                          className="w-full text-left px-5 py-2 text-muted-foreground hover:bg-muted/60 italic"
-                        >
-                          None
-                        </button>
-                        {years.map((y) => (
-                          <button
-                            key={y}
-                            onClick={() => {
-                              setForm({ ...form, expiry_year: y });
-                              setIsExpiryYearOpen(false);
-                            }}
-                            className="w-full text-left px-5 py-2 text-foreground hover:bg-primary/10 transition-all"
-                          >
-                            {y}
-                          </button>
-                        ))}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              </div>
-            </div> : <p className="text-xs text-muted-foreground">
+          <div className="grid gap-4 lg:grid-cols-2">
+            {dateFields("issue", "Tanggal terbit")}
+            {supportsExpiry ? dateFields("expiry", "Akhir masa berlaku") : <p className="text-xs text-muted-foreground">
               Kolom masa berlaku belum tersedia di database ini.
             </p>}
           </div>
@@ -1062,8 +763,8 @@ export default function CertificateManager() {
           {/* ── Baris 5: Credential ID & Credential URL ── */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <AdminFieldLabel>Credential ID</AdminFieldLabel>
-              <AdminInput
+              <AdminFieldLabel htmlFor="credential-id">ID kredensial</AdminFieldLabel>
+              <AdminInput id="credential-id"
                 placeholder="ABCD-1234-EFGH-5678"
                 value={form.credential_id}
                 onChange={(e) =>
@@ -1072,17 +773,17 @@ export default function CertificateManager() {
               />
             </div>
             <div>
-              <AdminFieldLabel>Credential URL</AdminFieldLabel>
-              <AdminInput
+              <AdminFieldLabel htmlFor="credential-url">Tautan kredensial</AdminFieldLabel>
+              <AdminInput id="credential-url"
                 type="url"
-                aria-label="Alamat kredensial HTTPS"
+                aria-describedby={form.link?.trim() && !credentialUrl(form.link) ? "credential-link-error" : undefined}
                 aria-invalid={!!form.link?.trim() && !credentialUrl(form.link)}
                 placeholder="https://www.credly.com/badges/..."
                 value={form.link}
                 onChange={(e) => setForm({ ...form, link: e.target.value })}
               />
               {form.link?.trim() && !credentialUrl(form.link) && (
-                <p role="status" className="mt-2 text-xs text-destructive">Gunakan tautan HTTPS lengkap atau kosongkan kolom ini.</p>
+                <p id="credential-link-error" role="status" className="mt-2 text-xs text-destructive">Gunakan tautan HTTPS lengkap atau kosongkan kolom ini.</p>
               )}
             </div>
           </div>
@@ -1124,9 +825,9 @@ export default function CertificateManager() {
 
           {/* TOMBOL REORDER */}
           {isReordering ? (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <AdminBtn
-                disabled={savingOrder}
+                disabled={savingOrder || !orderDirty}
                 onClick={() =>
                   setConfirmModal({
                     isOpen: true,
@@ -1144,30 +845,32 @@ export default function CertificateManager() {
                 variant="secondary"
                 aria-label="Batalkan pengurutan"
                 disabled={savingOrder}
-                onClick={handleDiscardOrder}
+                onClick={() => { if (confirmDiscard(orderDirty)) handleDiscardOrder(); }}
                 size="normal"
               >
                 <X size={16} />
               </AdminBtn>
             </div>
           ) : (
-            <button
-              type="button"
-              disabled={isLoading || loadError || savingOrder || isSubmitting || isAddingCat || filteredItems.length < 2}
+            <AdminBtn variant="secondary"
+              disabled={isLoading || loadError || savingOrder || isSubmitting || isAddingCat || orderCount < 2}
               onClick={() => { setPendingOrder(items); setIsReordering(true); }}
-              aria-label="Atur urutan sertifikat"
-              className="p-2.5 rounded-xl bg-muted/50 border border-border text-muted-foreground hover:text-foreground transition-all cursor-pointer"
             >
-              <GripVertical size={20} />
-            </button>
+              <GripVertical size={16} /> Atur urutan ({orderCount})
+            </AdminBtn>
           )}
         </div>
       </div>
 
       {/* ── Daftar Sertifikat ── */}
-      {filteredItems.length === 0 ? (
+      {isReordering && <p role="status" className="text-sm text-muted-foreground wrap-anywhere">
+        Mengurutkan sertifikat · {orderScope} ({orderCount}). Pencarian dipulihkan setelah selesai.
+      </p>}
+      {filteredItems.length === 0 ? isLoading || loadError ? null : (
         <AdminEmptyState
           icon={Award}
+          actionLabel={items.length ? "Hapus filter" : undefined}
+          onAction={() => { setSearchQuery(""); setFilterCategory("all"); }}
           title={items.length ? "Sertifikat tidak ditemukan" : "Belum Ada Sertifikat"}
           description={items.length ? "Ubah kata kunci atau filter kategori." : "Tambahkan sertifikat melalui formulir di atas."}
         />
@@ -1182,29 +885,22 @@ export default function CertificateManager() {
             strategy={rectSortingStrategy}
           >
             <div className="space-y-3">
-              {(isReordering ? filteredItems : sortedFilteredItems).map((item) => {
+              {(isReordering ? filteredItems : sortedFilteredItems).map((item, index) => {
                 const catIndex = dbCategories.findIndex(
                   (c) => c.id === item.category_id,
                 );
-                const colorPalette = [
-                  "text-yellow-400 bg-yellow-500/10 border-yellow-500/20",
-                  "text-blue-400 bg-blue-500/10 border-blue-500/20",
-                  "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
-                  "text-purple-400 bg-purple-500/10 border-purple-500/20",
-                  "text-pink-400 bg-pink-500/10 border-pink-500/20",
-                  "text-orange-400 bg-orange-500/10 border-orange-500/20",
-                ];
                 return (
                   <SortableCertCard
                     key={item.id}
                     item={item}
                     onEdit={handleEdit}
                     onDelete={handleDelete}
+                    position={{ index, total: filteredItems.length, move: moveCertificate }}
                     isDraggable={isReordering}
                     categoryName={
                       dbCategories.find((c) => c.id === item.category_id)?.name
                     }
-                    categoryColor={colorPalette[catIndex % colorPalette.length]}
+                    categoryColor={categoryColors[catIndex % categoryColors.length]}
                   />
                 );
               })}
@@ -1213,6 +909,7 @@ export default function CertificateManager() {
         </DndContext>
       )}
 
+      </div>
       {/* ── Popup Konfirmasi ── */}
       <AdminConfirmModal
         isOpen={confirmModal?.isOpen || false}

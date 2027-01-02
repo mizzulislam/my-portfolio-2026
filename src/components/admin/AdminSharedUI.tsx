@@ -1,3 +1,6 @@
+import type { useFormFeedback } from "./useFormFeedback";
+import { AdminTitleInfo } from "./AdminTitleInfo";
+import { useDraftWarning } from "./useDraftGuard";
 import { mediaUrl as validateSlideUrl } from "@/src/lib/mediaUrl";
 import React, { useState, useEffect, useRef } from "react";
 import { ChevronDown, Check, ChevronLeft, ChevronRight, Clock, Crop, Layers, Plus, X } from "lucide-react";
@@ -13,7 +16,7 @@ import {
 } from "../../lib/mediaFragments";
 import { PortfolioVideo } from "@/src/components/ui/creative-ledger/PortfolioVideo";
 import { MediaEditorDialog } from "./MediaEditorDialog";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/src/components/ui/card";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/src/components/ui/card";
 import { FieldLabel } from "@/src/components/ui/field";
 import { Button } from "@/src/components/ui/button";
 import { Checkbox } from "@/src/components/ui/checkbox";
@@ -27,12 +30,14 @@ import { cn } from "@/src/lib/utils";
 import { AdminEditorLanguage, useAdminEditorLanguage } from "./AdminEditorLanguage";
 import type { TranslateLang } from "@/src/lib/translate";
 
-const PendingUploads = React.createContext<React.Dispatch<React.SetStateAction<number>> | null>(null);
+const CardIssue = React.createContext<ReturnType<typeof useFormFeedback>["issue"]>(null);
+export const PendingUploads = React.createContext<React.Dispatch<React.SetStateAction<number>> | null>(null);
 
 export function AdminCard({
   children,
   title,
   description,
+  info,
   icon: Icon,
   preview,
   footer,
@@ -40,10 +45,12 @@ export function AdminCard({
   bilingual = false,
   defaultLanguage = "id",
   compactHeader = false,
+  feedback,
 }: {
   children: React.ReactNode;
   title: string;
   description?: string;
+  info?: string;
   icon?: React.ElementType;
   preview?: React.ReactNode;
   footer?: React.ReactNode;
@@ -51,23 +58,37 @@ export function AdminCard({
   bilingual?: boolean;
   defaultLanguage?: TranslateLang;
   compactHeader?: boolean;
+  feedback?: ReturnType<typeof useFormFeedback>;
 }) {
   const parentEditor = useAdminEditorLanguage();
   const [language, setLanguage] = useState(defaultLanguage);
   const [pending, setPending] = useState(0);
+  useDraftWarning(pending > 0);
+  const issue = feedback?.issue;
+  React.useLayoutEffect(() => {
+    if (issue?.language) setLanguage(issue.language);
+  }, [issue]);
+  const heading = (
+    <div className="flex min-w-0 items-center gap-2.5">
+      {Icon && <Icon className="size-4 text-primary shrink-0" />}
+      <h2 className={cn("text-base font-semibold leading-snug tracking-tight wrap-anywhere", !compactHeader && "sm:text-lg")}>{title}</h2>
+    </div>
+  );
   return (
-    <AdminEditorLanguage.Provider value={parentEditor ?? (bilingual ? { language, setLanguage } : undefined)}>
-    <Card className="overflow-hidden">
+    <AdminEditorLanguage.Provider value={parentEditor ?? (bilingual ? { language, setLanguage, issue, missingLanguage: feedback?.missingLanguage } : undefined)}>
+    <Card className="overflow-hidden" aria-busy={pending > 0}>
       <CardHeader className={cn("border-b border-border/70 py-4", compactHeader ? "px-4 sm:px-6" : "px-6")}>
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex min-w-0 items-center gap-2.5">
-            {Icon && <Icon className="size-4 text-primary shrink-0" />}
-            <CardTitle className={cn("text-base", !compactHeader && "sm:text-lg")}>{title}</CardTitle>
+        {info?.trim() ? (
+          <AdminTitleInfo label={title} info={info} actions={actions}>{heading}</AdminTitleInfo>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            {heading}
+            {actions}
           </div>
-          {actions}
-        </div>
+        )}
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
+      <CardIssue.Provider value={issue ?? null}>
       <PendingUploads.Provider value={setPending}>
       <CardContent className={cn("p-4 sm:p-6", preview && "grid gap-6 lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]")}>
         {preview ? <>
@@ -76,7 +97,10 @@ export function AdminCard({
         </> : children}
       </CardContent>
       </PendingUploads.Provider>
+      </CardIssue.Provider>
       {footer && <CardFooter data-admin-card-footer className="flex-wrap justify-end gap-2 border-t border-border px-4 py-3 sm:px-6">
+        {issue && !issue.language && <p role="alert" id={issue.id + "-error"} className="basis-full text-sm text-destructive">{issue.message}</p>}
+        <span className="mr-auto text-xs text-muted-foreground">Berlaku untuk kedua mode</span>
         {pending > 0 && <span role="status" className="mr-auto text-sm text-muted-foreground">Menunggu unggahan gambar…</span>}
         <fieldset disabled={pending > 0} className="contents">{footer}</fieldset>
       </CardFooter>}
@@ -106,29 +130,36 @@ export function AdminFieldLabel({
 export function AdminPageHeader({
   title,
   subtitle,
+  info,
   badge,
   actions,
 }: {
   title: string;
   subtitle?: string;
+  info?: string;
   icon?: React.ElementType;
   badge?: string;
   actions?: React.ReactNode;
 }) {
-  return (
-    <PageHeader
-      title={title}
-      description={subtitle}
-      badge={
-        badge ? (
-          <span className="inline-flex items-center rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
-            {badge}
-          </span>
-        ) : undefined
-      }
-      actions={actions}
-    />
+  const badgeElement = badge && (
+    <span className="inline-flex shrink-0 items-center rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+      {badge}
+    </span>
   );
+  if (info?.trim()) {
+    return (
+      <AdminTitleInfo
+        key={info}
+        label={title}
+        info={info}
+        actions={actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
+      >
+        <h1 className="min-w-0 wrap-anywhere text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{title}</h1>
+        {badgeElement}
+      </AdminTitleInfo>
+    );
+  }
+  return <PageHeader title={title} description={subtitle} badge={badgeElement} actions={actions} />;
 }
 
 export function AdminCheckbox({
@@ -306,6 +337,7 @@ export function AdminBtn({
   size?: "normal" | "icon";
   onClick?: () => void;
   disabled?: boolean;
+  loading?: boolean;
   type?: "button" | "submit";
   title?: string;
 }) {
@@ -331,6 +363,7 @@ export function AdminBtn({
 
 
 export function ImageUpload({
+  id,
   value,
   onChange,
   onUploadMultiple,
@@ -345,6 +378,7 @@ export function ImageUpload({
 }: {
   value: string;
   onChange: (url: string) => void;
+  id?: string;
   onUploadMultiple?: (urls: string[]) => void;
   label?: string;
   resetKey?: number;
@@ -367,6 +401,8 @@ export function ImageUpload({
     slideIndex?: number;
   } | null>(null);
   const setPending = React.useContext(PendingUploads);
+  const issue = React.useContext(CardIssue);
+  const invalid = id && issue?.id === id ? { "aria-invalid": true, "aria-describedby": id + "-error" } as const : {};
   const latest = useRef(onChange);
   const latestMulti = useRef(onUploadMultiple);
   const items = React.useMemo(() => parseMediaList(value), [value]);
@@ -385,11 +421,6 @@ export function ImageUpload({
       setCarouselMode(false);
     }
   }, [resetKey, value]);
-  useEffect(() => {
-    if (!uploading || !setPending) return;
-    setPending(n => n + 1);
-    return () => setPending(n => n - 1);
-  }, [uploading, setPending]);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const emptyButtonRef = React.useRef<HTMLButtonElement>(null);
   const showCarouselToggle = enableCarousel && !onUploadMultiple;
@@ -415,6 +446,7 @@ export function ImageUpload({
     }
 
     setUploading(true);
+    setPending?.(n => n + 1);
     setUploadProgress(files.length > 1 ? { done: 0, total: files.length } : null);
     const uploadedUrls: string[] = [];
     let lastSavedPercent = 0;
@@ -483,6 +515,7 @@ export function ImageUpload({
       );
     } finally {
       setUploading(false);
+      setPending?.(n => n - 1);
       setUploadProgress(null);
     }
   };
@@ -519,6 +552,9 @@ export function ImageUpload({
 
   const switchMode = (nextCarousel: boolean) => {
     if (uploading || nextCarousel === carouselMode) return;
+    if (!nextCarousel && items.length > 1 && !window.confirm(
+      `Mode Tunggal hanya memakai slide pertama. Hapus ${items.length - 1} slide lainnya dari draf?`,
+    )) return;
     setCarouselMode(nextCarousel);
     if (!nextCarousel && items.length > 1) {
       onChange(items[0]);
@@ -610,7 +646,7 @@ export function ImageUpload({
         <div className="space-y-2.5 rounded-2xl border border-border bg-field-bg p-3">
           {items.length > 0 && (
             <>
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] gap-2">
                 {items.map((slideUrl, idx) => {
                   const safeUrl = getSafeImageUrl(slideUrl);
                   const videoSlide = allowVideo && isVideoMediaUrl(safeUrl);
@@ -654,7 +690,7 @@ export function ImageUpload({
                             disabled={uploading || idx === 0}
                             aria-label={`Geser slide ${idx + 1} ke kiri`}
                             onClick={() => moveSlide(idx, idx - 1)}
-                            className="grid size-6 place-items-center rounded bg-black/75 text-white hover:bg-primary disabled:opacity-35 cursor-pointer"
+                          className="grid size-9 place-items-center rounded bg-black/75 text-white hover:bg-primary hover:text-primary-foreground disabled:opacity-35 cursor-pointer"
                           >
                             <ChevronLeft className="size-3.5" />
                           </button>
@@ -663,7 +699,7 @@ export function ImageUpload({
                             disabled={uploading || idx === items.length - 1}
                             aria-label={`Geser slide ${idx + 1} ke kanan`}
                             onClick={() => moveSlide(idx, idx + 1)}
-                            className="grid size-6 place-items-center rounded bg-black/75 text-white hover:bg-primary disabled:opacity-35 cursor-pointer"
+                          className="grid size-9 place-items-center rounded bg-black/75 text-white hover:bg-primary hover:text-primary-foreground disabled:opacity-35 cursor-pointer"
                           >
                             <ChevronRight className="size-3.5" />
                           </button>
@@ -681,7 +717,7 @@ export function ImageUpload({
                                 slideIndex: idx,
                               })
                             }
-                            className="grid size-6 place-items-center rounded bg-black/75 text-white hover:bg-primary disabled:opacity-40 cursor-pointer"
+                          className="grid size-9 place-items-center rounded bg-black/75 text-white hover:bg-primary hover:text-primary-foreground disabled:opacity-40 cursor-pointer"
                           >
                             {videoSlide ? <Clock className="size-3" /> : <Crop className="size-3" />}
                           </button>
@@ -690,7 +726,7 @@ export function ImageUpload({
                             disabled={uploading}
                             aria-label={`Hapus slide ${idx + 1}`}
                             onClick={() => removeSlide(idx)}
-                            className="grid size-6 place-items-center rounded bg-rose-600/90 text-white hover:bg-rose-600 disabled:opacity-40 cursor-pointer"
+                          className="grid size-9 place-items-center rounded bg-rose-700 text-white hover:bg-rose-800 disabled:opacity-40 cursor-pointer"
                           >
                             <X className="size-3.5" />
                           </button>
@@ -709,7 +745,7 @@ export function ImageUpload({
                 <button
                   type="button"
                   disabled={uploading}
-                  onClick={removeImage}
+                  onClick={() => { if (window.confirm("Hapus semua slide dari draf ini?")) removeImage(); }}
                   className="font-medium text-destructive hover:underline cursor-pointer disabled:opacity-50"
                 >
                   Hapus semua
@@ -719,7 +755,7 @@ export function ImageUpload({
           )}
 
           <button
-            ref={!items.length ? emptyButtonRef : undefined}
+            ref={!items.length ? emptyButtonRef : undefined} id={id} {...invalid}
             type="button"
             onClick={() => inputRef.current?.click()}
             disabled={uploading}
@@ -821,7 +857,7 @@ export function ImageUpload({
             <Button
               type="button"
               size="sm"
-              aria-label={`Ganti ${allowVideo ? "media" : "gambar"} untuk ${label}`}
+              id={id} aria-label={`Ganti ${allowVideo ? "media" : "gambar"} untuk ${label}`} {...invalid}
               onClick={() => inputRef.current?.click()}
               loading={uploading}
             >
@@ -841,7 +877,7 @@ export function ImageUpload({
         </div>
       ) : (
         <button
-          ref={emptyButtonRef}
+          ref={emptyButtonRef} id={id} {...invalid}
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={uploading}

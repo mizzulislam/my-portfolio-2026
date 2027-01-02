@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { ValidationIssue } from "./AdminValidatedInput";
 import { Field, FieldDescription, FieldLabel } from "@/src/components/ui/field";
 import { Input } from "@/src/components/ui/input";
 import { Textarea } from "@/src/components/ui/textarea";
@@ -39,21 +41,27 @@ export function BilingualInput({
   const Control = multiline ? Textarea : Input;
   const editor = useAdminEditorLanguage();
   const language = languageOverride ?? editor?.language;
+  const sharedIssue = useContext(ValidationIssue);
+  const candidate = editor?.issue ?? sharedIssue;
   const languages = language ? [language] : (["id", "en"] as const);
+  const issue = candidate && languages.some(lang => candidate.id === id + "-" + lang) ? candidate : null;
 
   return (
     <Field className={className}>
-      <FieldLabel className={hideLabel ? "sr-only" : undefined} htmlFor={`${id}-${language ?? requiredLanguage}`} required={required && (!language || language === requiredLanguage)}>{label}</FieldLabel>
+      <FieldLabel className={hideLabel ? "sr-only" : undefined} htmlFor={`${id}-${language ?? requiredLanguage}`} required={required && (!language || language === requiredLanguage)}>{label}
+        {required && <span className="ml-1 text-xs font-normal text-muted-foreground">(wajib {requiredLanguage.toUpperCase()})</span>}
+      </FieldLabel>
       <div className={cn(language ? "min-w-0" : "grid grid-cols-1 gap-3 sm:grid-cols-2", fill && "lg:flex-1")}>
         {languages.map((lang) => (
           <div key={lang} className={cn("relative min-w-0", fill && "lg:h-full")}>
-            <span aria-hidden="true" className="pointer-events-none absolute right-2.5 top-2 z-10 text-[9px] font-bold uppercase tracking-widest text-muted-foreground/70">
+            <span aria-hidden="true" className="pointer-events-none absolute right-2.5 top-2 z-10 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
               {lang}
             </span>
             <Control
               id={`${id}-${lang}`}
               aria-label={`${label} (${lang === "id" ? "Indonesia" : "English"})`}
-              aria-describedby={hint ? `${id}-hint` : undefined}
+              aria-invalid={issue?.id === `${id}-${lang}` || undefined}
+              aria-describedby={[hint && `${id}-hint`, issue?.id === `${id}-${lang}` && `${id}-error`].filter(Boolean).join(" ") || undefined}
               required={required && lang === requiredLanguage}
               value={value[lang]}
               placeholder={placeholder?.[lang]}
@@ -64,6 +72,7 @@ export function BilingualInput({
           </div>
         ))}
       </div>
+      {issue && <p id={`${id}-error`} role="alert" className="text-sm text-destructive">{issue.message}</p>}
       {hint && <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>}
     </Field>
   );

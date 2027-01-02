@@ -36,16 +36,20 @@ export function DashboardKpiCard({
 }: DashboardKpiCardProps) {
   return (
     <Card
-      onClick={onClick}
       className={cn(
-        "p-5 flex items-center justify-between gap-4 transition-all",
+        "relative p-5 flex items-center justify-between gap-4 transition-all",
         onClick &&
           "cursor-pointer hover:border-primary/40 hover:shadow-sm active:scale-[0.99]",
         className,
       )}
     >
+      {onClick && (
+        <button type="button" onClick={onClick}
+          className="absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          aria-label={`Buka ${label}`} />
+      )}
       <div className="min-w-0">
-        <p className="text-xs font-medium text-muted-foreground truncate">
+        <p className="text-xs font-medium text-muted-foreground wrap-anywhere">
           {label}
         </p>
         <p className="text-xl sm:text-2xl font-bold tracking-tight tabular-nums text-foreground mt-1">

@@ -1,10 +1,13 @@
+import { AdminInfoPanel } from "../AdminTitleInfo";
+import { confirmDiscard } from "../useDraftGuard";
 import { useContext, useEffect, useState, type ReactNode } from "react";
 import { LandingDrafts, rememberDraft, restoreDraft, type LandingSection as Section } from "../landingDrafts";
 import { Mail, PanelBottom, Save } from "lucide-react";
 import { arrayMove } from "@dnd-kit/sortable";
 import { toast } from "sonner";
 import { siteSettingsApi } from "@/src/lib/api/siteSettings";
-import { Input } from "@/src/components/ui/input";
+import { ValidatedInput, ValidationIssue } from "../AdminValidatedInput";
+import { focusField, type FormIssue } from "../useFormFeedback";
 import { Button } from "@/src/components/ui/button";
 import type { Bilingual, SiteSettings } from "@/src/types/siteSettings";
 import {
@@ -20,10 +23,14 @@ const emptyLabel = () => ({ id: "", en: "" });
 const groups = { navigation: "Navigasi", archive: "Arsip dan laman", network: "Jejaring", policies: "Kebijakan" } as const;
 const groupKeys = Object.keys(groups) as Array<keyof typeof groups>;
 
-function Panel({ label, children }: { label: string; children: ReactNode }) {
+function Panel({ label, info, status, children }: { label: string; info?: string; status?: string; children: ReactNode }) {
+  const invalid = useContext(ValidationIssue)?.panel === label;
+  const marker = invalid ? " · Perlu diperbaiki" : "";
+  const fields = <div className="mt-4 grid min-w-0 gap-4">{children}</div>;
+  if (info) return <AdminInfoPanel label={label} info={info} status={(status ?? "") + marker}>{fields}</AdminInfoPanel>;
   return <details className="min-w-0 rounded-xl border border-border px-4 py-3">
-    <summary className="cursor-pointer font-semibold">{label}</summary>
-    <div className="mt-4 grid min-w-0 gap-4">{children}</div>
+    <summary className="cursor-pointer font-semibold">{label}{marker}</summary>
+    {fields}
   </details>;
 }
 
@@ -96,7 +103,7 @@ function LinkList({ prefix, items, update, contact = false }: {
           </select>
         </label>
         {!preset && <label className="grid gap-2 text-sm font-medium">Alamat tautan
-          <Input value={item.href} onChange={e => change({ ...item, href: e.target.value })} />
+          <ValidatedInput id={`${prefix}-${item.id}-href`} value={item.href} onChange={e => change({ ...item, href: e.target.value })} />
           <span className="text-xs text-muted-foreground">Gunakan https://, /halaman, mailto: atau tel:</span>
         </label>}
       </>;
@@ -108,19 +115,17 @@ function contactFields(value: ContactContent, change: (next: ContactContent) => 
   const pictures = { backdrop: "Latar foto", portrait: "Potret", stamp: "Prangko", pen: "Pena", signature: "Tanda tangan pengganti" };
   return <>
     {fields([["heading", "Judul bagian"], ["title", "Judul ajakan", true], ["summary", "Deskripsi", true]])}
-    <Panel label="Tombol dan tautan kontak">
+    <Panel label="Tombol dan tautan kontak" info="Kosongkan teks tombol untuk menyembunyikannya. Tautan tambahan tampil sesudah tombol kontak.">
       {fields([["write", "Buka formulir"], ["whatsapp", "WhatsApp"], ["email", "Salin email"], ["copied", "Setelah email disalin"]])}
-      <p className="text-sm text-muted-foreground">Kosongkan teks tombol untuk menyembunyikannya. Tautan tambahan tampil sesudah tombol kontak.</p>
       <LinkList prefix="contact" contact items={value.links} update={links => change({ ...value, links })} />
     </Panel>
-    <Panel label="Topik cepat">
-      <p className="text-sm text-muted-foreground">Saat dipilih, teks topik mengisi subjek pesan. Gunakan 3 sampai 180 karakter per bahasa.</p>
+    <Panel label="Topik cepat" info="Saat dipilih, teks topik mengisi subjek pesan.">
+      <p className="text-sm text-muted-foreground">Gunakan 3 sampai 180 karakter per topik. Teks topik harus unik dalam setiap bahasa.</p>
       <Entries name="topik" prefix="topic" items={value.topics} update={topics => change({ ...value, topics })}
         create={() => ({ id: crypto.randomUUID(), label: emptyLabel() })} />
     </Panel>
-    <Panel label="Formulir pesan">
+    <Panel label="Formulir pesan" info="Label kolom wajib, judul dialog, status pengiriman dan tombol utama memakai teks bawaan jika kosong.">
       <label><input type="checkbox" checked={value.showForm} onChange={e => change({ ...value, showForm: e.target.checked })} /> Tampilkan formulir di Kontak dan Footer</label>
-      <p className="text-sm text-muted-foreground">Label kolom wajib, judul dialog, status pengiriman dan tombol utama memakai teks bawaan jika kosong.</p>
       {fields([["formTitle", "Judul formulir"], ["firstName", "Label nama depan"], ["firstHint", "Contoh nama depan"],
         ["lastName", "Label nama belakang"], ["lastHint", "Contoh nama belakang"], ["address", "Label email"],
         ["emailHint", "Contoh email"], ["subject", "Label subjek"], ["subjectHint", "Contoh subjek"],
@@ -151,13 +156,13 @@ function footerFields(value: FooterContent, change: (next: FooterContent) => voi
     <Panel label="Jam dan lokasi">
       <label><input type="checkbox" checked={value.showClock} onChange={e => change({ ...value, showClock: e.target.checked })} /> Tampilkan jam</label>
       <label className="grid gap-2 text-sm font-medium">Zona waktu IANA, misalnya Asia/Jakarta
-        <Input value={value.timeZone} onChange={e => change({ ...value, timeZone: e.target.value })} />
+        <ValidatedInput id="footer-timezone" value={value.timeZone} onChange={e => change({ ...value, timeZone: e.target.value })} />
       </label>
       {fields([["location", "Teks lokasi di samping jam"]])}
     </Panel>
-    {groupKeys.map(key => <Panel key={key} label={groups[key] + " (" + value[key].length + ")"}>
+    {groupKeys.map(key => <Panel key={key} label={groups[key]} status={` (${value[key].length})`}
+      info="Tautan yang mengikuti Pengaturan Situs disembunyikan jika alamatnya kosong.">
       {fields([[key, key === "policies" ? "Label untuk pembaca layar" : "Judul kolom"]])}
-      <p className="text-sm text-muted-foreground">Tautan yang mengikuti Pengaturan Situs disembunyikan jika alamatnya kosong.</p>
       <LinkList prefix={key} items={value[key]} update={links => change({ ...value, [key]: links })} />
     </Panel>)}
     <Panel label="Logo dan latar">
@@ -168,40 +173,56 @@ function footerFields(value: FooterContent, change: (next: FooterContent) => voi
   </>;
 }
 
-function validate(section: Section, settings: SiteSettings) {
+function validate(section: Section, settings: SiteSettings): (FormIssue & { panel?: string }) | undefined {
   if (section === "projects_overview") return;
+  const contact = section === "contact";
   const content = settings.landing_content[section];
-  for (const url of Object.values(content.images)) {
-    if (url.trim() && !mediaFieldUrl(url)) return "Periksa gambar. Gunakan tautan HTTPS atau jalur lokal yang diawali /.";
+  if (contact) {
+    const message = validateContactChannels(settings);
+    if (message) return { id: message.includes("WhatsApp") ? "contact-whatsapp" : "contact-email", message };
   }
-  const lists: [string, LinkItem[]][] = [];
-  if (section === "contact") {
-    const channelError = validateContactChannels(settings);
-    if (channelError) return channelError;
+  const lists: [string, string, LinkItem[]][] = [];
+  if (contact) {
     const { topics, links } = settings.landing_content.contact;
-    lists.push(["Kontak", links]);
+    lists.push(["Tombol dan tautan kontak", "contact", links]);
     const seen = { id: new Set<string>(), en: new Set<string>() };
     for (const [i, topic] of topics.entries()) {
-      if (!topic.label.id.trim() && !topic.label.en.trim()) return "Isi atau hapus topik " + (i + 1) + ".";
+      const panel = "Topik cepat";
+      const prefix = "topic-" + topic.id + "-";
+      if (!topic.label.id.trim() && !topic.label.en.trim()) {
+        return { panel, id: prefix + "id", message: `Isi atau hapus topik ${i + 1}.` };
+      }
       for (const lang of ["id", "en"] as const) {
         const label = topic.label[lang].trim();
         if (!label) continue;
-        if (label.length < 3 || label.length > 180 || seen[lang].has(label)) return "Periksa topik " + (i + 1) + ". Teks harus unik dan berisi 3 sampai 180 karakter.";
+        if (label.length < 3 || label.length > 180 || seen[lang].has(label)) {
+          return { panel, id: prefix + lang, message: `Topik ${i + 1} (${lang.toUpperCase()}) harus unik dan berisi 3 sampai 180 karakter.` };
+        }
         seen[lang].add(label);
       }
     }
   } else {
     const footer = settings.landing_content.footer;
-    if (!validTimeZone(footer.timeZone)) return "Zona waktu tidak dikenali. Gunakan nama seperti Asia/Jakarta.";
-    for (const key of groupKeys) lists.push([groups[key], footer[key]]);
+    if (!validTimeZone(footer.timeZone)) return { panel: "Jam dan lokasi", id: "footer-timezone", message: "Zona waktu tidak dikenali. Gunakan nama seperti Asia/Jakarta." };
+    for (const key of groupKeys) lists.push([groups[key], key, footer[key]]);
   }
-  for (const [group, items] of lists) {
+  for (const [panel, prefix, items] of lists) {
     for (const [i, item] of items.entries()) {
-      if (!(item.label.id.trim() || item.label.en.trim()) || !linkTarget(item.href) ||
-          (section === "contact" && item.href.trim().startsWith("#"))) {
-        return group + " · Lengkapi teks dan tujuan tautan " + (i + 1) + " atau hapus tautannya.";
+      const id = `${prefix}-${item.id}-`;
+      if (!item.label.id.trim() && !item.label.en.trim()) {
+        return { panel, id: id + "id", message: `${panel} · Isi teks tautan ${i + 1} dalam ID atau EN, atau hapus tautannya.` };
+      }
+      if (!linkTarget(item.href) || (contact && item.href.trim().startsWith("#"))) {
+        return { panel, id: id + "href", message: `${panel} · Pilih tujuan atau periksa alamat tautan ${i + 1}.` };
       }
     }
+  }
+  for (const [key, url] of Object.entries(content.images)) {
+    if (url.trim() && !mediaFieldUrl(url)) return {
+      panel: contact ? "Kartu pos dan gambar" : "Logo dan latar",
+      id: (contact ? "postcard-" : "footer-") + key,
+      message: "Periksa gambar. Gunakan tautan HTTPS atau jalur lokal yang diawali /.",
+    };
   }
 }
 
@@ -251,23 +272,27 @@ export default function LandingEditor({ section }: { section: Section }) {
   };
   return <div className="grid min-w-0 gap-6">
     {section !== "projects_overview" && <AdminPageHeader title={title} icon={section === "contact" ? Mail : PanelBottom}
-      subtitle="Perubahan berlaku untuk beranda dan halaman yang memakai konten yang sama." />}
+      info="Perubahan berlaku untuk beranda dan halaman yang memakai konten yang sama." />}
     <AdminCard title={section === "projects_overview" ? title : "Konten " + title} compactHeader
-      description="Kosongkan teks untuk menghapusnya pada bahasa tersebut. Simpan untuk menerbitkan perubahan."
+      info="Kosongkan teks untuk menghapusnya pada bahasa tersebut. Simpan untuk menerbitkan perubahan."
       footer={<>
-        {error && <p role="alert" className="mr-auto text-sm text-destructive">{error}</p>}
-        <Button variant="outline" disabled={saving || saved === draft} onClick={() => setDraft(saved)}>Batalkan perubahan</Button>
+        {error && <div className="flex basis-full flex-wrap items-center gap-2">
+          <p role="alert" className="mr-auto text-sm text-destructive">{error.message}</p>
+          <Button type="button" variant="outline" onClick={() => focusField(error.id)}>Ke kolom bermasalah</Button>
+        </div>}
+        <Button variant="outline" disabled={saving || saved === draft} onClick={() => { if (confirmDiscard(saved !== draft)) setDraft(saved); }}>Batalkan perubahan</Button>
         <Button disabled={saving || saved === draft || !!error} onClick={save} loading={saving}><Save /> Simpan {title.toLowerCase()}</Button>
       </>}>
+      <ValidationIssue.Provider value={error ?? null}>
       <fieldset disabled={saving} className="grid min-w-0 gap-4">
         {section === "projects_overview" && projectFields(content.projects_overview, update)}
         {section === "contact" && <>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid gap-2 text-sm font-medium">Email kontak
-              <Input type="email" value={draft.email} onChange={e => setDraft({ ...draft, email: e.target.value })} />
+              <ValidatedInput id="contact-email" type="email" value={draft.email} onChange={e => setDraft({ ...draft, email: e.target.value })} />
             </label>
             <label className="grid gap-2 text-sm font-medium">Nomor WhatsApp
-              <Input type="tel" value={draft.whatsapp_number} onChange={e => setDraft({ ...draft, whatsapp_number: e.target.value })} />
+              <ValidatedInput id="contact-whatsapp" type="tel" value={draft.whatsapp_number} onChange={e => setDraft({ ...draft, whatsapp_number: e.target.value })} />
             </label>
           </div>
           <p className="text-sm text-muted-foreground">Kedua alamat mengikuti Pengaturan Situs dan digunakan juga di Footer. Kosongkan untuk menghapus tombolnya.</p>
@@ -275,6 +300,7 @@ export default function LandingEditor({ section }: { section: Section }) {
         </>}
         {section === "footer" && footerFields(content.footer, update)}
       </fieldset>
+      </ValidationIssue.Provider>
     </AdminCard>
   </div>;
 }

@@ -1,3 +1,4 @@
+import { readCompleteList } from "./readCompleteList";
 import { requireRow } from "./contentEvents";
 import { supabase } from "../supabase";
 import { AboutPhoto } from "@/src/types";
@@ -18,6 +19,13 @@ export const aboutPhotosApi = {
       ...p,
       image_url: getSafeImageUrl(p.image_url),
     })) as AboutPhoto[];
+  },
+
+  getForEditing: async () => {
+    const items = await readCompleteList<AboutPhoto>((from, to) =>
+      supabase.from("about_photos").select(ABOUT_PHOTO_COLUMNS, { count: "exact" })
+        .order("order").order("id").range(from, to));
+    return items.map(photo => ({ ...photo, image_url: getSafeImageUrl(photo.image_url) }));
   },
 
   create: async (photo: Omit<AboutPhoto, "id">) => {

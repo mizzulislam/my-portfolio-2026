@@ -1,3 +1,13 @@
+:root.dark[data-cms-mode] {
+  --destructive: #fb7185;
+  --destructive-foreground: #18070c;
+}
+
+:root.dark[data-cms-mode="analyst"] {
+  --primary: #60a5fa;
+  --primary-foreground: #0b1220;
+}
+
 :root[data-cms-mode="creator"] {
   accent-color: var(--primary);
   --primary: #7c3aed;

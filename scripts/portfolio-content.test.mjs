@@ -2,6 +2,14 @@ import { videoEmbed } from "../src/lib/mediaUrl.ts";
 import { validProjectMedia } from "../src/features/projects/projectContent.ts";
 // Run with node --import tsx --test scripts/portfolio-content.test.mjs
 import test from "node:test";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { readCompleteList } from "../src/lib/api/readCompleteList.ts";
+import { AdminEditorLanguage } from "../src/components/admin/AdminEditorLanguage.ts";
+import { BilingualInput } from "../src/components/admin/AdminBilingualInput.tsx";
+import { AdminDraftActions } from "../src/components/admin/AdminDraftActions.tsx";
+import { AdminOrderButtons, matchesListSearch } from "../src/components/admin/AdminListControls.tsx";
+import { AdminInfoPanel, AdminTitleInfo } from "../src/components/admin/AdminTitleInfo.tsx";
 import assert from "node:assert/strict";
 import { normalizeLandingContent, normalizeSiteSettings } from "../src/types/siteSettings.ts";
 import { linkTarget, localize, mediaFieldUrl, mediaUrl, resolveLink, validateContactChannels } from "../src/types/portfolioContent.ts";
@@ -15,7 +23,12 @@ import {
   resolveVideoClipDurationMs,
 } from "../src/lib/mediaFragments.ts";
 import { workImageUrl } from "../src/features/work-experience/workDeskContent.ts";
-import { applySiteEditorScope, hasSiteEditorChanges } from "../src/components/admin/managers/siteEditorScope.ts";
+import { mergeAboutSection } from "../src/lib/api/aboutSection.ts";
+import { profileDraft, upsertDraftItem, withProfile } from "../src/components/admin/managers/aboutDraft.ts";
+import { validMessageSelection } from "../src/hooks/messageSelection.ts";
+import { translateBilingual, translateDraftFields } from "../src/components/admin/AdminDraftActions.tsx";
+import { translateForEditor } from "../src/lib/translate.ts";
+import { applySiteEditorScope, hasSiteEditorChanges, invalidEditorMedia } from "../src/components/admin/managers/siteEditorScope.ts";
 
 test("the experience editor saves and clears a strap pattern independently of the holder and desk trigger", () => {
   const base = normalizeSiteSettings({ landing_content: {
@@ -242,4 +255,169 @@ test("URLs for media and trusted players match editor validation", () => {
   assert.equal(videoEmbed("https://www.youtube.com/watch?v="+id), "https://www.youtube.com/embed/"+id);
   assert.equal(videoEmbed("https://www.youtube-nocookie.com/embed/"+id), "https://www.youtube-nocookie.com/embed/"+id);
   assert.equal(videoEmbed("https://vimeo.com/123456"),"https://player.vimeo.com/video/123456");
+});
+
+test("About Me keeps profile changes out of chapter writes and resolves edits by ID", () => {
+  const saved = normalizeSiteSettings(null).about_page_content;
+  const [a, b] = saved.chapters;
+  const draft = profileDraft(saved);
+  draft.bio = { ...draft.bio, id: "Private draft" };
+  draft.metrics = draft.metrics.slice(1);
+  assert.ok(!("chapters" in draft));
+  const edited = { ...b, year_range: "2026" };
+  const chapterWrite = { ...saved, chapters: upsertDraftItem([b, a], edited) };
+  assert.deepEqual(chapterWrite.chapters, [edited, a]);
+  assert.notEqual(chapterWrite.bio.id, "Private draft");
+  assert.deepEqual(chapterWrite.metrics, saved.metrics);
+  const profileWrite = withProfile(chapterWrite, draft);
+  assert.deepEqual(profileWrite.chapters, [edited, a]);
+  assert.equal(profileWrite.bio.id, "Private draft");
+  assert.deepEqual(profileWrite.tags, saved.tags);
+  assert.equal(upsertDraftItem([a], edited), null);
+  assert.equal(upsertDraftItem([b,b], edited), null);
+});
+
+test("duplicate tag labels and edits after deleting a preceding metric preserve identity", () => {
+  const saved = normalizeSiteSettings(null).about_page_content;
+  const draft = profileDraft({ ...saved, tags: ["same", "same"] });
+  const [first, second] = draft.tags;
+  assert.notEqual(first.id, second.id);
+  draft.tags = upsertDraftItem([second], { ...second, label: "edited" });
+  const metric = draft.metrics[1];
+  draft.metrics = upsertDraftItem(draft.metrics.slice(1), { ...metric, value: "7" });
+  const result = withProfile(saved, draft);
+  assert.deepEqual(result.tags, ["edited"]);
+  assert.equal(result.metrics[0].id, metric.id);
+  assert.equal(result.metrics[0].value, "7");
+});
+
+test("media validation blocks only the current editor and allows intentional removal", () => {
+  const saved = normalizeSiteSettings(null);
+  const draft = structuredClone(saved);
+  draft.landing_content.showcase.video_url = "http://example.test/invalid.mp4";
+  assert.ok(invalidEditorMedia(draft, "about-me"));
+  assert.ok(!invalidEditorMedia(draft, "hero"));
+  assert.deepEqual(applySiteEditorScope(saved, draft, "hero").landing_content.showcase, saved.landing_content.showcase);
+  draft.landing_content.showcase.video_url = "";
+  draft.landing_content.hero.backdrop_url = 'carousel:["/ok.webp","http://example.test/bad.webp"]';
+  assert.ok(!invalidEditorMedia(draft, "about-me"));
+  assert.ok(invalidEditorMedia(draft, "hero"));
+  draft.landing_content.showcase.video_url = "/assets/video.mp4";
+  assert.ok(!invalidEditorMedia(draft, "about-me"));
+});
+
+test("bulk inbox operations require the same selection and a fully loaded visible page", () => {
+  const page = [{ id: "a" }, { id: "b" }];
+  const ids = ["a", "b"];
+  assert.ok(validMessageSelection(page, ids, ids, false));
+  assert.ok(!validMessageSelection(page, ids, ids, true));
+  assert.ok(!validMessageSelection(page.slice(1), ids, ids, false));
+  assert.ok(!validMessageSelection(page, [...ids], ids, false));
+  assert.ok(!validMessageSelection([], ids, ids, false));
+});
+
+test("editor translation never sends filled targets and leaves drafts intact on provider failure", async t => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => ({ ok: false, json: async () => ({}) }));
+  const manual = { id: "Manual", en: "Source" };
+  assert.equal(await translateBilingual(manual, "en", "id"), manual);
+  assert.equal(fetch.mock.callCount(), 0);
+  await assert.rejects(translateForEditor("Source", "en", "id"), /tidak tersedia/);
+  assert.equal(fetch.mock.callCount(), 2);
+  const source = { title: "Source", title_id: "" };
+  const translate = translateDraftFields(source, () => assert.fail("failed translation changed the draft"), [["title_id", "title"]]);
+  await assert.rejects(translate("en", "id"));
+});
+
+test("a late translation cannot overwrite newer input and empty targets can be retried", async t => {
+  t.mock.method(globalThis, "fetch", async () => ({ ok: true, json: async () => [[["Hasil"]]] }));
+  const source = { title: "Source", title_id: "", tags: ["Tag"], tags_id: ["Manual"] };
+  let current = source;
+  const translate = translateDraftFields(source, update => { current = update(current); }, [["title_id", "title"], ["tags_id", "tags"]]);
+  const pending = translate("en", "id");
+  current = { ...source, title_id: "Koreksi" };
+  await pending;
+  assert.equal(current.title_id, "Koreksi");
+  current = source;
+  await translate("en", "id");
+  assert.equal(current.title_id, "Hasil");
+  assert.deepEqual(current.tags_id, ["Manual"]);
+});
+
+test("About Me writes preserve unknown fields and the untouched section exactly", () => {
+  const content = normalizeSiteSettings(null).about_page_content;
+  const raw = { custom: ["v1"], chapters: [{ id: "old", extra: true }], bio: { id: "stored" } };
+  assert.deepEqual(mergeAboutSection(raw, content, "chapters"), { ...raw, chapters: content.chapters });
+  const profile = mergeAboutSection(raw, content, "profile");
+  assert.deepEqual(profile.chapters, raw.chapters);
+  assert.deepEqual(profile.custom, raw.custom);
+  assert.deepEqual(profile.bio, content.bio);
+  assert.throws(() => mergeAboutSection("invalid", content, "chapters"));
+});
+
+test("portfolio title information has a separate non-submit button and no empty trigger", () => {
+  const render = info => renderToStaticMarkup(h(AdminTitleInfo, { label: "Hero", info }, h("h1", null, "Hero")));
+  const html = render("Penjelasan Hero");
+  assert.match(html, /<h1[^>]*>Hero<\/h1><button /);
+  assert.match(html, /<button [^>]*type="button"/);
+  assert.match(html, /aria-label="Informasi Hero"/);
+  assert.match(html, /aria-expanded="false"/);
+  const id = html.match(/aria-controls="([^"]+)"/)[1];
+  assert.ok(html.includes(`<p id="${id}" hidden=""`));
+  assert.equal(html.split("Penjelasan Hero").length, 2);
+  assert.doesNotMatch(render("   "), /<button|<p /);
+});
+
+test("repeated portfolio panels keep separate controls for the form and its explanation", () => {
+  const html = renderToStaticMarkup(h("form", null,
+    ["Navigasi", "Jejaring"].map(label => h(AdminInfoPanel, {
+      key: label, label, info: "Penjelasan tautan", status: " (2)",
+    }, h("input", { name: label })))));
+  const ids = Array.from(html.matchAll(/aria-controls="([^"]+)"/g), match => match[1]);
+  assert.equal(ids.length, 4);
+  assert.equal(new Set(ids).size, 4);
+  for (const id of ids) assert.ok(html.includes(`id="${id}" hidden=""`));
+  assert.equal(html.match(/type="button"/g).length, 4);
+  assert.equal(html.match(/aria-expanded="false"/g).length, 4);
+  assert.equal(html.match(/<\/button><button /g).length, 2);
+  assert.match(html, /aria-label="Informasi Navigasi"/);
+  assert.match(html, /aria-label="Informasi Jejaring"/);
+});
+
+test("CMS reads beyond 50 photos and 100 experiences even when page sizes are capped", async () => {
+  for (const [size, cap] of [[51, 50], [101, 100], [413, 63], [0, 50]]) {
+    const data = Array.from({ length: size }, (_, index) => ({ id: String(index) }));
+    const rows = await readCompleteList(async (from, to) => ({
+      data: data.slice(from, Math.min(to + 1, from + cap)), count: size, error: null,
+    }));
+    assert.deepEqual(rows, data);
+  }
+});
+
+test("incomplete, duplicate or changing lists cannot be used for ordering", async () => {
+  for (const last of [{ data: [], count: 2 }, { data: [{ id: "a" }], count: 2 },
+    { data: [{ id: "b" }], count: 3 }, { data: [], count: null }]) {
+    await assert.rejects(readCompleteList(async from => from ? last : { data: [{ id: "a" }], count: 2 }));
+  }
+});
+
+test("required English fields stay discoverable in the Indonesian editor", () => {
+  const view = language => renderToStaticMarkup(h(AdminEditorLanguage.Provider, {
+    value: { language, missingLanguage: "en", setLanguage() {}, issue: { language: "en", id: "role-en", message: "Isi jabatan." } },
+  }, h(AdminDraftActions, { onReset() {}, resetLabel: "Batalkan edit" }),
+  h(BilingualInput, { id: "role", label: "Jabatan", value: { id: "", en: "" }, required: true, requiredLanguage: "en", onChange() {} })));
+  assert.match(view("id"), /aria-label="EN, isian wajib belum lengkap"/);
+  assert.match(view("id"), /aria-label="Batalkan edit"/);
+  assert.doesNotMatch(view("id"), /id="role-en"/);
+  assert.match(view("en"), /id="role-en"[^>]*aria-invalid="true"[^>]*aria-describedby="role-error"[^>]*required/);
+  assert.match(view("en"), /id="role-error"[^>]*>Isi jabatan/);
+});
+
+test("CMS search normalizes equivalent Unicode and ordering has named single-click controls", () => {
+  assert.ok(matchesListSearch("  Café ", null, "CAFE\u0301"));
+  assert.ok(matchesListSearch(" ", undefined));
+  assert.ok(!matchesListSearch("abc", null, "def"));
+  const html = renderToStaticMarkup(h(AdminOrderButtons, { index: 0, total: 2, label: "Proyek A", move() {} }));
+  assert.match(html, /Naik · Proyek A/);
+  assert.match(html, /Turun · Proyek A/);
+  assert.equal((html.match(/ disabled=/g) ?? []).length, 1);
 });

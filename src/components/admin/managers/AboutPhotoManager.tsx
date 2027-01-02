@@ -1,9 +1,12 @@
+import { useFormFeedback, useEditFocus } from "../useFormFeedback";
+import { adminLabels } from "../adminLabels";
+import { useSettingsForEditing } from "../useSettingsForEditing";
 import { mediaFieldUrl } from "@/src/types/portfolioContent";
 import { BilingualInput } from "../AdminBilingualInput";
 import { AdminDraftActions, translateBilingual } from "../AdminDraftActions";
-import { AdminListSearch, matchesListSearch } from "../AdminListControls";
+import { AdminListStatus, AdminListSearch, matchesListSearch } from "../AdminListControls";
 import { AdminDraftPreview, DraftContentCard } from "../AdminDraftPreview";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   Image,
   Trash2,
@@ -30,15 +33,17 @@ import {
 } from "../AdminSharedUI";
 import { useAboutPhotos } from "@/src/hooks/useAboutPhotos";
 import { aboutPhotosApi } from "@/src/lib/api/aboutPhotos";
+import type { AboutSection } from "@/src/lib/api/aboutSection";
 import { siteSettingsApi } from "@/src/lib/api/siteSettings";
 import { getSafeImageUrl } from "@/src/lib/imageHelper";
 import { AssetImage } from "@/src/components/ui/creative-ledger/AssetImage";
-import { translateText, TranslateLang } from "@/src/lib/translate";
+import { confirmDiscard, useDraftForm } from "../useDraftGuard";
+import { profileDraft, withProfile, upsertDraftItem } from "./aboutDraft";
+import type { TranslateLang } from "@/src/lib/translate";
 import { Tooltip } from "@/src/components/ui/Tooltip";
 import { Button } from "@/src/components/ui/button";
 import {
   SiteSettings,
-  DEFAULT_SITE_SETTINGS,
   DEFAULT_ABOUT_PAGE_CONTENT,
   AboutChapterItem,
   AboutMetricItem,
@@ -53,8 +58,8 @@ export default function AboutPhotoManager() {
   const [activeTab, setActiveTab] = useState<AboutTab>("photos");
 
   // ── 1. About Photos CRUD ────────────────────────────────────────────────
-  const { items, fetchItems } = useAboutPhotos();
-  const [photoForm, setPhotoForm] = useState<AboutPhoto>({
+  const { items, fetchItems, isLoading, loadFailed } = useAboutPhotos(true);
+  const [photoForm, setPhotoForm, replacePhoto, photoDirty] = useDraftForm<AboutPhoto>({
     image_url: "",
     alt: "",
     caption: "",
@@ -64,15 +69,14 @@ export default function AboutPhotoManager() {
   const [isSubmittingPhoto, setIsSubmittingPhoto] = useState(false);
 
   // ── 2. About Page Content (Chapters + Profile/Metrics/Tags) ─────────────
-  const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
-  const [aboutContent, setAboutContent] = useState<AboutPageContent>(
-    DEFAULT_ABOUT_PAGE_CONTENT,
-  );
+  const [settings, setSettings] = useState<SiteSettings | null>(null);
+  const chapters = settings?.about_page_content.chapters ?? [];
+  const [initialProfile] = useState(() => profileDraft(DEFAULT_ABOUT_PAGE_CONTENT));
+  const [aboutContent, setAboutContent, replaceProfile, profileDirty] = useDraftForm(initialProfile);
   const [isSavingContent, setIsSavingContent] = useState(false);
 
   // Chapter draft form
-  const [editChapterIdx, setEditChapterIdx] = useState<number | null>(null);
-  const [chapterForm, setChapterForm] = useState<AboutChapterItem>({
+  const [chapterForm, setChapterForm, replaceChapter, chapterDirty] = useDraftForm<AboutChapterItem>({
     id: "",
     title: { id: "", en: "" },
     story: { id: "", en: "" },
@@ -80,17 +84,30 @@ export default function AboutPhotoManager() {
   });
 
   // Metric draft form
-  const [editMetricIdx, setEditMetricIdx] = useState<number | null>(null);
-  const [metricForm, setMetricForm] = useState<AboutMetricItem>({
+  const [metricForm, setMetricForm, replaceMetric, metricDirty] = useDraftForm<AboutMetricItem>({
     id: "",
     value: "",
     label: { id: "", en: "" },
   });
 
   // Tag draft input
-  const [newTag, setNewTag] = useState("");
-  const [editTagIdx, setEditTagIdx] = useState<number | null>(null);
+  const [newTag, setNewTag, replaceTag, tagDirty] = useDraftForm("");
+  const [editTagId, setEditTagId] = useState<string | null>(null);
 
+  const photoFeedback = useFormFeedback(photoForm);
+  const chapterFeedback = useFormFeedback(chapterForm, !chapterForm.title.id.trim() || !chapterForm.story.id.trim() ? "id" : undefined);
+  const metricFeedback = useFormFeedback(metricForm, !metricForm.label.id.trim() ? "id" : undefined);
+  const profileFields = [
+    ["about-profile-kicker", "label kecil", aboutContent.profile_kicker.id],
+    ["about-profile-title", "judul utama", aboutContent.profile_heading.id],
+    ["about-profile-bio", "bio", aboutContent.bio.id],
+  ];
+  const missingProfile = profileFields.find(([, , value]) => !value.trim());
+  const profileFeedback = useFormFeedback(aboutContent, missingProfile ? "id" : undefined);
+  useEditFocus(editPhotoId, "about-photo-alt", isLoading);
+  useEditFocus(chapterForm.id, "about-chapter-title");
+  useEditFocus(metricForm.id, "about-metric-value");
+  useEditFocus(editTagId, "about-tag");
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
     title: string;
@@ -98,16 +115,14 @@ export default function AboutPhotoManager() {
     onConfirm: () => void;
   } | null>(null);
 
-  useEffect(() => {
-    siteSettingsApi.get().then((data) => {
-      setSettings(data);
-      setAboutContent(data.about_page_content);
-    });
-  }, []);
+  const loadingNotice = useSettingsForEditing(data => {
+    setSettings(data);
+    replaceProfile(profileDraft(data.about_page_content));
+  });
 
   // ── Photo handlers ──────────────────────────────────────────────────────
   const resetPhotoForm = () => {
-    setPhotoForm({ image_url: "", alt: "", caption: "", order: 0 });
+    replacePhoto({ image_url: "", alt: "", caption: "", order: 0 });
     setEditPhotoId(null);
   };
 
@@ -116,10 +131,8 @@ export default function AboutPhotoManager() {
       toast.error("Gunakan alamat media HTTPS atau jalur lokal yang diawali /.");
       return;
     }
-    if (!photoForm.image_url.trim() || !photoForm.alt.trim()) {
-      toast.error("Foto dan Alt Text wajib diisi");
-      return;
-    }
+    if (!photoForm.image_url.trim()) return photoFeedback.fail("about-photo-upload", "Unggah foto atau video terlebih dahulu.");
+    if (!photoForm.alt.trim()) return photoFeedback.fail("about-photo-alt", "Isi teks alternatif foto atau video.");
     setIsSubmittingPhoto(true);
     try {
       const nextOrder =
@@ -156,35 +169,41 @@ export default function AboutPhotoManager() {
       title: "Hapus Foto About?",
       message: "Apakah Anda yakin ingin menghapus foto ini dari galeri Tentang Saya?",
       onConfirm: async () => {
+        setConfirmModal(null);
+        setIsSubmittingPhoto(true);
         try {
           await aboutPhotosApi.delete(id);
+          if (editPhotoId === id) resetPhotoForm();
           toast.success("Foto About berhasil dihapus");
           fetchItems();
         } catch (err) {
           console.error(err);
           await fetchItems();
           toast.error("Penghapusan tidak terkonfirmasi. Galeri dimuat ulang.");
+        } finally {
+          setIsSubmittingPhoto(false);
         }
-        setConfirmModal(null);
       },
     });
   };
 
   // ── Persist about_page_content to Supabase ──────────────────────────────
-  const persistAboutContent = async (nextContent: AboutPageContent, msg: string) => {
+  const persistAboutContent = async (section: AboutSection, nextContent: AboutPageContent, msg: string) => {
+    if (!settings || isSavingContent) return false;
     setIsSavingContent(true);
     try {
       const saved = await siteSettingsApi.update({
         ...settings,
         about_page_content: nextContent,
-      });
+      }, msg, { about: section });
       setSettings(saved);
-      setAboutContent(saved.about_page_content);
       toast.success(msg);
+      return true;
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Gagal menyimpan konten Tentang Saya.",
       );
+      return false;
     } finally {
       setIsSavingContent(false);
     }
@@ -192,8 +211,7 @@ export default function AboutPhotoManager() {
 
   // ── Chapter handlers ────────────────────────────────────────────────────
   const resetChapterForm = () => {
-    setEditChapterIdx(null);
-    setChapterForm({
+    replaceChapter({
       id: "",
       title: { id: "", en: "" },
       story: { id: "", en: "" },
@@ -202,12 +220,10 @@ export default function AboutPhotoManager() {
   };
 
   const handleSaveChapter = async () => {
-    if (!chapterForm.title.id.trim() || !chapterForm.story.id.trim()) {
-      toast.error("Judul dan Cerita (ID) wajib diisi");
-      return;
-    }
+    if (!chapterForm.title.id.trim()) return chapterFeedback.fail("about-chapter-title-id", "Isi judul bab dalam bahasa Indonesia (ID).", "id");
+    if (!chapterForm.story.id.trim()) return chapterFeedback.fail("about-chapter-story-id", "Isi cerita dalam bahasa Indonesia (ID).", "id");
     const item: AboutChapterItem = {
-      id: chapterForm.id || `ch-${Date.now()}`,
+      id: chapterForm.id,
       title: {
         id: chapterForm.title.id.trim(),
         en: chapterForm.title.en.trim() || chapterForm.title.id.trim(),
@@ -218,130 +234,112 @@ export default function AboutPhotoManager() {
       },
       year_range: chapterForm.year_range.trim(),
     };
-    const nextChapters = [...aboutContent.chapters];
-    if (editChapterIdx !== null) {
-      nextChapters[editChapterIdx] = item;
-    } else {
-      nextChapters.push(item);
+    if (!settings) return;
+    const nextChapters = upsertDraftItem(chapters, item);
+    if (!nextChapters) return toast.error("Bab yang diedit tidak ditemukan atau ID tidak unik.");
+    if (await persistAboutContent("chapters", { ...settings.about_page_content, chapters: nextChapters }, "Bab cerita berhasil disimpan!")) {
+      resetChapterForm();
     }
-    const nextContent = { ...aboutContent, chapters: nextChapters };
-    setAboutContent(nextContent);
-    resetChapterForm();
-    await persistAboutContent(nextContent, "Bab cerita berhasil disimpan!");
   };
 
-  const handleMoveChapter = async (idx: number, dir: -1 | 1) => {
-    const target = idx + dir;
-    if (target < 0 || target >= aboutContent.chapters.length) return;
-    const nextChapters = [...aboutContent.chapters];
-    const [moved] = nextChapters.splice(idx, 1);
+  const handleMoveChapter = async (id: string, dir: -1 | 1) => {
+    const index = chapters.findIndex(ch => ch.id === id);
+    const target = index + dir;
+    if (!settings || index < 0 || target < 0 || target >= chapters.length) return;
+    if (chapters.filter(ch => ch.id === id).length !== 1) return toast.error("ID bab tidak unik.");
+    const nextChapters = [...chapters];
+    const [moved] = nextChapters.splice(index, 1);
     nextChapters.splice(target, 0, moved);
-    const nextContent = { ...aboutContent, chapters: nextChapters };
-    setAboutContent(nextContent);
-    await persistAboutContent(nextContent, "Urutan bab cerita diperbarui!");
+    await persistAboutContent("chapters", { ...settings.about_page_content, chapters: nextChapters }, "Urutan bab cerita diperbarui!");
   };
 
-  const handleDeleteChapter = (idx: number) => {
-    if (aboutContent.chapters.length <= 1) {
+  const handleDeleteChapter = (id: string) => {
+    if (!settings || chapters.filter(ch => ch.id === id).length !== 1) return;
+    if (chapters.length <= 1) {
       toast.error("Minimal harus ada 1 bab cerita.");
       return;
     }
     setConfirmModal({
       isOpen: true,
       title: "Hapus Bab Cerita?",
-      message: "Bab ini akan dihapus dari galeri 3D di sub halaman Tentang Saya.",
+      message: "Bab ini beserta drafnya akan dihapus dari galeri 3D di halaman Tentang Saya.",
       onConfirm: async () => {
-        const nextChapters = aboutContent.chapters.filter((_, i) => i !== idx);
-        const nextContent = { ...aboutContent, chapters: nextChapters };
-        setAboutContent(nextContent);
         setConfirmModal(null);
-        await persistAboutContent(nextContent, "Bab cerita berhasil dihapus!");
+        const next = { ...settings.about_page_content, chapters: chapters.filter(ch => ch.id !== id) };
+        if (await persistAboutContent("chapters", next, "Bab cerita berhasil dihapus!") && chapterForm.id === id) {
+          resetChapterForm();
+        }
       },
     });
   };
 
   // ── Metric handlers ─────────────────────────────────────────────────────
   const resetMetricForm = () => {
-    setEditMetricIdx(null);
-    setMetricForm({ id: "", value: "", label: { id: "", en: "" } });
+    replaceMetric({ id: "", value: "", label: { id: "", en: "" } });
   };
 
   const handleAddOrUpdateMetric = () => {
-    if (!metricForm.value.trim() || !metricForm.label.id.trim()) {
-      toast.error("Angka metrik dan label (ID) wajib diisi");
-      return;
-    }
+    if (!metricForm.value.trim()) return metricFeedback.fail("about-metric-value", "Isi nilai metrik.");
+    if (!metricForm.label.id.trim()) return metricFeedback.fail("about-metric-label-id", "Isi label metrik dalam bahasa Indonesia (ID).", "id");
     const item: AboutMetricItem = {
-      id: metricForm.id || `m-${Date.now()}`,
+      id: metricForm.id,
       value: metricForm.value.trim(),
       label: {
         id: metricForm.label.id.trim(),
         en: metricForm.label.en.trim() || metricForm.label.id.trim(),
       },
     };
-    const nextMetrics = [...aboutContent.metrics];
-    if (editMetricIdx !== null) {
-      nextMetrics[editMetricIdx] = item;
-    } else {
-      nextMetrics.push(item);
-    }
-    setAboutContent({ ...aboutContent, metrics: nextMetrics });
+    const metrics = upsertDraftItem(aboutContent.metrics, item);
+    if (!metrics) return toast.error("Metrik yang diedit tidak ditemukan atau ID tidak unik.");
+    setAboutContent({ ...aboutContent, metrics });
     resetMetricForm();
   };
 
-  // ── Tag handlers ────────────────────────────────────────────────────────
-  const handleAddOrUpdateTag = () => {
-    const clean = newTag.trim();
-    if (!clean) return;
-    const nextTags = [...aboutContent.tags];
-    if (editTagIdx !== null) {
-      nextTags[editTagIdx] = clean;
-    } else {
-      nextTags.push(clean);
-    }
-    setAboutContent({ ...aboutContent, tags: nextTags });
-    setNewTag("");
-    setEditTagIdx(null);
+  const resetTag = () => {
+    replaceTag("");
+    setEditTagId(null);
   };
 
-  // ── Auto-translate helpers ──────────────────────────────────────────────
+  const handleAddOrUpdateTag = () => {
+    const label = newTag.trim();
+    if (!label) return;
+    const tags = upsertDraftItem(aboutContent.tags, { id: editTagId ?? "", label });
+    if (!tags) return toast.error("Tag yang diedit tidak ditemukan.");
+    setAboutContent({ ...aboutContent, tags });
+    resetTag();
+  };
+
   const translateChapterForm = async (from: TranslateLang, to: TranslateLang) => {
-    try {
-      const [t, s] = await Promise.all([
-        translateText(chapterForm.title[from], from, to),
-        translateText(chapterForm.story[from], from, to),
-      ]);
-      setChapterForm((f) => f === chapterForm ? ({
-        ...f,
-        title: { ...f.title, [to]: t || f.title[to] },
-        story: { ...f.story, [to]: s || f.story[to] },
-      }) : f);
-      toast.success(`Terjemahan ${from.toUpperCase()} → ${to.toUpperCase()} selesai!`);
-    } catch {
-      toast.error("Gagal menerjemahkan teks.");
-    }
+    const [title, story] = await Promise.all([
+      translateBilingual(chapterForm.title, from, to),
+      translateBilingual(chapterForm.story, from, to),
+    ]);
+    if (title === chapterForm.title && story === chapterForm.story) return false;
+    setChapterForm(current => current === chapterForm ? { ...current, title, story } : current);
   };
 
   const translateProfile = async (from: TranslateLang, to: TranslateLang) => {
-    try {
-      const [k, h, b] = await Promise.all([
-        translateText(aboutContent.profile_kicker[from], from, to),
-        translateText(aboutContent.profile_heading[from], from, to),
-        translateText(aboutContent.bio[from], from, to),
-      ]);
-      setAboutContent((c) => c === aboutContent ? ({
-        ...c,
-        profile_kicker: { ...c.profile_kicker, [to]: k || c.profile_kicker[to] },
-        profile_heading: { ...c.profile_heading, [to]: h || c.profile_heading[to] },
-        bio: { ...c.bio, [to]: b || c.bio[to] },
-      }) : c);
-      toast.success(`Terjemahan ${from.toUpperCase()} → ${to.toUpperCase()} selesai!`);
-    } catch {
-      toast.error("Gagal menerjemahkan teks.");
-    }
+    const [profile_kicker, profile_heading, bio] = await Promise.all([
+      translateBilingual(aboutContent.profile_kicker, from, to),
+      translateBilingual(aboutContent.profile_heading, from, to),
+      translateBilingual(aboutContent.bio, from, to),
+    ]);
+    if (profile_kicker === aboutContent.profile_kicker && profile_heading === aboutContent.profile_heading && bio === aboutContent.bio) return false;
+    setAboutContent(current => current === aboutContent ? { ...current, profile_kicker, profile_heading, bio } : current);
   };
 
-  const saveProfile = () => persistAboutContent(aboutContent, "Profil, metrik & tag Tentang Saya berhasil disimpan!");
+  const saveProfile = async () => {
+    if (!settings) return;
+    if (missingProfile) return profileFeedback.fail(missingProfile[0] + "-id", `Isi ${missingProfile[1]} dalam bahasa Indonesia (ID).`, "id");
+    if (metricDirty || tagDirty) {
+      toast.info("Tambahkan, perbarui, atau batalkan isian metrik dan tag sebelum menyimpan profil.");
+      return;
+    }
+    const next = withProfile(settings.about_page_content, aboutContent);
+    if (await persistAboutContent("profile", next, "Profil, metrik & tag Tentang Saya berhasil disimpan!")) {
+      replaceProfile(aboutContent);
+    }
+  };
 
   const tabs: { key: AboutTab; label: string; icon: React.ElementType }[] = [
     { key: "photos", label: "Galeri Foto", icon: Image },
@@ -352,11 +350,13 @@ export default function AboutPhotoManager() {
   const photoQuery = photoSearch.trim().toLocaleLowerCase();
   const visiblePhotos = items.filter((item) => !photoQuery || matchesListSearch(photoQuery, item.alt, item.caption));
 
+  if (!settings) return loadingNotice;
+
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" inert={isSavingContent || isSubmittingPhoto}>
       <AdminPageHeader
-        title="About Me & Photo Gallery"
-        subtitle="Kelola seluruh konten sub halaman Tentang Saya (/about-me): galeri foto, bab cerita 3D, profil ringkas, metrik, dan tag."
+        title={adminLabels.about}
+        info="Kelola galeri foto, bab cerita 3D, profil, metrik, dan tag di halaman Tentang Saya."
       />
 
       {/* Tab Header */}
@@ -365,6 +365,7 @@ export default function AboutPhotoManager() {
           <button
             key={tab.key}
             type="button"
+            aria-pressed={activeTab === tab.key}
             onClick={() => setActiveTab(tab.key)}
             className={`flex-1 min-w-[140px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all cursor-pointer ${
               activeTab === tab.key
@@ -381,8 +382,11 @@ export default function AboutPhotoManager() {
       {/* ===================== TAB 1: PHOTO GALLERY ===================== */}
       {activeTab === "photos" && (
         <>
+          <AdminListStatus loading={isLoading} failed={loadFailed} name="galeri" hasData={!!items.length} retry={fetchItems} />
+          <div className="flex flex-col gap-6" inert={loadFailed || isLoading}>
           <AdminCard
-            title={editPhotoId ? "Edit Photo Entry" : "Add New Photo"}
+            feedback={photoFeedback}
+            title={editPhotoId ? `Edit foto · ${items.find(item => item.id === editPhotoId)?.alt || photoForm.alt}` : "Tambah foto atau video"}
             compactHeader
             preview={
               <AdminDraftPreview
@@ -393,7 +397,7 @@ export default function AboutPhotoManager() {
                     onChange={(url) =>
                       setPhotoForm({ ...photoForm, image_url: url })
                     }
-                    label="Unggah Foto / Video"
+                    id="about-photo-upload" label="Unggah foto atau video (wajib)"
                     previewClassName="h-[3.875rem]"
                   />
                 }
@@ -401,7 +405,7 @@ export default function AboutPhotoManager() {
                 <DraftContentCard title={photoForm.alt} detail={photoForm.caption} image={photoForm.image_url} imagePlaceholder="Unggah foto atau video untuk melihat tampilan galeri." />
               </AdminDraftPreview>
             }
-            actions={<AdminDraftActions onReset={resetPhotoForm} disabled={isSubmittingPhoto} />}
+            actions={<AdminDraftActions resetLabel={editPhotoId ? "Batalkan edit foto" : "Kosongkan formulir foto"} onReset={() => { if (confirmDiscard(photoDirty)) resetPhotoForm(); }} disabled={isSubmittingPhoto} />}
             footer={<>
               <AdminBtn onClick={handleSavePhoto} disabled={isSubmittingPhoto}>
                 {isSubmittingPhoto ? (
@@ -415,9 +419,9 @@ export default function AboutPhotoManager() {
           >
             <div className="grid gap-4">
               <div>
-                <AdminFieldLabel required>Alt Text</AdminFieldLabel>
-                <AdminInput
-                  placeholder="A photo of Izzul working or presenting"
+                <AdminFieldLabel htmlFor="about-photo-alt" required>Teks alternatif</AdminFieldLabel>
+                <AdminInput id="about-photo-alt" required {...photoFeedback.field("about-photo-alt")}
+                  placeholder="Contoh: Izzul sedang menyampaikan presentasi"
                   value={photoForm.alt}
                   onChange={(e) =>
                     setPhotoForm({ ...photoForm, alt: e.target.value })
@@ -425,9 +429,9 @@ export default function AboutPhotoManager() {
                 />
               </div>
               <div>
-                <AdminFieldLabel>Caption (Optional)</AdminFieldLabel>
-                <AdminInput
-                  placeholder="Izzul presenting financial insights"
+                <AdminFieldLabel htmlFor="about-photo-caption">Keterangan (opsional)</AdminFieldLabel>
+                <AdminInput id="about-photo-caption"
+                  placeholder="Contoh: Presentasi analisis keuangan"
                   value={photoForm.caption}
                   onChange={(e) =>
                     setPhotoForm({ ...photoForm, caption: e.target.value })
@@ -440,15 +444,16 @@ export default function AboutPhotoManager() {
           </AdminCard>
 
           <AdminCard
-            title={`Saved About Photos (${visiblePhotos.length})`}
+            title={`Daftar foto dan video (${visiblePhotos.length})`}
             compactHeader
-            actions={<AdminListSearch label="Cari foto About" placeholder="Cari teks alternatif atau keterangan" value={photoSearch} onChange={setPhotoSearch} className="sm:w-64 sm:flex-none" />}
+            actions={<AdminListSearch label="Cari foto dan video" placeholder="Cari teks alternatif atau keterangan" value={photoSearch} onChange={setPhotoSearch} className="sm:w-64 sm:flex-none" />}
           >
             <div className="grid gap-3">
-              {visiblePhotos.length === 0 ? (
+              {visiblePhotos.length === 0 ? isLoading || loadFailed ? null : (
                 <AdminEmptyState
                   icon={Image}
-                  title={items.length ? "Foto tidak ditemukan" : "Belum Ada Foto About"}
+                  actionLabel={items.length ? "Hapus pencarian" : undefined} onAction={() => setPhotoSearch("")}
+                  title={items.length ? "Foto tidak ditemukan" : "Belum ada foto atau video"}
                   description={items.length ? "Coba kata kunci lain." : "Unggah foto melalui formulir di atas."}
                 />
               ) : (
@@ -482,11 +487,11 @@ export default function AboutPhotoManager() {
                         <Button variant="outline" size="table-action"
                           type="button"
                           onClick={() => {
+                            if (!confirmDiscard(photoDirty)) return;
                             setEditPhotoId(item.id ?? null);
-                            setPhotoForm({ ...item });
-                            window.scrollTo({ top: 0, behavior: "smooth" });
+                            replacePhoto({ ...item });
                           }}
-                          aria-label="Edit Foto"
+                          aria-label={`Edit foto ${item.alt}`}
                           className="text-muted-foreground"
                         >
                           <Edit2 size={14} />
@@ -496,7 +501,7 @@ export default function AboutPhotoManager() {
                         <Button variant="outline" size="table-action"
                           type="button"
                           onClick={() => item.id && handleDeletePhoto(item.id)}
-                          aria-label="Hapus Foto"
+                          aria-label={`Hapus foto ${item.alt}`}
                           className="text-muted-foreground hover:bg-status-danger-bg hover:text-status-danger-fg"
                         >
                           <Trash2 size={14} />
@@ -508,6 +513,7 @@ export default function AboutPhotoManager() {
               )}
             </div>
           </AdminCard>
+          </div>
         </>
       )}
 
@@ -515,11 +521,12 @@ export default function AboutPhotoManager() {
       {activeTab === "chapters" && (
         <>
           <AdminCard
-            title={editChapterIdx !== null ? "Edit Bab Cerita" : "Tambah Bab Cerita"}
+            feedback={chapterFeedback}
+            title={chapterForm.id ? `Edit bab · ${chapterForm.title.id}` : "Tambah bab cerita"}
             compactHeader
             preview={<AdminDraftPreview fill bilingual>{(lang) => <DraftContentCard title={chapterForm.title[lang] || chapterForm.title.id} subtitle={chapterForm.year_range} detail={chapterForm.story[lang] || chapterForm.story.id} />}</AdminDraftPreview>}
             bilingual
-            actions={<AdminDraftActions onTranslate={translateChapterForm} onReset={resetChapterForm} disabled={isSavingContent} />}
+            actions={<AdminDraftActions resetLabel={chapterForm.id ? "Batalkan edit bab" : "Kosongkan formulir bab"} onTranslate={translateChapterForm} onReset={() => { if (confirmDiscard(chapterDirty)) resetChapterForm(); }} disabled={isSavingContent} />}
             footer={<>
               <AdminBtn onClick={handleSaveChapter} disabled={isSavingContent}>
                 <Save size={16} /> Simpan Bab Cerita
@@ -528,8 +535,8 @@ export default function AboutPhotoManager() {
           >
             <div className="space-y-4">
               <div>
-                <AdminFieldLabel>Rentang Tahun / Kicker</AdminFieldLabel>
-                <AdminInput
+                <AdminFieldLabel htmlFor="about-chapter-year">Rentang tahun atau label</AdminFieldLabel>
+                <AdminInput id="about-chapter-year"
                   placeholder="2002 – 2014 / ROOTS / EXPLORATION"
                   value={chapterForm.year_range}
                   onChange={(e) =>
@@ -560,12 +567,12 @@ export default function AboutPhotoManager() {
           </AdminCard>
 
           <AdminCard
-            title={`Daftar Bab Cerita (${aboutContent.chapters.length})`}
-            description="Urutan bab menentukan urutan tampil saat pengunjung menggulir sub halaman Tentang Saya."
+            title={`Daftar Bab Cerita (${chapters.length})`}
+            info="Urutan bab menentukan urutan tampil saat pengunjung menggulir sub halaman Tentang Saya."
             icon={BookOpen}
           >
             <div className="space-y-3">
-              {aboutContent.chapters.map((ch, idx) => (
+              {chapters.map((ch, idx) => (
                 <div
                   key={ch.id}
                   className="p-4 rounded-2xl border border-border/80 bg-muted/20 hover:border-primary/40 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -597,8 +604,8 @@ export default function AboutPhotoManager() {
                       <Button variant="outline" size="table-action"
                         type="button"
                         disabled={idx === 0 || isSavingContent}
-                        onClick={() => handleMoveChapter(idx, -1)}
-                        aria-label="Geser Naik"
+                        onClick={() => handleMoveChapter(ch.id, -1)}
+                        aria-label={`Naik · ${ch.title.id}`}
                         className="text-muted-foreground"
                       >
                         <ArrowUp size={14} />
@@ -608,10 +615,10 @@ export default function AboutPhotoManager() {
                       <Button variant="outline" size="table-action"
                         type="button"
                         disabled={
-                          idx === aboutContent.chapters.length - 1 || isSavingContent
+                          idx === chapters.length - 1 || isSavingContent
                         }
-                        onClick={() => handleMoveChapter(idx, 1)}
-                        aria-label="Geser Turun"
+                        onClick={() => handleMoveChapter(ch.id, 1)}
+                        aria-label={`Turun · ${ch.title.id}`}
                         className="text-muted-foreground"
                       >
                         <ArrowDown size={14} />
@@ -621,11 +628,10 @@ export default function AboutPhotoManager() {
                       <Button variant="outline" size="table-action"
                         type="button"
                         onClick={() => {
-                          setEditChapterIdx(idx);
-                          setChapterForm(ch);
-                          window.scrollTo({ top: 0, behavior: "smooth" });
+                          if (!confirmDiscard(chapterDirty)) return;
+                          replaceChapter(ch);
                         }}
-                        aria-label="Edit Bab"
+                        aria-label={`Edit bab ${ch.title.id}`}
                         className="text-muted-foreground"
                       >
                         <Edit2 size={14} />
@@ -634,8 +640,8 @@ export default function AboutPhotoManager() {
                     <Tooltip label="Hapus Bab" side="top">
                       <Button variant="outline" size="table-action"
                         type="button"
-                        onClick={() => handleDeleteChapter(idx)}
-                        aria-label="Hapus Bab"
+                        onClick={() => handleDeleteChapter(ch.id)}
+                        aria-label={`Hapus bab ${ch.title.id}`}
                         className="text-muted-foreground hover:bg-status-danger-bg hover:text-status-danger-fg"
                       >
                         <Trash2 size={14} />
@@ -653,13 +659,13 @@ export default function AboutPhotoManager() {
       {activeTab === "profile" && (
         <>
           <AdminCard
-            title="Profil Ringkas & Bio"
+            feedback={profileFeedback} title="Profil ringkas dan bio"
             compactHeader
             preview={<AdminDraftPreview fill bilingual>{(lang) => <DraftContentCard subtitle={aboutContent.profile_kicker[lang]} title={aboutContent.profile_heading[lang]} detail={aboutContent.bio[lang]} />}</AdminDraftPreview>}
             bilingual
             actions={<AdminDraftActions
-              onTranslate={translateProfile}
-              onReset={() => setAboutContent((current) => ({
+              onTranslate={translateProfile} resetLabel="Pulihkan profil bawaan"
+              onReset={() => confirmDiscard(profileDirty) && setAboutContent((current) => ({
                 ...current,
                 profile_kicker: DEFAULT_ABOUT_PAGE_CONTENT.profile_kicker,
                 profile_heading: DEFAULT_ABOUT_PAGE_CONTENT.profile_heading,
@@ -702,22 +708,23 @@ export default function AboutPhotoManager() {
           </AdminCard>
 
           <AdminCard
-            title="Metrik Angka"
+            feedback={metricFeedback} title={metricForm.id ? `Edit metrik · ${metricForm.label.id}` : "Tambah metrik"}
             compactHeader
             preview={<AdminDraftPreview fill bilingual>{(lang) => <DraftContentCard title={metricForm.value} detail={metricForm.label[lang] || metricForm.label.id} />}</AdminDraftPreview>}
             bilingual
-            actions={<AdminDraftActions onReset={resetMetricForm} onTranslate={async (from, to) => {
+            actions={<AdminDraftActions resetLabel={metricForm.id ? "Batalkan edit metrik" : "Kosongkan formulir metrik"} onReset={() => { if (confirmDiscard(metricDirty)) resetMetricForm(); }} onTranslate={async (from, to) => {
               const label = await translateBilingual(metricForm.label, from, to);
+              if (label === metricForm.label) return false;
               setMetricForm((current) => current === metricForm ? { ...current, label } : current);
             }} disabled={isSavingContent} />}
             footer={<AdminBtn onClick={handleAddOrUpdateMetric} disabled={isSavingContent}>
-              <Plus size={15} /> {editMetricIdx !== null ? "Perbarui Baris Metrik" : "Tambah Metrik"}
+              <Plus size={15} /> {metricForm.id ? "Perbarui Baris Metrik" : "Tambah Metrik"}
             </AdminBtn>}
           >
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <AdminFieldLabel required>Angka / Nilai</AdminFieldLabel>
-                <AdminInput
+                <AdminFieldLabel htmlFor="about-metric-value" required>Angka atau nilai</AdminFieldLabel>
+                <AdminInput id="about-metric-value" required {...metricFeedback.field("about-metric-value")}
                   placeholder="3.74 / 200+ / 3.000+"
                   value={metricForm.value}
                   onChange={(e) =>
@@ -732,7 +739,7 @@ export default function AboutPhotoManager() {
 
           <AdminCard title="Daftar Metrik" compactHeader>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {aboutContent.metrics.map((m, idx) => (
+              {aboutContent.metrics.map((m) => (
                 <div
                   key={m.id}
                   className="p-3.5 rounded-2xl border border-border/80 bg-muted/20 flex items-center justify-between gap-3"
@@ -753,10 +760,9 @@ export default function AboutPhotoManager() {
                       <Button variant="outline" size="table-action"
                         type="button"
                         onClick={() => {
-                          setEditMetricIdx(idx);
-                          setMetricForm(m);
+                          if (confirmDiscard(metricDirty)) replaceMetric(m);
                         }}
-                        aria-label="Edit Metrik"
+                        aria-label={`Edit metrik ${m.label.id}`}
                         className="text-muted-foreground"
                       >
                         <Edit2 size={12} />
@@ -765,15 +771,18 @@ export default function AboutPhotoManager() {
                     <Tooltip label="Hapus Metrik" side="top">
                       <Button variant="outline" size="table-action"
                         type="button"
-                        onClick={() =>
-                          setAboutContent({
-                            ...aboutContent,
-                            metrics: aboutContent.metrics.filter(
-                              (_, i) => i !== idx,
-                            ),
-                          })
-                        }
-                        aria-label="Hapus Metrik"
+                        onClick={() => {
+                          if (aboutContent.metrics.filter(item => item.id === m.id).length !== 1) {
+                            toast.error("ID metrik tidak unik.");
+                            return;
+                          }
+                          if (metricForm.id === m.id) {
+                            if (!confirmDiscard(metricDirty)) return;
+                            resetMetricForm();
+                          }
+                          setAboutContent({ ...aboutContent, metrics: aboutContent.metrics.filter(item => item.id !== m.id) });
+                        }}
+                        aria-label={`Hapus metrik ${m.label.id}`}
                         className="text-muted-foreground hover:bg-status-danger-bg hover:text-status-danger-fg"
                       >
                         <Trash2 size={12} />
@@ -788,12 +797,13 @@ export default function AboutPhotoManager() {
           <AdminCard
             title="Tag Keahlian"
             compactHeader
-            preview={<AdminDraftPreview fill><div className="flex flex-wrap gap-2 p-4">{[...aboutContent.tags, ...(newTag.trim() && editTagIdx === null ? [newTag] : [])].map((tag, index) => <span className="rounded-md border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary" key={index}>{editTagIdx === index && newTag.trim() ? newTag : tag}</span>)}</div></AdminDraftPreview>}
+            preview={<AdminDraftPreview fill><div className="flex flex-wrap gap-2 p-4">{[...aboutContent.tags, ...(newTag.trim() && editTagId === null ? [{ id: "new", label: newTag }] : [])].map((tag) => <span className="rounded-md border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary" key={tag.id}>{editTagId === tag.id && newTag.trim() ? newTag : tag.label}</span>)}</div></AdminDraftPreview>}
             actions={<AdminDraftActions
+              resetLabel="Pulihkan tag bawaan"
               onReset={() => {
-                setAboutContent((current) => ({ ...current, tags: DEFAULT_ABOUT_PAGE_CONTENT.tags }));
-                setNewTag("");
-                setEditTagIdx(null);
+                if (!confirmDiscard(tagDirty || profileDirty)) return;
+                setAboutContent((current) => ({ ...current, tags: profileDraft(DEFAULT_ABOUT_PAGE_CONTENT).tags }));
+                resetTag();
               }}
               disabled={isSavingContent}
             />}
@@ -813,20 +823,19 @@ export default function AboutPhotoManager() {
           >
             <div className="flex flex-col sm:flex-row gap-3 mb-4">
               <div className="flex-1">
-                <AdminFieldLabel>Nama Tag</AdminFieldLabel>
-                <AdminInput
+                <AdminFieldLabel htmlFor="about-tag">Nama tag</AdminFieldLabel>
+                <AdminInput id="about-tag"
                   placeholder="Akuntansi Syariah / CTT / Finance, Accounting & Tax"
                   value={newTag}
                   onChange={(e) => setNewTag(e.target.value)}
                 />
               </div>
               <div className="flex items-end justify-end gap-2 pb-3">
-                {editTagIdx !== null && (
+                {editTagId !== null && (
                   <AdminBtn
                     variant="secondary"
                     onClick={() => {
-                      setEditTagIdx(null);
-                      setNewTag("");
+                      if (confirmDiscard(tagDirty)) resetTag();
                     }}
                   >
                     <X size={15} /> Batal
@@ -834,7 +843,7 @@ export default function AboutPhotoManager() {
                 )}
                 <AdminBtn variant="secondary" onClick={handleAddOrUpdateTag}>
                   <Plus size={15} />
-                  {editTagIdx !== null ? "Perbarui Tag" : "Tambah Tag"}
+                  {editTagId !== null ? "Perbarui Tag" : "Tambah Tag"}
                 </AdminBtn>
               </div>
             </div>
@@ -843,32 +852,34 @@ export default function AboutPhotoManager() {
 
           <AdminCard title="Daftar Tag Keahlian" compactHeader>
             <div className="flex flex-wrap gap-2">
-              {aboutContent.tags.map((tag, idx) => (
+              {aboutContent.tags.map((tag) => (
                 <div
-                  key={`${tag}-${idx}`}
+                  key={tag.id}
                   className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-primary/25 bg-primary/10 text-primary text-xs font-bold italic"
                 >
-                  <span>{tag}</span>
+                  <span>{tag.label}</span>
                   <button
                     type="button"
                     onClick={() => {
-                      setEditTagIdx(idx);
-                      setNewTag(tag);
+                      if (!confirmDiscard(tagDirty)) return;
+                      setEditTagId(tag.id);
+                      replaceTag(tag.label);
                     }}
-                    aria-label="Edit Tag"
+                    aria-label={`Edit tag ${tag.label}`}
                     className="hover:text-foreground cursor-pointer"
                   >
                     <Edit2 size={12} />
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      setAboutContent({
-                        ...aboutContent,
-                        tags: aboutContent.tags.filter((_, i) => i !== idx),
-                      })
-                    }
-                    aria-label="Hapus Tag"
+                    onClick={() => {
+                      if (editTagId === tag.id) {
+                        if (!confirmDiscard(tagDirty)) return;
+                        resetTag();
+                      }
+                      setAboutContent({ ...aboutContent, tags: aboutContent.tags.filter(item => item.id !== tag.id) });
+                    }}
+                    aria-label={`Hapus tag ${tag.label}`}
                     className="hover:text-destructive cursor-pointer"
                   >
                     <X size={12} />

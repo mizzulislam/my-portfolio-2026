@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useDialogFocus } from "./useDialogFocus";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -32,6 +33,7 @@ export function ConfirmActionDialog({
   destructive = false,
   onConfirm,
 }: ConfirmActionDialogProps) {
+  const focus = useDialogFocus();
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -57,7 +59,7 @@ export function ConfirmActionDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent {...focus}>
         <AlertDialogHeader className="-mx-4 -mt-4 sm:-mx-6 sm:-mt-6 px-4 py-3 sm:px-6 sm:py-4 border-b border-border/70">
           <AlertDialogTitle>{title}</AlertDialogTitle>
         </AlertDialogHeader>

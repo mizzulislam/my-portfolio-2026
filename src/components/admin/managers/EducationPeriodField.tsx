@@ -20,7 +20,8 @@ function monthOf(value: string) {
   return year ? new Date(year, month - 1, 1) : new Date();
 }
 
-export function EducationPeriodField({ value, onChange, single = false }: {
+export function EducationPeriodField({ value, onChange, single = false, invalid = false }: {
+  invalid?: boolean;
   value: string;
   onChange: (value: string) => void;
   single?: boolean;
@@ -28,6 +29,7 @@ export function EducationPeriodField({ value, onChange, single = false }: {
   const range = single ? null : parseEducationPeriod(value);
   return (
     <PeriodCalendarField
+      invalid={invalid}
       id={single ? "certificate-date" : "education-period"}
       label={single ? "Tanggal Terbit" : "Periode Pendidikan"}
       value={value}
@@ -41,11 +43,13 @@ export function EducationPeriodField({ value, onChange, single = false }: {
 }
 
 export function PeriodCalendarField({
-  id, label, value, savedStart = "", savedEnd = "", single = false, ongoingLabel, onSelect, onClear,
+  id, label, value, savedStart = "", savedEnd = "", single = false, ongoingLabel, onSelect, onClear, required = !single, invalid = false,
 }: {
   id: string;
   label: string;
   value: string;
+  required?: boolean;
+  invalid?: boolean;
   savedStart?: string;
   savedEnd?: string;
   single?: boolean;
@@ -91,9 +95,11 @@ export function PeriodCalendarField({
 
   return (
     <Field>
-      <FieldLabel htmlFor={id} required={!single}>{label}</FieldLabel>
+      <FieldLabel htmlFor={id} required={required}>{label}</FieldLabel>
       <Button
         ref={trigger}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? `${id}-error` : undefined}
         id={id}
         type="button"
         variant="outline"

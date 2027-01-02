@@ -1,4 +1,4 @@
-import { motion, AnimatePresence } from "motion/react";
+import { motion } from "motion/react";
 import {
   Trash2,
   MailOpen,
@@ -44,28 +44,29 @@ export default function MessageToolbar({
       {/* Left: Checkbox + bulk actions */}
       <div className="flex shrink-0 items-center gap-3">
         <AdminCheckbox
-          className="relative before:absolute before:-inset-y-2 before:inset-x-0"
+          className="min-h-10"
+          disabled={isLoading}
           checked={allCurrentSelected}
           onChange={handleSelectAll}
           label={
             <span className="text-[11px] text-muted-foreground uppercase tracking-wider font-semibold group-hover:text-foreground transition-colors">
-              {selectedIds.length > 0 ? `${selectedIds.length} dipilih` : "Pilih semua"}
+              {selectedIds.length > 0 ? `${selectedIds.length} dipilih` : "Pilih semua di halaman ini"}
             </span>
           }
         />
 
-        <AnimatePresence>
+        <div inert={isLoading}>
           {selectedIds.length > 0 && (
             <motion.div
               initial={{ opacity: 0, scale: 0.85 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.85 }}
               className="flex items-center gap-1.5"
             >
               <div className="w-px h-4 bg-border mx-1" />
               <Tooltip label="Hapus pilihan pesan" side="top">
                 <button
                   type="button"
+                  disabled={isLoading}
                   onClick={handleDeleteSelected}
                   aria-label="Hapus pilihan pesan"
                   className="p-2 rounded-lg bg-destructive/10 border border-destructive/25 text-destructive hover:bg-destructive/20 transition-all cursor-pointer"
@@ -76,6 +77,7 @@ export default function MessageToolbar({
               <Tooltip label={selectedHasUnread ? "Tandai sudah dibaca" : "Tandai belum dibaca"} side="top">
                 <button
                   type="button"
+                  disabled={isLoading}
                   onClick={handleToggleMarkSelected}
                   aria-label={selectedHasUnread ? "Tandai sudah dibaca" : "Tandai belum dibaca"}
                   className="p-2 rounded-lg bg-card border border-input text-muted-foreground hover:text-accent-foreground hover:bg-accent transition-colors cursor-pointer"
@@ -85,7 +87,7 @@ export default function MessageToolbar({
               </Tooltip>
             </motion.div>
           )}
-        </AnimatePresence>
+        </div>
       </div>
 
       <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">

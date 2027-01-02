@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/src/components/ui/field";
-import { Input } from "@/src/components/ui/input";
+import { ValidatedInput } from "../AdminValidatedInput";
 import { WorkApproachComposition } from "@/src/components/sections/WorkApproachSection";
 import { workImageUrl } from "@/src/features/work-experience/workDeskContent";
 import { isMediaCarouselValue, parseMediaList } from "@/src/lib/mediaCarousel";
@@ -36,18 +36,18 @@ export function WorkApproachContentEditor({ content, language, mode, onLabelChan
         <FieldGroup>
           <BilingualInput
             id="work-approach-label"
-            label="Label Section"
+            label="Label bagian"
             value={content.label}
             onChange={onLabelChange}
-            hint="Judul section di portofolio untuk Mode FAT dan Mode Seni."
+            hint="Label ini berlaku untuk Mode FAT dan Mode Seni."
           />
-          <BilingualInput id={`${prefix}-title`} label="Headline" value={copy.title} onChange={(value) => setModeField("title", value)} />
+          <BilingualInput id={`${prefix}-title`} label="Judul utama" value={copy.title} onChange={(value) => setModeField("title", value)} />
           <BilingualInput id={`${prefix}-description`} label="Deskripsi Singkat" value={copy.description} onChange={(value) => setModeField("description", value)} multiline />
         </FieldGroup>
         <Field>
-          <FieldLabel htmlFor={photoId}>Media Section</FieldLabel>
+          <FieldLabel htmlFor={photoId}>Media bagian ini</FieldLabel>
           <ImageUpload
-            label="Foto atau Video Section"
+            label="Foto atau video"
             allowVideo
             value={workImageUrl(copy.photoUrl)}
             onChange={(value) => setModeField("photoUrl", value)}
@@ -56,13 +56,13 @@ export function WorkApproachContentEditor({ content, language, mode, onLabelChan
         </Field>
       </div>
       <Field className="lg:col-start-1 lg:row-start-2">
-        {isMediaCarouselValue(copy.photoUrl) ? (
+        {isMediaCarouselValue(copy.photoUrl) && workImageUrl(copy.photoUrl) ? (
           <FieldDescription id={`${photoId}-hint`}>
             Mode carousel aktif ({parseMediaList(copy.photoUrl).length} slide). Kelola urutan atau tambah media pada panel di atas.
           </FieldDescription>
         ) : (
           <>
-            <Input
+            <ValidatedInput
               id={photoId}
               aria-label="URL atau path media"
               aria-describedby={`${photoId}-hint`}
@@ -78,7 +78,6 @@ export function WorkApproachContentEditor({ content, language, mode, onLabelChan
       <BilingualInput
         id={`${prefix}-alt`}
         label="Teks Alternatif Media"
-        hideLabel
         hint="Teks alternatif atau deskripsi media untuk pembaca layar."
         value={copy.photoAlt}
         onChange={(value) => setModeField("photoAlt", value)}

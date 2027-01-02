@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { lazy, Suspense, useState, useEffect, useLayoutEffect } from "react";
 import React from "react";
 import { Link, useParams, useNavigate, useMatch } from "react-router-dom";
@@ -6,6 +7,7 @@ import type { User } from "@supabase/supabase-js";
 import { cmsAdminRoleMessage, hasPortfolioAdminAccess } from "../lib/adminAccess";
 import { motion, AnimatePresence } from "motion/react";
 import AdminLayout, { type AdminBreadcrumbSubPage } from "./admin/AdminLayout";
+import { DraftGuard, useDraftRegistry } from "./admin/useDraftGuard";
 import { LandingDrafts, useLandingDrafts } from "./admin/landingDrafts";
 import { AccessPanel } from "./admin/AccessPanel";
 import { Button } from "./ui/button";
@@ -42,10 +44,8 @@ type AccessState =
 export default function Admin() {
   const [access, setAccess] = useState<AccessState>({ status: "checking" });
   const [accessAttempt, setAccessAttempt] = useState(0);
+  const { registry, canLeave } = useDraftRegistry(access.status === "ready" ? access.user.id : undefined);
   const drafts = useLandingDrafts(access.status === "ready" ? access.user.id : undefined);
-  const overviewCache = React.useMemo<{ current: import("./admin/managers/OverviewManager").OverviewCache | null }>(
-    () => ({ current: null }), [access],
-  );
   const [activeMenu, setActiveMenu] = useState("overview");
   const [portfolioMode, setPortfolioMode] = useState<PortfolioMode>(() => {
     try {
@@ -112,14 +112,20 @@ export default function Admin() {
   }, [portfolioMode]);
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
-    navigate("/login", { replace: true });
+    if (!canLeave(true, drafts.size > 0)) return;
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      navigate("/login", { replace: true });
+    } catch {
+      toast.error("Keluar dari CMS belum terkonfirmasi. Periksa koneksi lalu coba lagi.");
+    }
   };
 
   if (access.status === "checking") {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <Spinner className="size-10 text-primary" />
+      <div role="status" className="min-h-screen bg-background flex items-center justify-center gap-3">
+        <Spinner className="size-10 text-primary" /> Memeriksa akses CMS…
       </div>
     );
   }
@@ -154,11 +160,12 @@ export default function Admin() {
   };
   const editorMode = !editDetailId && isSiteEditorMode(activeMenu) ? activeMenu : null;
   const handleMenuChange = (menu: string) => {
+    const targetMenu = menu === "education" ? "education-formal" : menu;
+    if (targetMenu !== activeMenu && !canLeave()) return;
     if (isSiteEditorMode(menu)) {
       setHasVisitedSettings(true);
     }
     if (editDetailId) navigate("/admin");
-    const targetMenu = menu === "education" ? "education-formal" : menu;
     if (targetMenu === activeMenu && subPage) {
       subPage.onBack();
       return;
@@ -194,6 +201,7 @@ export default function Admin() {
   }
 
   return (
+    <DraftGuard.Provider value={registry} key={user.id}>
     <LandingDrafts.Provider value={drafts}>
     <AdminLayout
       user={user}
@@ -226,7 +234,6 @@ export default function Admin() {
             <>
               {activeMenu === "overview" && (
                 <OverviewManager
-                  cache={overviewCache}
                   onNavigate={handleMenuChange}
                   userEmail={user.email}
                 />
@@ -250,5 +257,6 @@ export default function Admin() {
       </div>
     </AdminLayout>
     </LandingDrafts.Provider>
+    </DraftGuard.Provider>
   );
 }

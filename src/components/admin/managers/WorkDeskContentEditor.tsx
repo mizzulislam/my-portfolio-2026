@@ -1,3 +1,5 @@
+import { ValidatedInput } from "../AdminValidatedInput";
+import { AdminInfoPanel } from "../AdminTitleInfo";
 import type { ReactNode } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
@@ -36,10 +38,10 @@ export function WorkDeskImageField({ id, label, value, onChange, portraitPreview
     <Field>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <ImageUpload label={label} value={workImageUrl(value)} onChange={onChange} portraitPreview={portraitPreview} />
-      {isMediaCarouselValue(value) ? (
+      {isMediaCarouselValue(value) && workImageUrl(value) ? (
         <FieldDescription>Mode carousel aktif ({parseMediaList(value).length} slide).</FieldDescription>
       ) : (
-        <Input id={id} value={value} onChange={(event) => onChange(event.target.value)} placeholder="https://… atau /assets/…" />
+        <ValidatedInput id={id} value={value} onChange={(event) => onChange(event.target.value)} placeholder="https://… atau /assets/…" />
       )}
     </Field>
   );
@@ -86,13 +88,13 @@ export function CollectionEditor<T extends { id: string }>({
               <div className={collapsible ? "mt-4 space-y-4" : "mt-4 flex flex-1 flex-col gap-4"}>
                 {renderFields(item)}
                 <div className={`mt-auto flex justify-end gap-2 border-t border-border pt-3 ${iconActions ? "" : "flex-wrap"}`}>
-                  <Button type="button" size={actionSize} variant="outline" aria-label="Naik" title={iconActions ? "Naik" : undefined} disabled={index === 0} onClick={() => onMove(item.id, -1)}>
+                  <Button type="button" size={actionSize} variant="outline" aria-label={`Naik ${getTitle(item, index)}`} title={iconActions ? "Naik" : undefined} disabled={index === 0} onClick={() => onMove(item.id, -1)}>
                     <ArrowUp aria-hidden="true" />{!iconActions && "Naik"}
                   </Button>
-                  <Button type="button" size={actionSize} variant="outline" aria-label="Turun" title={iconActions ? "Turun" : undefined} disabled={index === items.length - 1} onClick={() => onMove(item.id, 1)}>
+                  <Button type="button" size={actionSize} variant="outline" aria-label={`Turun ${getTitle(item, index)}`} title={iconActions ? "Turun" : undefined} disabled={index === items.length - 1} onClick={() => onMove(item.id, 1)}>
                     <ArrowDown aria-hidden="true" />{!iconActions && "Turun"}
                   </Button>
-                  <Button type="button" size={actionSize} variant="outline" aria-label={removeLabel} title={iconActions ? removeLabel : undefined} className="text-destructive" onClick={() => onRemove(item.id)}>
+                  <Button type="button" size={actionSize} variant="outline" aria-label={`${removeLabel} · ${getTitle(item, index)}`} title={iconActions ? removeLabel : undefined} className="text-destructive" onClick={() => onRemove(item.id)}>
                     <Trash2 aria-hidden="true" />{!iconActions && removeLabel}
                   </Button>
                 </div>
@@ -148,9 +150,7 @@ export function WorkDeskContentEditor({ content, mode, onChange }: WorkDeskConte
   return (
     <div className="space-y-3">
       {mode === "experience" && <>
-      <details className={disclosureClass}>
-        <summary className={summaryClass}>Sticky notes dan slide dialog</summary>
-        <p className="mt-2 text-sm text-muted-foreground">Hapus semua slide untuk menyembunyikan pemicu sticky notes.</p>
+      <AdminInfoPanel label="Sticky notes dan slide dialog" info="Hapus semua slide untuk menyembunyikan pemicu sticky notes." className="rounded-lg">
         <CollectionEditor
           name="slide"
           items={content.notes}
@@ -175,11 +175,9 @@ export function WorkDeskContentEditor({ content, mode, onChange }: WorkDeskConte
             </div>
           </>)}
         />
-      </details>
+      </AdminInfoPanel>
 
-      <details className={disclosureClass}>
-        <summary className={summaryClass}>Stiker organisasi</summary>
-        <p className="mt-2 text-sm text-muted-foreground">Jika semua stiker dihapus, riwayat organisasi tetap dapat dibuka melalui tombol di meja kerja.</p>
+      <AdminInfoPanel label="Stiker organisasi" info="Jika semua stiker dihapus, riwayat organisasi tetap dapat dibuka melalui tombol di meja kerja." className="rounded-lg">
         <CollectionEditor
           name="stiker"
           items={content.stickers}
@@ -200,7 +198,7 @@ export function WorkDeskContentEditor({ content, mode, onChange }: WorkDeskConte
             </div>
           </>)}
         />
-      </details>
+      </AdminInfoPanel>
 
       </>}
 

@@ -56,11 +56,13 @@ export const auditLogger = {
     return newLog;
   },
 
-  clearLogs: (): void => {
+  clearLogs: (): boolean => {
     try {
       localStorage.removeItem(AUDIT_STORAGE_KEY);
+      return true;
     } catch (e) {
       console.warn("Gagal membersihkan audit logs:", e);
+      return false;
     }
   },
 };
